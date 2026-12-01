@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { assetPath } from "@/lib/asset";
+import { AuthLegalFooter } from "./site-footer";
 
 /**
  * Branded full-page message used by not-found, error and global-error.
@@ -43,6 +44,7 @@ export function StatusScreen({
             {actions}
           </div>
         </div>
+        <AuthLegalFooter />
       </div>
     </main>
   );

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata("/privacy", {
   title: "Privacy Policy",
-  description:
-    "How Sentia (website, Android and iOS apps) handles your data: optional accounts, email verification, cloud save, the AI coach and Help chat, market data, feedback and opt-in usage counts. We don't sell your data.",
-};
+  description: "How Sentia (website, Android and iOS apps) handles your data: optional accounts, email verification, cloud save, the AI coach and Help chat, market data, feedback and opt-in usage counts. We don't sell your data.",
+});
 
 export default function PrivacyPage() {
   return (

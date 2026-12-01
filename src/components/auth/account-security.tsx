@@ -27,7 +27,7 @@ import { clearRecaptcha, createInvisibleRecaptcha } from "@/lib/recaptcha";
 import { useApp } from "@/lib/store";
 import { Panel } from "../ui";
 import { FormMessage } from "./auth-card";
-import { useReauth } from "./reauth";
+import { useReauth } from "./use-reauth";
 
 type Msg = { tone: "ok" | "error"; text: string } | null;
 

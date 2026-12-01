@@ -151,7 +151,7 @@ export function EmptyState({
           {icon}
         </span>
       ) : null}
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {hint ? <p className="small">{hint}</p> : null}
       {action || secondary ? (
         <div className="row gap-sm">

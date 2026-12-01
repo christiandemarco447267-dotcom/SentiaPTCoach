@@ -6,7 +6,7 @@ export const dynamic = "force-static";
 
 const ANY_SIZES = [48, 72, 96, 128, 144, 152, 192, 256, 384, 512];
 
-/** Web app manifest. Every URL is base-path aware, so it is correct under /Cursor- (GitHub Pages) and at the root. */
+/** Web app manifest. Every URL is base-path aware: root-relative on https://sentiacoach.com, and still correct under a github.io sub-path. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: assetPath("/app/"),

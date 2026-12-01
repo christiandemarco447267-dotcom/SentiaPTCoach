@@ -71,7 +71,7 @@ export function ShareCardDialog({ txId, onClose }: { txId: string; onClose: () =
     const blob = await canvasBlob(canvas);
     if (!blob) return;
     const file = new File([blob], fileName, { type: "image/png" });
-    const payload: ShareData = { title: `${data.symbol} paper trade`, text: `My ${data.symbol} paper trade on Sentia` };
+    const payload: ShareData = { title: `${data.symbol} paper trade`, text: `My ${data.symbol} paper trade on Sentia (sentiacoach.com)` };
     try {
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ ...payload, files: [file] });
       else await navigator.share(payload);

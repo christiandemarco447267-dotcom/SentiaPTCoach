@@ -7,7 +7,7 @@ import { previewTradeBiases } from "@/lib/biases";
 import { MOOD_INFO } from "@/lib/moods";
 import { MOODS, type Mood } from "@/lib/types";
 import { ShareTradeButton } from "./share-card";
-import { formatCurrency, formatNumber, formatRelativeDay, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber, formatRelativeDay, formatPercent, inSentence } from "@/lib/format";
 import { track } from "@/lib/analytics";
 import { playTradeFx } from "@/lib/trade-fx";
 import { TRADE_SIDE_EVENT } from "@/lib/shortcuts";
@@ -471,7 +471,7 @@ export function TradeView() {
                   <div key={n.bias} className="nudge small" role="note">
                     <Lightbulb size={16} />
                     <span>
-                      <strong>{n.soft ? `Heads up (${n.title.toLowerCase()} check):` : `Bias check: ${n.title}.`}</strong> {n.body}
+                      <strong>{n.soft ? `Heads up (${inSentence(n.title)} check):` : `Bias check: ${n.title}.`}</strong> {n.body}
                     </span>
                   </div>
                 ))}

@@ -7,54 +7,16 @@ import {
   type MultiFactorError,
   type MultiFactorResolver,
 } from "firebase/auth";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { KeyRound, Mail } from "lucide-react";
-import { errorCode, friendlyAuthError, isRecentAuth } from "@/lib/auth-helpers";
+import { errorCode, friendlyAuthError } from "@/lib/auth-helpers";
 import { sendEmailLink } from "@/lib/email-link";
 import { firebaseAuth } from "@/lib/firebase";
 import { FormMessage } from "./auth-card";
 import { MfaChallenge } from "./mfa-challenge";
 
-/**
- * Gate for sensitive actions (change password, reset the cloud workspace,
- * change two-step settings). If the user signed in more than a few minutes ago
- * they must re-confirm: with their password (+ SMS code if enrolled) or with a
- * one-time link sent to their verified email.
- */
-export function useReauth(returnPath = "/app/settings") {
-  const [pending, setPending] = useState<{ action: () => Promise<void> } | null>(null);
-
-  const run = useCallback(async (action: () => Promise<void>) => {
-    const user = firebaseAuth().currentUser;
-    if (!user) return;
-    const token = await user.getIdTokenResult();
-    if (isRecentAuth(token.authTime)) {
-      try {
-        await action();
-        return;
-      } catch (e) {
-        if (errorCode(e) !== "auth/requires-recent-login") throw e;
-      }
-    }
-    setPending({ action });
-  }, []);
-
-  const dialog = pending ? (
-    <ReauthDialog
-      returnPath={returnPath}
-      onCancel={() => setPending(null)}
-      onConfirmed={async () => {
-        const { action } = pending;
-        setPending(null);
-        await action();
-      }}
-    />
-  ) : null;
-
-  return { run, dialog };
-}
-
-function ReauthDialog({
+/** Re-confirm dialog (password + SMS code, or an email link). Opened by useReauth (use-reauth.tsx), which loads this file only when needed. */
+export function ReauthDialog({
   returnPath,
   onConfirmed,
   onCancel,

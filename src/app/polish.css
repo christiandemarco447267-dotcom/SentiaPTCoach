@@ -132,7 +132,7 @@ html[data-theme="light"] .skeleton::after {
   color: #fff;
   box-shadow: var(--glow-primary);
 }
-.empty-cta h3 {
+.empty-cta h2 {
   margin: 4px 0 0;
   font-size: 1.05rem;
 }

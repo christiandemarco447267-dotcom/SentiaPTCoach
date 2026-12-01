@@ -4,7 +4,7 @@
 [![Deploy to GitHub Pages](https://github.com/christiandemarco447267-dotcom/SentiaPTCoach/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/christiandemarco447267-dotcom/SentiaPTCoach/actions/workflows/deploy-pages.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-7c3aed.svg)](LICENSE)
 
-**Live demo:** https://christiandemarco447267-dotcom.github.io/SentiaPTCoach/
+**Live site:** https://sentiacoach.com
 
 **Sentia** is a stable, professional paper-trading coach — an educational, local-first
 app for practicing a disciplined investing *process*. Not a brokerage and not investment
@@ -177,10 +177,10 @@ verified email required).
 
 ## Try it from GitHub (no local setup)
 
-**Option A — Live demo on GitHub Pages.** Once the *Deploy to GitHub Pages* workflow has
-run (and Pages is set to “GitHub Actions” in repo settings), the app is available at:
+**Option A — The live site.** The *Deploy to GitHub Pages* workflow publishes every push to
+`main` to the custom domain:
 
-> **https://christiandemarco447267-dotcom.github.io/SentiaPTCoach/**
+> **https://sentiacoach.com**
 
 This is a fully static, browser-only build (local-first data + client-side demo market
 prices), so everything except live quotes works exactly like the dev server. Simulated
@@ -230,7 +230,7 @@ its built-in rules, and feedback opens a prefilled email / GitHub issue.
 
 Sentia ships as native Android and iOS apps through [Capacitor](https://capacitorjs.com) (`android/`, `ios/`, `capacitor.config.ts`) and as an installable PWA with an offline fallback.
 
-- `npm run build:mobile` — static export **without** a base path for the apps, then `npx cap sync`. (The GitHub Pages build under `/SentiaPTCoach` is separate and unchanged; reproduce it locally with `npm run build:pages`.)
+- `npm run build:mobile` — static export **without** a base path for the apps, then `npx cap sync`. (The website build for sentiacoach.com is separate; reproduce it locally with `npm run build:pages`.)
 - `npm run cap:android` / `npm run cap:ios` — open Android Studio / Xcode (iOS needs a Mac with Xcode 26+).
 - `npm run assets:generate` — regenerate every icon and splash image from `public/icon.png` (ImageMagick).
 - Release checklist: [STORE_RELEASE.md](STORE_RELEASE.md) · listing copy & screenshots: [STORE_LISTING.md](STORE_LISTING.md), `store-assets/`.
@@ -238,14 +238,13 @@ Sentia ships as native Android and iOS apps through [Capacitor](https://capacito
 ## Continuous integration & deployment
 
 - **CI** (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, lint, tests, and a production
-  build on every pull request and on pushes to `main` (Node 22).
+  build on every pull request and on pushes to `main` (Node 24).
 - **Deploy** (`.github/workflows/deploy-pages.yml`) publishes a static export to GitHub Pages on
   every push to `main` (or manually via *Run workflow*).
-- The base path and canonical site URL (metadata, OG/Twitter cards, sitemap, robots, manifest)
-  are derived at build time: the deploy workflow passes the Pages `base_path`/`base_url`
-  (falling back to `/<repo-name>`), and `src/lib/site.ts` falls back to
-  `https://<owner>.github.io/<repo>/` from the runner's `GITHUB_REPOSITORY*` variables. A repo
-  rename or custom domain needs no code change; set `NEXT_PUBLIC_SITE_URL` to override.
+- The site is built for the root of https://sentiacoach.com (no base path). The deploy workflow
+  uses the `PAGES_CUSTOM_DOMAIN` repository variable (default `sentiacoach.com`) to set the canonical
+  URL (metadata, canonical links, OG/Twitter cards, sitemap, robots) and write `out/CNAME`;
+  `src/lib/site.ts` also defaults to `https://sentiacoach.com/`. See CUSTOM_DOMAIN.md.
 
 ## Architecture
 
@@ -262,8 +261,8 @@ Sentia ships as native Android and iOS apps through [Capacitor](https://capacito
 ## Privacy & terms
 
 In demo mode everything you enter stays in your browser (`localStorage`). Signed-in accounts store the paper
-account in Firestore, readable and writable only by that user. See the in-app [Privacy](https://christiandemarco447267-dotcom.github.io/SentiaPTCoach/privacy/)
-and [Terms](https://christiandemarco447267-dotcom.github.io/SentiaPTCoach/terms/) pages (`/privacy`, `/terms`).
+account in Firestore, readable and writable only by that user. See the [Privacy Policy](https://sentiacoach.com/privacy/),
+[Terms](https://sentiacoach.com/terms/) and [Disclaimer](https://sentiacoach.com/disclaimer/) pages. Support: support@sentiacoach.com.
 
 ## Disclaimer
 

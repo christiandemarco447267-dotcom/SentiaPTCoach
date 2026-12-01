@@ -8,16 +8,16 @@ Nothing in this repository has been submitted, uploaded or published. Every step
 
 ---
 
-## 0. What's already done for you (in the `store-ready` branch)
+## 0. What's already done for you (on `main`)
 
 | Area | What exists | Where |
 |---|---|---|
 | Native apps | Capacitor 8.6 wrapper. Android project and iOS project (Swift Package Manager, no CocoaPods needed). App ID `com.sentia.papertrading`, name **Sentia**. | `capacitor.config.ts`, `android/`, `ios/` |
-| App bundle | `npm run build:mobile` builds a static copy of the site **with no base path** (separate from the GitHub Pages build under `/Cursor-`) into `out/`, then runs `npx cap sync`. | `scripts/build-static.mjs` |
+| App bundle | `npm run build:mobile` builds a static copy of the site **with no base path** (separate from the website build for https://sentiacoach.com) into `out/`, then runs `npx cap sync`. | `scripts/build-static.mjs` |
 | Native behaviour | Dark status bar, keyboard keeps inputs visible, Android back button (closes sheets → goes back → leaves the app from the home screen), external links (GitHub, mailto, sources) open in the system browser / mail app, native haptics, splash screen, starts on the app instead of the marketing page. | `src/components/native-bridge.tsx`, `src/lib/platform.ts` |
 | Live data from the app | The Sentia API (Cloudflare Worker) now accepts the app origins `capacitor://localhost` (iOS) and `https://localhost`, `http://localhost` (Android). Covered by tests. | `worker/src/http.ts`, `worker/test/cors.test.ts` |
 | Icons & splash | Generated from `public/icon.png`: Android adaptive + legacy mipmaps, Android splash, iOS 1024 AppIcon (no alpha) and splash, PWA icons 48–512 + maskable, Apple touch icon, iOS web launch images. Re-run with `npm run assets:generate`. | `scripts/generate-app-assets.sh`, `resources/` |
-| PWA | Full manifest (correct for `/Cursor-` and the root), offline page, service worker that caches only the app shell (never quotes, coach or feedback). | `src/app/manifest.ts`, `public/sw.js`, `public/offline.html` |
+| PWA | Full manifest (start URL `/app/`, scope `/` on https://sentiacoach.com), offline page, service worker that caches only the app shell (never quotes, coach or feedback). | `src/app/manifest.ts`, `public/sw.js`, `public/offline.html` |
 | Mobile polish | Safe areas (notch, home indicator, gesture bar), 16px inputs (no zoom-on-focus, pinch zoom still allowed), 44px tap targets, no overscroll bounce, reduced-motion respected. | `src/app/globals.css` |
 | Compliance in the app | "Simulated paper trading. No real money. Not investment advice." at onboarding and in Settings → About. **Settings → Delete my data** (wipes the device; deletes the account + cloud data too if signed in). Public pages `/privacy`, `/terms`, `/support`, `/delete-account`. | `src/components/delete-data.tsx`, `src/app/*` |
 | Store paperwork drafts | Listing copy, screenshot checklist, privacy-label and Data-safety answers, age-rating answers. | `STORE_LISTING.md`, `store-assets/` |
@@ -55,10 +55,10 @@ Nothing in this repository has been submitted, uploaded or published. Every step
 
 ## 3. One-time setup on your computer
 
-You need **Node 22** and the repo on the `store-ready` branch:
+You need **Node 22 or newer** (CI uses Node 24) and the repo on the `main` branch:
 
 ```bash
-git checkout store-ready
+git checkout main
 npm ci
 npm run build:mobile      # static export for the app + copies it into android/ and ios/
 ```
@@ -154,17 +154,17 @@ Before each upload bump the version:
 
 ## 7. Store listing, privacy and policy forms
 
-All copy is drafted in **`STORE_LISTING.md`**; privacy and rating answers are in **`store-assets/PRIVACY_ANSWERS.md`**. URLs to paste (replace with your custom domain if you set one up):
+All copy is drafted in **`STORE_LISTING.md`**; privacy and rating answers are in **`store-assets/PRIVACY_ANSWERS.md`**. URLs to paste (the live site is https://sentiacoach.com):
 
 | Field | URL |
 |---|---|
-| Privacy policy | `https://christiandemarco447267-dotcom.github.io/Cursor-/privacy/` |
-| Terms (Apple: optional "License agreement" — leave Apple's standard EULA) | `https://christiandemarco447267-dotcom.github.io/Cursor-/terms/` |
-| Support URL | `https://christiandemarco447267-dotcom.github.io/Cursor-/support/` |
-| Account/data deletion URL (Google Play) | `https://christiandemarco447267-dotcom.github.io/Cursor-/delete-account/` |
-| Marketing URL (optional) | `https://christiandemarco447267-dotcom.github.io/Cursor-/` |
+| Privacy policy | `https://sentiacoach.com/privacy/` |
+| Terms (Apple: optional "License agreement" — leave Apple's standard EULA) | `https://sentiacoach.com/terms/` |
+| Support URL | `https://sentiacoach.com/support/` |
+| Account/data deletion URL (Google Play) | `https://sentiacoach.com/delete-account/` |
+| Marketing URL (optional) | `https://sentiacoach.com/` |
 
-These pages go live when the `store-ready` branch is merged to `main` and the Pages workflow runs. **Set the `NEXT_PUBLIC_FEEDBACK_EMAIL` repository variable** first so the support and deletion pages show a real contact email — both stores expect a working way to reach you.
+These pages are live on https://sentiacoach.com. The support and deletion pages show **support@sentiacoach.com** (forwarded by Cloudflare Email Routing; see EMAIL_SETUP.md), so both stores have a working way to reach you. The `NEXT_PUBLIC_FEEDBACK_EMAIL` repository variable is only needed to show a different address.
 
 **Google Play → Policy → App content** — complete every item:
 - Privacy policy URL · App access (*All functionality is available without special access*) · Ads (*No ads*) · Content rating (IARC questionnaire) · Target audience (choose **13–15, 16–17, 18+** only; don't select under-13 groups, which would pull you into the Families policy) · Data safety · **Financial features declaration** (required for every app — declare **"My app doesn't provide any financial features"**, since there is no real money, brokerage, crypto, loans or payments) · Government apps (No) · Health (No) · Account deletion (*app doesn't let users create accounts* while accounts are off; if you turn accounts on, give the `/delete-account/` URL).
@@ -241,7 +241,7 @@ Rules to remember before shipping these:
 |---|---|
 | Web dev server | `npm run dev` |
 | Website (server) build | `npm run build` |
-| GitHub Pages build locally (`/Cursor-`) | `npm run build:pages` |
+| Website (sentiacoach.com) static build locally | `npm run build:pages` |
 | App bundle + sync native projects | `npm run build:mobile` |
 | Open Android Studio / Xcode | `npm run cap:android` / `npm run cap:ios` |
 | Regenerate icons & splash | `npm run assets:generate` (ImageMagick) |

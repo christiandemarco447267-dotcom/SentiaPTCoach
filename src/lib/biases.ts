@@ -3,7 +3,7 @@
 // worth reflecting on, not mistakes, and never block a trade.
 import type { TradePlan, Transaction } from "./types";
 import { normalizeSymbol } from "./validation";
-import { formatPercent } from "./format";
+import { formatPercent, inSentence } from "./format";
 
 export const BIAS_KEYS = ["fomo", "revenge", "panic", "disposition", "overtrading"] as const;
 export type BiasKey = (typeof BIAS_KEYS)[number];
@@ -282,7 +282,7 @@ export function previewTradeBiases(transactions: Transaction[], candidate: Trade
           bias: e.bias,
           title: BIAS_INFO[e.bias].label,
           soft: true,
-          body: `${detail.replace(/\.$/, "")} — answer the checklist's "why" and exit plan and this won't count as a ${BIAS_INFO[e.bias].label.toLowerCase()} in Insights. Skip it and it will.`,
+          body: `${detail.replace(/\.$/, "")} — answer the checklist's "why" and exit plan and this won't count as a ${inSentence(BIAS_INFO[e.bias].label)} in Insights. Skip it and it will.`,
         };
       }
       return { bias: e.bias, title: BIAS_INFO[e.bias].label, body: `${detail} ${BIAS_INFO[e.bias].tip}` };

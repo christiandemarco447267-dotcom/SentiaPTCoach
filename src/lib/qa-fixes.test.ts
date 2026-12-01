@@ -18,16 +18,18 @@ const idGen = () => "00000000-0000-4000-8000-0000000000aa";
 
 // ---- Site URL / base path ------------------------------------------------------
 
-test("site URL is derived from the GitHub repo + Pages base path, not hardcoded", () => {
+test("site URL: explicit URL, else a github.io sub-path build, else https://sentiacoach.com", () => {
   assert.equal(
     resolveSiteUrl({ GITHUB_REPOSITORY_OWNER: "christiandemarco447267-dotcom", PAGES_BASE_PATH: "/Cursor-" }),
     "https://christiandemarco447267-dotcom.github.io/Cursor-/",
   );
-  assert.equal(resolveSiteUrl({ GITHUB_REPOSITORY: "Some-Owner/Renamed-Repo" }), "https://some-owner.github.io/Renamed-Repo/");
+  assert.equal(resolveSiteUrl({ GITHUB_REPOSITORY: "Some-Owner/Renamed-Repo", PAGES_BASE_PATH: "/Renamed-Repo" }), "https://some-owner.github.io/Renamed-Repo/");
+  // A root build (custom domain, empty base path) without an explicit URL: the production domain.
+  assert.equal(resolveSiteUrl({ GITHUB_REPOSITORY: "Some-Owner/Renamed-Repo", PAGES_BASE_PATH: "" }), "https://sentiacoach.com/");
   // Explicit URL (custom domain / configure-pages base_url) wins and is normalized.
   assert.equal(resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: "https://sentia.example.com//", PAGES_BASE_PATH: "/Cursor-" }), "https://sentia.example.com/");
-  // Nothing set: the live Pages deployment.
-  assert.equal(resolveSiteUrl({}), "https://christiandemarco447267-dotcom.github.io/SentiaPTCoach/");
+  // Nothing set: the live site.
+  assert.equal(resolveSiteUrl({}), "https://sentiacoach.com/");
   assert.equal(normalizeBasePath("Cursor-/"), "/Cursor-");
   assert.equal(normalizeBasePath(""), "");
 });

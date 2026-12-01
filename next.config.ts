@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 import pkg from "./package.json";
 
-// When building for GitHub Pages we produce a fully static export served from a
-// repo subpath (https://<user>.github.io/<repo>/). The app is local-first, so it
-// runs entirely in the browser with client-side demo market data.
+// When building for GitHub Pages we produce a fully static export. The live site is served
+// from the root of the custom domain https://sentiacoach.com (empty PAGES_BASE_PATH); a
+// github.io/<repo>/ sub-path build still works if PAGES_BASE_PATH is set. The app is
+// local-first, so it runs entirely in the browser with client-side demo market data.
 const isPages = process.env.GITHUB_PAGES === "true";
 const repo = process.env.PAGES_BASE_PATH ?? "";
 // Firebase Hosting (and any other static host at the domain root): `npm run build:firebase`.

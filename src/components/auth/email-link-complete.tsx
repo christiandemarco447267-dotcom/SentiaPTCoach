@@ -13,14 +13,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { errorCode, friendlyAuthError, safeNextPath } from "@/lib/auth-helpers";
+import { errorCode, friendlyAuthError, REAUTH_NOTICE_KEY, safeNextPath } from "@/lib/auth-helpers";
 import { EMAIL_FOR_LINK_KEY } from "@/lib/email-link";
 import { firebaseAuth } from "@/lib/firebase";
 import { Loading } from "../ui";
 import { AuthCard, FormMessage, NotConfigured } from "./auth-card";
 import { MfaChallenge } from "./mfa-challenge";
 
-export const REAUTH_NOTICE_KEY = "sentia.reauthNotice";
+export { REAUTH_NOTICE_KEY };
 
 type Phase = "checking" | "need-email" | "working" | "invalid" | "error" | "mfa";
 

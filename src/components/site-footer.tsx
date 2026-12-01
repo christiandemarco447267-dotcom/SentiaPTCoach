@@ -82,6 +82,10 @@ export function AuthLegalFooter() {
         Privacy
       </Link>
       <span aria-hidden="true">·</span>
+      <Link href="/disclaimer" className="footer-link">
+        Disclaimer
+      </Link>
+      <span aria-hidden="true">·</span>
       <Link href="/support" className="footer-link">
         Help
       </Link>
@@ -90,16 +94,20 @@ export function AuthLegalFooter() {
   );
 }
 
-/** Tiny legal links at the bottom of the app's sidebar and phone menu. */
+/** Tiny legal links (terms, privacy, disclaimer) at the bottom of the app's sidebar and phone menu. */
 export function NavLegalLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <nav className="nav-legal" aria-label="Terms and privacy">
+    <nav className="nav-legal" aria-label="Terms, privacy and disclaimer">
       <Link href="/terms" className="footer-link" onClick={onNavigate}>
         Terms
       </Link>
       <span aria-hidden="true">·</span>
       <Link href="/privacy" className="footer-link" onClick={onNavigate}>
         Privacy
+      </Link>
+      <span aria-hidden="true">·</span>
+      <Link href="/disclaimer" className="footer-link" onClick={onNavigate}>
+        Disclaimer
       </Link>
       <span className="nav-legal-copy">© {new Date().getFullYear()} Sentia</span>
     </nav>

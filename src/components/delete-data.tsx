@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Info, LifeBuoy, Trash2 } from "lucide-react";
 import { assetPath } from "@/lib/asset";
 import { useAuth } from "@/lib/auth";
-import { deleteCloudAccount } from "@/lib/cloud-store";
 import { DELETE_CONFIRM_WORD, deleteConfirmationMatches, wipeLocalData } from "@/lib/data-deletion";
 import { APP_VERSION } from "@/lib/api-config";
 import { friendlyAuthError } from "@/lib/auth-helpers";
@@ -14,7 +13,7 @@ import { SIM_DISCLAIMER } from "@/lib/site";
 import { deactivateStore, useApp } from "@/lib/store";
 import { deleteSentiaAccount } from "@/lib/sentia-accounts";
 import { Panel } from "./ui";
-import { useReauth } from "./auth/reauth";
+import { useReauth } from "./auth/use-reauth";
 
 /** Settings → About: version, the simulation disclaimer, and where to get help. */
 export function AboutPanel() {
@@ -77,6 +76,7 @@ export function DeleteDataPanel() {
         deleteSentiaAccount(password).then(finish)
       : signedIn
       ? reauth.run(async () => {
+          const { deleteCloudAccount } = await import("@/lib/cloud-store");
           await deleteCloudAccount(leagues);
           await finish();
         })

@@ -79,8 +79,13 @@ If you prefer Finance as primary on Apple, keep the disclaimer in the first line
 
 ## Contact details for the listings
 
-- Support email: set `NEXT_PUBLIC_FEEDBACK_EMAIL` (a real inbox you check). Google shows the developer email publicly.
-- Support URL / Privacy / Deletion URLs: see STORE_RELEASE.md §7.
+- Support email: **support@sentiacoach.com** (shown in the app, the footer and the support page). Google shows the developer email publicly.
+- Marketing URL: https://sentiacoach.com/
+- Support URL: https://sentiacoach.com/support/
+- Privacy policy: https://sentiacoach.com/privacy/
+- Terms: https://sentiacoach.com/terms/
+- Account/data deletion (Google Play): https://sentiacoach.com/delete-account/
+- More detail: STORE_RELEASE.md §7.
 
 ---
 

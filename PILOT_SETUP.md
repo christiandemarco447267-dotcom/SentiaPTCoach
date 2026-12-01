@@ -56,7 +56,7 @@ Check `https://sentia-api.yourname.workers.dev/health`. It should say `"ok": tru
 
 ## ☐ 4. Point the website at your API (3 min)
 
-On GitHub, open the **Cursor-** repo → **Settings** → **Secrets and variables** → **Actions** →
+On GitHub, open the **SentiaPTCoach** repo → **Settings** → **Secrets and variables** → **Actions** →
 **Variables** tab → **New repository variable**:
 
 | Name | Value |
@@ -78,7 +78,7 @@ runs automatically. You can also run it by hand: **Actions** → **Deploy to Git
 
 ## ☐ 6. Check it on your phone (2 min)
 
-Open <https://christiandemarco447267-dotcom.github.io/Cursor-/app/>:
+Open <https://sentiacoach.com/app/>:
 - **Markets**: prices show a green **Live** badge (or amber **Delayed**). Tap or hover one for the "as of … ET" time.
 - **Trade**: a market order fills at the live price. A price you type is only a limit.
 - **Ask Sentia**: type a question. The answer is labelled **AI coach**. The quick chips are labelled **Built-in coach**.
@@ -130,7 +130,7 @@ monthly budget limit in your OpenAI or Anthropic billing settings.
 | You see | Means | Fix |
 | --- | --- | --- |
 | "Demo prices" badge everywhere | The site doesn't have the API address | Check step 4 (it must be a *Variable*), then redeploy (step 5) |
-| "Demo prices · live offline" | The site has the address but can't reach the API | Open `/health` on your API. Check `ALLOWED_ORIGINS` in `wrangler.toml` matches `https://christiandemarco447267-dotcom.github.io` |
+| "Demo prices · live offline" | The site has the address but can't reach the API | Open `/health` on your API. Check `ALLOWED_ORIGINS` in `wrangler.toml` includes `https://sentiacoach.com` |
 | Prices say "Delayed" | Finnhub key missing or busy, so Yahoo is being used | Check the `FINNHUB_API_KEY` secret |
 | Coach answers say "Built-in coach" with a note | AI key missing, daily cap reached, or provider error | Check `/health` → `"coach": true`, your AI credit, and the daily limits |
 | Feedback says "storage is not configured" | KV id not set | Step 3: paste the KV id into `wrangler.toml`, redeploy the worker |

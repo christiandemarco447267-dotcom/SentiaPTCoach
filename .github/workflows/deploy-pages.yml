@@ -55,12 +55,12 @@ jobs:
 
       - name: Resolve site address
         id: site
-        # Custom domain (optional): set the repository VARIABLE PAGES_CUSTOM_DOMAIN to e.g.
-        # "sentia.example.com" (no https://). The site is then built for the domain root (no
-        # /<repo> base path), metadata/sitemap use https://<domain>, and out/CNAME is written.
-        # Leave it unset to keep https://<owner>.github.io/<repo>/. See CUSTOM_DOMAIN.md.
+        # Custom domain: the site lives at https://sentiacoach.com. The repository VARIABLE
+        # PAGES_CUSTOM_DOMAIN can override it (just the domain, no https://); it defaults to
+        # sentiacoach.com so the build always targets the domain root (no /<repo> base path),
+        # metadata/sitemap/robots use https://<domain>, and out/CNAME is written. See CUSTOM_DOMAIN.md.
         env:
-          PAGES_CUSTOM_DOMAIN: ${{ vars.PAGES_CUSTOM_DOMAIN }}
+          PAGES_CUSTOM_DOMAIN: ${{ vars.PAGES_CUSTOM_DOMAIN || 'sentiacoach.com' }}
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
           REPO_NAME: ${{ github.event.repository.name }}

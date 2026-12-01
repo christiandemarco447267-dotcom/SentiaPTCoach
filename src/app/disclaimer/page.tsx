@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata("/disclaimer", {
   title: "Disclaimer",
   description: "Sentia is a paper-trading simulator that uses play money. It is not investment advice and not a brokerage.",
-};
+});
 
 export default function DisclaimerPage() {
   return (

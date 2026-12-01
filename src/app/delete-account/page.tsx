@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { FEEDBACK_EMAIL, GITHUB_ISSUES_URL } from "@/lib/feedback";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata("/delete-account", {
   title: "Delete your data",
   description: "How to delete your Sentia data and account, in the app or on the web, and what is removed.",
-};
+});
 
 export default function DeleteAccountPage() {
   return (

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { HelpChatLauncher } from "@/components/help-chat";
@@ -6,10 +7,10 @@ import { GITHUB_ISSUES_URL } from "@/lib/feedback";
 import { FAQS } from "@/lib/support-faq";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata("/support", {
   title: "Help & support",
   description: "Get help with Sentia, the paper-trading practice app: frequently asked questions, the Help chat, and how to contact support@sentiacoach.com.",
-};
+});
 
 export default function SupportPage() {
   return (

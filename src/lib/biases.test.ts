@@ -154,3 +154,11 @@ test("trade-page nudge uses the scored rule: planned and starter buys get no FOM
     hard.map((n) => n.bias).sort(),
   );
 });
+
+test("soft FOMO nudge keeps the acronym in capitals", () => {
+  const nudges = previewTradeBiases([], { side: "buy", symbol: "GME", shares: 1, price: 30, dayChange: 12, checklistPending: true }, T0 + 3 * H);
+  const fomo = nudges.find((n) => n.bias === "fomo");
+  assert.ok(fomo);
+  assert.match(fomo.body, /FOMO buy in Insights/);
+  assert.doesNotMatch(fomo.body, /fomo/);
+});

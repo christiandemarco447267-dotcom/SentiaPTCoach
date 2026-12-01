@@ -7,3 +7,37 @@
 .app-legal-footer .disclaimer {
   margin: 0;
 }
+
+/* Phone top bar: a status pill that can't fit its words ("De…") reads as broken. On phones the
+   amber demo/offline pill shows just its icon (the full wording stays in its title and for screen
+   readers), so the "Sign in" pill and the brand keep their room. */
+@media (max-width: 480px) {
+  .topbar .pill.pill-compact {
+    margin-right: 0;
+  }
+  .topbar .pill.pill-demo {
+    font-size: 0;
+    line-height: 0;
+    padding: 6px 8px;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  .topbar .pill.pill-demo svg {
+    margin-right: 0;
+    vertical-align: middle;
+  }
+}
+/* Smallest phones (360 px class): every top-bar pill, "Sign in" included, is icon-only. */
+@media (max-width: 374px) {
+  .topbar .pill {
+    font-size: 0;
+    line-height: 0;
+    padding: 6px 8px;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  .topbar .pill svg {
+    margin-right: 0;
+    vertical-align: middle;
+  }
+}

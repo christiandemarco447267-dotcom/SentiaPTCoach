@@ -1,13 +1,16 @@
-# Using a custom domain (e.g. `sentia.app`)
+# Custom domain: sentiacoach.com
 
-Today the site lives at **https://christiandemarco447267-dotcom.github.io/SentiaPTCoach/**. The code is
-ready to move to your own domain whenever you buy one. Nothing changes until you set the variable in
-step 3, so you can do this at your own pace.
+The site lives at **https://sentiacoach.com** (GitHub Pages with a custom domain). The old address,
+`https://christiandemarco447267-dotcom.github.io/SentiaPTCoach/`, redirects there automatically.
 
-What the code does for you once the variable is set:
+What the code does for the domain:
 - builds the site for the domain root (no `/SentiaPTCoach` in links),
-- uses `https://<your-domain>` for page metadata, share previews, the sitemap and robots.txt,
+- uses `https://sentiacoach.com` for page metadata, canonical links, share previews, the sitemap and robots.txt,
 - writes the `CNAME` file GitHub Pages needs on every deploy.
+
+The deploy workflow reads the repository variable `PAGES_CUSTOM_DOMAIN` and falls back to
+`sentiacoach.com` when it is unset, so the live setup doesn't depend on the variable. The steps below
+are kept for reference, e.g. if you ever move to a different domain.
 
 ---
 
@@ -65,10 +68,11 @@ Repo **Settings → Pages → Custom domain** → type the same domain → **Sav
 | Firebase sign-in, if set up | Firebase console → Authentication → Settings → Authorized domains | `app.example.com` |
 | App store listings / privacy URLs | `STORE_LISTING.md` | the new privacy, terms and support links |
 
-## Going back
+## Going back to github.io
 
-Delete the `PAGES_CUSTOM_DOMAIN` variable, remove the domain in **Settings → Pages**, and re-run the
-deploy. The site returns to the `github.io/SentiaPTCoach/` address.
+Remove the domain in **Settings → Pages**, then build with a base path instead of the domain (set the
+workflow's `PAGES_CUSTOM_DOMAIN` fallback to empty, or locally `PAGES_BASE_PATH=/SentiaPTCoach npm run build:pages`)
+and re-run the deploy.
 
 ## Notes
 

@@ -3,7 +3,7 @@ import { StatusScreen } from "@/components/status-screen";
 
 export const metadata: Metadata = {
   title: "Page not found",
-  robots: { index: false },
+  // Next.js already adds <meta name="robots" content="noindex"> to the 404 page.
 };
 
 export default function NotFound() {

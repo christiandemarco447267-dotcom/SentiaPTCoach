@@ -101,3 +101,6 @@ export function friendlyAuthError(error: unknown, fallback = "Something went wro
 export function errorCode(error: unknown): string | undefined {
   return typeof error === "object" && error && "code" in error ? String((error as { code: unknown }).code) : undefined;
 }
+
+/** sessionStorage flag: "you re-confirmed by email link" notice shown once on Settings. */
+export const REAUTH_NOTICE_KEY = "sentia.reauthNotice";

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { BarChart3, Cloud, Compass, Download, PartyPopper, RotateCcw, ShieldCheck, Upload, UserRound } from "lucide-react";
@@ -14,14 +15,20 @@ import { experienceLabel, focusLabels, initialsOf, avatarInk } from "@/lib/profi
 import { useApp } from "@/lib/store";
 import { Loading, Panel, PageHeader } from "./ui";
 import { LevelSummary } from "./level-summary";
-import { AccountSecurity } from "./auth/account-security";
 import { SentiaAccountPanel } from "./auth/sentia-account-panel";
 import { AboutPanel, DeleteDataPanel } from "./delete-data";
 import { AppLegalFooter } from "./site-footer";
 import { HelpChatLauncher } from "./help-chat";
-import { REAUTH_NOTICE_KEY } from "./auth/email-link-complete";
-import { useReauth } from "./auth/reauth";
+import { REAUTH_NOTICE_KEY } from "@/lib/auth-helpers";
+import { useReauth } from "./auth/use-reauth";
 import { CsvExport, HabitSettings, NotificationSettings, ThemeSettings } from "./settings-extras";
+
+// Firebase account settings load only for a signed-in Firebase account, so the Settings page
+// (prefetched from every app screen) doesn't pull the Firebase SDK in for guests.
+const AccountSecurity = dynamic(() => import("./auth/account-security").then((m) => m.AccountSecurity), {
+  ssr: false,
+  loading: () => <Loading />,
+});
 
 /** One-shot notice after returning from a re-auth email link. */
 function takeReauthNotice(): boolean {

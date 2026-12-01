@@ -14,7 +14,7 @@ export type FeedbackKind = (typeof FEEDBACK_KINDS)[number]["key"];
 export const FEEDBACK_MAX = 2000;
 /** Public contact address (support page, legal pages, the no-API feedback fallback). NEXT_PUBLIC_FEEDBACK_EMAIL overrides the support inbox. */
 export const FEEDBACK_EMAIL = (process.env.NEXT_PUBLIC_FEEDBACK_EMAIL ?? "").trim() || SUPPORT_EMAIL;
-export const GITHUB_ISSUES_URL = "https://github.com/christiandemarco447267-dotcom/Cursor-/issues/new";
+export const GITHUB_ISSUES_URL = "https://github.com/christiandemarco447267-dotcom/SentiaPTCoach/issues/new";
 
 export type FeedbackContext = {
   page?: string;

@@ -26,8 +26,8 @@ Time needed: about 20 minutes. Cost: free (Spark plan) unless you also want SMS 
 2. **Sign-in method** tab → **Email/Password** → turn on **Email/Password** *and* **Email link
    (passwordless sign-in)** → **Save**.
 3. **Settings** tab → **Authorized domains** → **Add domain** for every address the site runs on:
-   - `christiandemarco447267-dotcom.github.io`
-   - your custom domain, if you set one up (see `CUSTOM_DOMAIN.md`)
+   - `sentiacoach.com` and `www.sentiacoach.com` (the live site; see `CUSTOM_DOMAIN.md`)
+   - `christiandemarco447267-dotcom.github.io` (only while old links still redirect)
    - `localhost` is there already (for testing).
 4. *(Optional)* SMS two-step verification needs the paid Blaze plan + Identity Platform. Skip it for
    now; the app says so politely if it isn't enabled.

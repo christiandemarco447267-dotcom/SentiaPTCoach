@@ -74,3 +74,11 @@ test("a planned first guided buy keeps Biases avoided at full credit (starter tr
   assert.equal(biases.points, 20);
   assert.ok(result.score >= 60, `score ${result.score}`);
 });
+
+test("sizing detail says how many positions are over the cap in plain words", () => {
+  let s = createInitialState();
+  s = buy(s, { symbol: "TSLA", shares: 100, price: 240 });
+  const detail = score(s).parts.find((p) => p.key === "sizing")?.detail ?? "";
+  assert.match(detail, /1 position is over 25% of your portfolio\.$/);
+  assert.doesNotMatch(detail, /above 25%\)/);
+});

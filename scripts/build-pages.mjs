@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Local reproduction of the GitHub Pages build (.github/workflows/deploy-pages.yml):
-// a static export under the repo sub-path (default /SentiaPTCoach) → ./out.
-//   npm run build:pages            (or PAGES_BASE_PATH=/Other npm run build:pages)
-//   PAGES_CUSTOM_DOMAIN=sentia.example.com npm run build:pages   (custom domain: no base path + out/CNAME)
+// a static export for the custom domain https://sentiacoach.com (no base path + out/CNAME) → ./out.
+//   npm run build:pages                                   (sentiacoach.com, the live setup)
+//   PAGES_CUSTOM_DOMAIN=other.example.org npm run build:pages   (another domain)
+//   PAGES_BASE_PATH=/SentiaPTCoach npm run build:pages     (old github.io sub-path build)
 // Like CI, the server-only API routes and proxy are moved aside for the build and restored after.
 import { spawnSync } from "node:child_process";
 import { resolvePagesSite } from "./pages-site.mjs";
@@ -11,7 +12,7 @@ import path from "node:path";
 
 const root = process.cwd();
 const site = resolvePagesSite({
-  customDomain: process.env.PAGES_CUSTOM_DOMAIN,
+  customDomain: process.env.PAGES_CUSTOM_DOMAIN ?? (process.env.PAGES_BASE_PATH ? "" : "sentiacoach.com"),
   pagesBasePath: process.env.PAGES_BASE_PATH ?? "/SentiaPTCoach",
   pagesBaseUrl: process.env.NEXT_PUBLIC_SITE_URL,
   repo: "SentiaPTCoach",

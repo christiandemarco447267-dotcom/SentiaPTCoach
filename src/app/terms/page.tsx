@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata("/terms", {
   title: "Terms and Conditions",
   description: "The rules for using Sentia, an educational paper-trading app. Play money only. Not investment advice and not a brokerage.",
-};
+});
 
 export default function TermsPage() {
   return (

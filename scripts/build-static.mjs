@@ -4,7 +4,7 @@
 //   - the Capacitor app-store bundle: `npm run build:mobile` (passes --target=native), which
 //     exports with NO base path (the app is served from capacitor://localhost/ and
 //     https://localhost/), flags the bundle as native, and drops web-only files.
-// The GitHub Pages build (base path /Cursor-) is separate: see .github/workflows/deploy-pages.yml.
+// The GitHub Pages build for https://sentiacoach.com is separate: see .github/workflows/deploy-pages.yml.
 //
 // `output: "export"` can't include the server-only API routes (/api/market,
 // /api/health — they read the request / are force-dynamic) or the proxy

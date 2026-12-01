@@ -1,6 +1,6 @@
 /* Sentia service worker: offline fallback page + app-shell caching for the website / PWA.
  *
- * - Works under any base path (GitHub Pages "/Cursor-/" or the domain root): everything is
+ * - Works under any base path (a github.io sub-path or the domain root, e.g. https://sentiacoach.com/): everything is
  *   resolved against this worker's own scope.
  * - Pages (navigations): network first, then the cached copy of that page, then offline.html.
  * - Hashed build files (/_next/static/…): cache first (their URL changes whenever they change).

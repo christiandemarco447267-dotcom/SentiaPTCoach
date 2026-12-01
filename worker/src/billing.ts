@@ -21,6 +21,12 @@ import { MemoryRateLimiter } from "./ratelimit";
 import { effectivePlan, type BillingRecord, type PlanId } from "./plans";
 
 const STRIPE_API = "https://api.stripe.com/v1";
+/**
+ * Stripe API version for every call. Must be 2025-03-31.basil or newer: accounts with Managed
+ * Payments on (the default for new Stripe accounts) reject Checkout on older versions. Basil moved
+ * current_period_end onto subscription items, which applyStripeEvent already reads.
+ */
+export const STRIPE_API_VERSION = "2025-03-31.basil";
 /** Stripe's default: reject signatures older than 5 minutes (replay protection). */
 export const WEBHOOK_TOLERANCE_S = 300;
 export const LAUNCHING_SOON = "Paid plans are launching soon. Nothing has been charged.";
@@ -112,7 +118,7 @@ export function formEncode(data: Record<string, unknown>, prefix = ""): string {
 async function stripe(env: Env, f: typeof fetch, method: "POST" | "GET" | "DELETE", path: string, body?: Record<string, unknown>) {
   const res = await f(`${STRIPE_API}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": "2024-06-20" },
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": STRIPE_API_VERSION },
     ...(body ? { body: formEncode(body) } : {}),
     signal: AbortSignal.timeout(15_000),
   });
@@ -121,6 +127,11 @@ async function stripe(env: Env, f: typeof fetch, method: "POST" | "GET" | "DELET
     data = (await res.json()) as Record<string, unknown>;
   } catch {
     // keep empty
+  }
+  if (!res.ok) {
+    // Visible in `wrangler tail` / Workers logs. Stripe error messages never contain the secret key.
+    const err = (data.error ?? {}) as { type?: unknown; code?: unknown; message?: unknown };
+    console.error(`stripe ${method} ${path} -> ${res.status}`, String(err.type ?? ""), String(err.code ?? ""), String(err.message ?? "").slice(0, 300));
   }
   return { ok: res.ok, status: res.status, data };
 }

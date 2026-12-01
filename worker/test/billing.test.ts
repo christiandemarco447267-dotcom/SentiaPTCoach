@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loose JSON in tests */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handle } from "../src/index";
-import { applyStripeEvent, formEncode, planForPrice, resetBillingLimiter, signPayload, stripeConfigured, verifyStripeSignature } from "../src/billing";
+import { applyStripeEvent, formEncode, planForPrice, resetBillingLimiter, signPayload, STRIPE_API_VERSION, stripeConfigured, verifyStripeSignature } from "../src/billing";
 import { effectivePlan, GRACE_MS, type BillingRecord } from "../src/plans";
 import { getUser } from "../src/auth";
 import { coachLimitFor } from "../src/coach-limits";
@@ -166,6 +166,22 @@ describe("/billing routes", () => {
     expect(body).toContain("subscription_data[metadata][uid]=" + uid);
     expect(body).not.toContain("evil.example");
     expect(new Headers(calls[0]?.init?.headers).get("Authorization")).toBe("Bearer sk_test_x");
+    // Managed Payments accounts need 2025-03-31.basil or newer for Checkout
+    expect(new Headers(calls[0]?.init?.headers).get("Stripe-Version")).toBe(STRIPE_API_VERSION);
+    expect(STRIPE_API_VERSION >= "2025-03-31").toBe(true);
+  });
+
+  it("a Stripe error answers a friendly 502 (no Stripe details leak to the browser)", async () => {
+    const env = makeEnv({ ...STRIPE });
+    const { token } = await newAccount(env);
+    const { f } = mockFetch([["api.stripe.com/v1/checkout/sessions", () => new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "Managed Payments is not supported on API version 2024-06-20." } }), { status: 400 })]]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await handle(req("/billing/checkout", { body: JSON.stringify({ plan: "base" }), headers: { Authorization: `Bearer ${token}` } }), env, ctx, f, NOW);
+    expect(res.status).toBe(502);
+    const text = await res.text();
+    expect(text).not.toContain("Managed Payments");
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it("portal needs an existing Stripe customer", async () => {

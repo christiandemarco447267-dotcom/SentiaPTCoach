@@ -6,15 +6,15 @@ import { bestFaq, FAQS, faqById, looksLikeInvestingAdvice, looksLikeSecret, norm
 import { copyrightLine, SUPPORT_EMAIL, supportMailto } from "./support";
 import { FEEDBACK_EMAIL } from "./feedback";
 
-test("the FAQ has 15–20 unique, complete entries covering the requested topics", () => {
-  assert.ok(FAQS.length >= 15 && FAQS.length <= 20, `got ${FAQS.length}`);
+test("the FAQ has 15–25 unique, complete entries covering the requested topics", () => {
+  assert.ok(FAQS.length >= 15 && FAQS.length <= 25, `got ${FAQS.length}`);
   assert.equal(new Set(FAQS.map((f) => f.id)).size, FAQS.length);
   for (const f of FAQS) {
     assert.ok(f.q.endsWith("?"), f.id);
     assert.ok(f.a.length > 40 && f.a.length < 600, f.id);
     assert.ok(f.keywords.length >= 3, f.id);
   }
-  for (const id of ["what-is-sentia", "real-money", "account-needed", "verify-email", "forgot-password", "face-id", "google-apple", "autosave-devices", "delete-account", "privacy", "prices", "coach", "leagues", "apps", "contact"]) {
+  for (const id of ["what-is-sentia", "real-money", "account-needed", "verify-email", "forgot-password", "face-id", "google-apple", "autosave-devices", "delete-account", "privacy", "prices", "coach", "leagues", "apps", "contact", "plans", "cancel-plan", "refunds"]) {
     assert.ok(faqById(id), `missing ${id}`);
   }
   for (const id of STARTER_FAQ_IDS) assert.ok(faqById(id));
@@ -39,6 +39,11 @@ test("matches common questions (with typos and paraphrases) to the right answer"
     ["what data do you collect", "privacy"],
     ["what is Sentia", "what-is-sentia"],
     ["should I buy Tesla", "advice"],
+    ["how much does elite cost", "plans"],
+    ["how do I cancel my subscription", "cancel-plan"],
+    ["How do I cancel my plan?", "cancel-plan"],
+    ["can I get a refund", "refunds"],
+    ["why was I charged", "refunds"],
   ];
   for (const [q, id] of cases) assert.equal(bestFaq(q)?.faq.id, id, q);
 });

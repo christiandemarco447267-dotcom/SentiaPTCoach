@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-26",
+  "updated": "2026-12-01",
   "supportEmail": "support@sentiacoach.com",
   "faqs": [
     {
@@ -190,7 +190,7 @@
     {
       "id": "privacy",
       "q": "What data does Sentia collect?",
-      "a": "Very little. Without an account, your data stays on your device. With an account, Sentia stores your email, a securely hashed password (or your Google/Apple ID), your passkeys' public keys, and your practice portfolio. Usage counts are anonymous and opt-in. Sentia doesn't sell data or use tracking ads. The Privacy Policy has the details.",
+      "a": "Very little. Without an account, your data stays on your device. With an account, Sentia stores your email, a securely hashed password (or your Google/Apple ID), your passkeys' public keys, and your practice portfolio. If you subscribe, Stripe handles the payment and Sentia keeps only your plan and Stripe IDs, never your card number. Usage counts are anonymous and opt-in. Sentia doesn't sell data or use tracking ads. The Privacy Policy has the details.",
       "keywords": [
         "privacy",
         "data",
@@ -296,6 +296,63 @@
         "student",
         "how old",
         "parent"
+      ]
+    },
+    {
+      "id": "plans",
+      "q": "What do the paid plans cost, and what do I get?",
+      "a": "Sentia is free to use. Base ($4.99/month) adds unlimited AI coach chats (fair use), the full trade journal with CSV export, the full weekly report card, and challenges. Elite ($14.99/month) adds a smarter AI coach, Time Machine, price alerts, Leagues and advanced analytics. Compare them on the Pricing page. No plan involves real-money trading.",
+      "keywords": [
+        "plan",
+        "plans",
+        "price",
+        "pricing",
+        "cost",
+        "paid",
+        "premium",
+        "upgrade",
+        "base",
+        "elite",
+        "subscribe",
+        "pro",
+        "how much"
+      ]
+    },
+    {
+      "id": "cancel-plan",
+      "q": "How do I cancel or change my plan?",
+      "a": "Go to Settings → Plan & billing → Manage billing. That opens Stripe's billing portal, where you can switch between Base and Elite, update your card, or cancel. If you cancel, you keep your plan until the end of the period you paid for, then move back to Free. Your data stays.",
+      "keywords": [
+        "cancel",
+        "cancel plan",
+        "cancel subscription",
+        "unsubscribe",
+        "change plan",
+        "downgrade",
+        "switch plan",
+        "manage billing",
+        "billing",
+        "update card",
+        "stop paying",
+        "subscription"
+      ]
+    },
+    {
+      "id": "refunds",
+      "q": "Can I get a refund, or why was I charged?",
+      "a": "Plans renew monthly until you cancel, and payments aren't refundable except where the law requires it. To see your receipts or the next charge, open Settings → Plan & billing → Manage billing. If something looks wrong, email support@sentiacoach.com with the date and amount and we'll look into it.",
+      "keywords": [
+        "refund",
+        "charged",
+        "charge",
+        "receipt",
+        "invoice",
+        "money back",
+        "double charged",
+        "payment",
+        "bill",
+        "renew",
+        "renewal"
       ]
     },
     {

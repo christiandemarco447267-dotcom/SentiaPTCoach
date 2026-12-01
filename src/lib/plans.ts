@@ -183,6 +183,7 @@ export const PRICING_FAQ: { q: string; a: string }[] = [
   { q: "Is this real money or a brokerage?", a: "No. Sentia is a practice app: every trade uses play money and nothing is ever bought or sold for real. Your subscription pays for the coaching tools, not for trading." },
   { q: "Is Sentia investment advice?", a: "No. Sentia is for education and practice only and is not investment, financial, tax or legal advice. The coach never tells you what to buy or sell." },
   { q: "How do payments work?", a: "Plans renew monthly in US dollars until you cancel. Payments are handled securely by Stripe; Sentia never sees your full card number." },
+  { q: "Is \"unlimited\" really unlimited?", a: "For anyone using Sentia normally, yes. To prevent abuse, AI coach chats on Base and Elite have a daily fair-use limit of 200 per account; the built-in coach keeps working and the count resets every day." },
   { q: "What about the iPhone and Android apps?", a: "In-app purchases aren't available in the store apps yet. If you subscribe on sentiacoach.com, sign in with the same account in the app to use your plan there." },
   { q: "Do I need an account?", a: "You can practice as a guest for free. To subscribe, sign in with a confirmed email so your plan follows you to every device." },
 ];

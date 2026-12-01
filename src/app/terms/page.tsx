@@ -112,7 +112,12 @@ export default function TermsPage() {
             <strong>Prices and taxes.</strong> Prices are in US dollars. Taxes may be added where required.
           </li>
           <li>
-            <strong>Payment processor.</strong> Payments are processed by Stripe, Inc. under its own terms. Sentia never receives or stores your full card number.
+            <strong>Payment processor.</strong> Payments are processed by Stripe, Inc. (and, where checkout says so, sold through Link, Stripe&apos;s reseller
+            service) under their own terms. Sentia never receives or stores your full card number.
+          </li>
+          <li>
+            <strong>Fair use.</strong> &quot;Unlimited&quot; AI coach chats on Base and Elite are subject to a generous daily fair-use limit (currently 200 AI chats
+            a day per account) to prevent abuse. The built-in coach keeps working after the limit, and the count resets daily.
           </li>
           <li>
             <strong>Plan changes.</strong> Upgrades and downgrades are made in the billing portal and are prorated by Stripe. We may change which features each

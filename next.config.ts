@@ -11,6 +11,10 @@ const repo = process.env.PAGES_BASE_PATH ?? "";
 const isStaticRoot = process.env.STATIC_EXPORT === "true";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Keep upgrade reminders on the security policy (patch a published advisory, stay on this major).
+    agentUpgrade: "security",
+  },
   poweredByHeader: false,
   // Exposed to the client for feedback context ("which version did this happen on?").
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version },

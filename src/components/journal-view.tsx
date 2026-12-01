@@ -10,6 +10,24 @@ import { localDayKey } from "@/lib/market";
 import { useApp } from "@/lib/store";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
 import { TradeReviewDialog } from "./trade-journal-dialogs";
+import { canAddJournalEntry, FREE_JOURNAL_LIMIT, limitEntries } from "@/lib/plans";
+import { usePlan } from "@/lib/use-plan";
+import { LockTag, UpgradeCard } from "./plan-gate";
+
+/** "N older entries" row under a capped list on the Free plan. */
+function LockedMore({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <div className="locked-more small">
+      <span>
+        {count} older {count === 1 ? "entry is" : "entries are"} saved but hidden. Free shows your latest {FREE_JOURNAL_LIMIT}.
+      </span>
+      <Link href="/pricing?feature=journalFull" className="text-link">
+        See all with Base
+      </Link>
+    </div>
+  );
+}
 
 type Tab = "reviews" | "plans";
 
@@ -19,6 +37,7 @@ export function JournalView() {
   const [tab, setTab] = useState<Tab>("reviews");
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const { plan, can } = usePlan();
   if (!ready || !state) return <Loading />;
 
   const trades = state.transactions.filter(isDecisionTrade);
@@ -29,6 +48,10 @@ export function JournalView() {
   const planned = buys.filter((t) => t.plan);
   const avg = reviewed.length ? reviewed.reduce((s, t) => s + (t.review?.rating ?? 0), 0) / reviewed.length : null;
   const reviewTx = reviewId ? (state.transactions.find((t) => t.id === reviewId) ?? null) : null;
+  // Free: the latest 10 of each list, and new reviews until there are 10 journal entries.
+  const shownReviews = limitEntries(reviewed, plan);
+  const shownPlans = limitEntries(planned, plan);
+  const canWrite = canAddJournalEntry(plan, reviewed.length + planned.length);
 
   return (
     <div className="stack gap-lg animate-in">
@@ -36,9 +59,15 @@ export function JournalView() {
         title="Trade journal"
         subtitle="Your plans before each buy and your reviews after each sell, in one place."
         action={
-          <button type="button" className="btn btn-sm" onClick={() => downloadText(`sentia-trades-${localDayKey(new Date())}.csv`, transactionsCsv(state))}>
-            <Download size={15} /> Export CSV
-          </button>
+          can("csvExport") ? (
+            <button type="button" className="btn btn-sm" onClick={() => downloadText(`sentia-trades-${localDayKey(new Date())}.csv`, transactionsCsv(state))}>
+              <Download size={15} /> Export CSV
+            </button>
+          ) : (
+            <Link href="/pricing?feature=csvExport" className="btn btn-sm" title="CSV export is part of Base">
+              <Download size={15} /> Export CSV <LockTag feature="csvExport" />
+            </Link>
+          )
         }
       />
 
@@ -93,9 +122,15 @@ export function JournalView() {
                         {formatRelativeDay(t.createdAt)} · <span className={(t.realizedGain ?? 0) >= 0 ? "gain" : "loss"}>{formatCurrency(t.realizedGain ?? 0)}</span>
                       </span>
                     </div>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => setReviewId(t.id)}>
-                      Review
-                    </button>
+                    {canWrite ? (
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setReviewId(t.id)}>
+                        Review
+                      </button>
+                    ) : (
+                      <Link href="/pricing?feature=journalFull" className="btn btn-sm" title="Your free journal is full">
+                        Review <LockTag feature="journalFull" />
+                      </Link>
+                    )}
                   </div>
                 ))}
               </div>
@@ -106,10 +141,10 @@ export function JournalView() {
               <Star size={17} /> Reviewed trades
             </strong>
             {reviewed.length === 0 ? (
-              <EmptyState icon={<NotebookPen size={24} />} title="Your journal is empty" hint="After you sell, Sentia asks you to rate the trade and note one lesson. Your reviews collect here." action={{ label: "Go to Trade", href: "/app/trade" }} />
+              <EmptyState icon={<NotebookPen size={24} />} title="Your journal is empty" hint={can("tradeReview") ? "After you sell, Sentia asks you to rate the trade and note one lesson. Your reviews collect here." : "After you sell, review the trade here: rate it and note one lesson. Your reviews collect here."} action={{ label: "Go to Trade", href: "/app/trade" }} />
             ) : (
               <div className="list">
-                {reviewed.map((t) => (
+                {shownReviews.visible.map((t) => (
                   <div key={t.id} className="list-row" style={{ alignItems: "flex-start" }}>
                     <span className="sym-badge">{t.symbol}</span>
                     <div className="grow stack" style={{ gap: 4, minWidth: 0 }}>
@@ -132,7 +167,9 @@ export function JournalView() {
                 ))}
               </div>
             )}
+            <LockedMore count={shownReviews.locked} />
           </Panel>
+          {!canWrite ? <UpgradeCard feature="journalFull" title="Your free journal is full" compact /> : null}
         </>
       ) : (
         <Panel className="stack gap-md">
@@ -140,10 +177,10 @@ export function JournalView() {
             <ClipboardCheck size={17} /> Plans saved with your buys
           </strong>
           {planned.length === 0 ? (
-            <EmptyState icon={<ClipboardList size={24} />} title="No plans yet" hint="Before a buy, the pre-trade checklist asks why, your exit plan and your risk. Answers show up here." action={{ label: "Plan a trade", href: "/app/trade" }} />
+            <EmptyState icon={<ClipboardList size={24} />} title="No plans yet" hint={can("tradeChecklist") ? "Before a buy, the pre-trade checklist asks why, your exit plan and your risk. Answers show up here." : "With Base, the pre-trade checklist asks why, your exit plan and your risk before each buy. Answers show up here."} action={{ label: "Plan a trade", href: "/app/trade" }} />
           ) : (
             <div className="list">
-              {planned.map((t) => (
+              {shownPlans.visible.map((t) => (
                 <div key={t.id} className="list-row" style={{ alignItems: "flex-start" }}>
                   <span className="sym-badge">{t.symbol}</span>
                   <div className="grow stack" style={{ gap: 4, minWidth: 0 }}>
@@ -164,8 +201,17 @@ export function JournalView() {
               ))}
             </div>
           )}
+          <LockedMore count={shownPlans.locked} />
           <span className="small dim">
-            Checklist on or off: <Link href="/app/settings" className="text-link">Settings</Link>.
+            {can("tradeChecklist") ? (
+              <>
+                Checklist on or off: <Link href="/app/settings" className="text-link">Settings</Link>.
+              </>
+            ) : (
+              <>
+                The guided pre-trade checklist is part of <Link href="/pricing?feature=tradeChecklist" className="text-link">Base</Link>.
+              </>
+            )}
           </span>
         </Panel>
       )}

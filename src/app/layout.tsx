@@ -10,6 +10,7 @@ import "./fixpass.css";
 import "./publish.css";
 import "./accounts.css";
 import "./help.css";
+import "./plans.css";
 
 const dancingScript = Dancing_Script({
   variable: "--font-brand",

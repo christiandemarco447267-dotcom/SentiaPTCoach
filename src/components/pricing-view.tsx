@@ -1,0 +1,222 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Check, Minus, Sparkles } from "lucide-react";
+import { COMPARISON, PLANS, PRICING_FAQ, type CompareCell, type PlanId } from "@/lib/plans";
+import { BillingError, fetchBillingAvailability, isStripeUrl, LAUNCHING_SOON, openBillingPortal, startCheckout, type BillingAvailability } from "@/lib/billing-client";
+import { usePlan } from "@/lib/use-plan";
+import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
+
+const ORDER: PlanId[] = ["free", "base", "elite"];
+
+function Cell({ value }: { value: CompareCell }) {
+  if (value === true) return <Check size={17} className="compare-yes" aria-label="Included" />;
+  if (value === false) return <Minus size={17} className="compare-no" aria-label="Not included" />;
+  return <span>{value}</span>;
+}
+
+/** The buy button for one card, honest about every state (signed out, launching soon, current plan, store app). */
+function PlanAction({ id, availability, busy, onBuy, onManage }: { id: PlanId; availability: BillingAvailability; busy: PlanId | "portal" | null; onBuy: (p: Exclude<PlanId, "free">) => void; onManage: () => void }) {
+  const { plan, signedIn, purchasable, loading } = usePlan();
+  const primary = id === "elite" ? "btn btn-primary" : "btn";
+  if (id === "free") {
+    return plan === "free" ? (
+      <Link href="/app" className="btn">
+        {signedIn ? "Your current plan" : "Start free"}
+      </Link>
+    ) : (
+      <button type="button" className="btn" onClick={onManage} disabled={busy !== null}>
+        Switch in Manage billing
+      </button>
+    );
+  }
+  if (!purchasable) return <span className="small muted">Plans aren&apos;t sold in the app. Subscribe on sentiacoach.com, then sign in here with the same account.</span>;
+  if (loading) return <span className="btn" aria-busy="true">Loading…</span>;
+  if (plan === id) {
+    return (
+      <button type="button" className={primary} onClick={onManage} disabled={busy !== null}>
+        {busy === "portal" ? "Opening…" : "Manage billing"}
+      </button>
+    );
+  }
+  if (plan !== "free") {
+    return (
+      <button type="button" className={primary} onClick={onManage} disabled={busy !== null}>
+        {busy === "portal" ? "Opening…" : `Switch to ${PLANS[id].name}`}
+      </button>
+    );
+  }
+  if (availability === "launching-soon") {
+    return (
+      <button type="button" className={primary} disabled aria-disabled="true">
+        Launching soon
+      </button>
+    );
+  }
+  if (!signedIn) {
+    if (!ACCOUNTS_ENABLED) return <span className="small muted">Accounts aren&apos;t available on this build.</span>;
+    return (
+      <Link href={`/signin?next=${encodeURIComponent(`/pricing?plan=${id}`)}`} className={primary}>
+        Sign in to choose {PLANS[id].name}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" className={primary} onClick={() => onBuy(id)} disabled={busy !== null || availability === "unknown"} data-plan={id}>
+      {busy === id ? "Opening checkout…" : `Get ${PLANS[id].name}`}
+    </button>
+  );
+}
+
+export function PricingView() {
+  const { plan, purchasable, signedIn } = usePlan();
+  const [availability, setAvailability] = useState<BillingAvailability>("unknown");
+  const [busy, setBusy] = useState<PlanId | "portal" | null>(null);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    void fetchBillingAvailability().then((a) => alive && setAvailability(a));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const go = async (run: () => Promise<string>, which: PlanId | "portal") => {
+    setBusy(which);
+    setMessage("");
+    try {
+      const url = await run();
+      if (!isStripeUrl(url)) throw new BillingError("Something went wrong. Please try again.", "failed");
+      window.location.assign(url);
+    } catch (error) {
+      if (error instanceof BillingError && error.kind === "launching-soon") setAvailability("launching-soon");
+      setMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="stack gap-lg animate-in" style={{ paddingBottom: 32 }}>
+      <section className="pricing-hero stack gap-sm">
+        <span className="pill pill-primary" style={{ width: "fit-content", margin: "0 auto" }}>
+          <Sparkles size={15} aria-hidden="true" /> Plans
+        </span>
+        <h1 className="display-xl">Practice smarter, at your pace</h1>
+        <p className="muted">Start free with play money. Upgrade when you want unlimited coaching and the deeper practice tools. Cancel anytime.</p>
+      </section>
+
+      {availability === "launching-soon" && purchasable ? (
+        <p className="pricing-notice small" role="status">
+          <strong>Paid plans launching soon.</strong> Everything in Free works today; nothing will be charged until plans open.
+        </p>
+      ) : null}
+      {message && message !== LAUNCHING_SOON ? (
+        <p className="form-error" role="alert" style={{ textAlign: "center" }}>
+          {message}
+        </p>
+      ) : null}
+
+      <div className="pricing-grid">
+        {ORDER.map((id) => {
+          const p = PLANS[id];
+          return (
+            <article key={id} className={`panel price-card ${p.popular ? "price-card-popular" : ""} ${signedIn && plan === id ? "price-card-current" : ""}`} aria-labelledby={`plan-${id}`}>
+              {p.popular ? <span className="price-card-flag">Most popular</span> : null}
+              <div className="row between gap-sm">
+                <h2 id={`plan-${id}`} style={{ margin: 0, fontSize: 22 }}>
+                  {p.name}
+                </h2>
+                {signedIn && plan === id ? <span className="plan-pill">Your plan</span> : null}
+              </div>
+              <div className="price-amount">
+                <strong>{p.priceLabel}</strong>
+                <span className="muted small">{id === "free" ? "forever" : "/ month"}</span>
+              </div>
+              <p className="small muted" style={{ margin: 0 }}>
+                {p.tagline}
+              </p>
+              <ul className="price-features">
+                {p.highlights.map((h) => (
+                  <li key={h}>
+                    <Check size={16} aria-hidden="true" />
+                    <span>{h}</span>
+                  </li>
+                ))}
+              </ul>
+              <PlanAction id={id} availability={availability} busy={busy} onBuy={(which) => go(() => startCheckout(which), which)} onManage={() => go(openBillingPortal, "portal")} />
+            </article>
+          );
+        })}
+      </div>
+
+      <section className="panel stack gap-md" aria-labelledby="compare-heading">
+        <h2 id="compare-heading" style={{ margin: 0 }}>
+          Compare plans
+        </h2>
+        <div className="compare-wrap">
+          <table className="compare-table">
+            <colgroup>
+              <col className="col-feature" />
+              <col />
+              <col />
+              <col />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Feature</th>
+                <th scope="col">Free</th>
+                <th scope="col">Base</th>
+                <th scope="col" className="col-elite">
+                  Elite
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARISON.map((g) => [
+                <tr key={g.group} className="compare-group">
+                  <td colSpan={4}>{g.group}</td>
+                </tr>,
+                ...g.rows.map((r) => (
+                  <tr key={r.label}>
+                    <th scope="row">
+                      {r.label}
+                    </th>
+                    <td>
+                      <Cell value={r.free} />
+                    </td>
+                    <td>
+                      <Cell value={r.base} />
+                    </td>
+                    <td className="col-elite">
+                      <Cell value={r.elite} />
+                    </td>
+                  </tr>
+                )),
+              ])}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="stack gap-sm" aria-labelledby="pricing-faq">
+        <h2 id="pricing-faq">Questions</h2>
+        <div className="faq-list">
+          {PRICING_FAQ.map((f) => (
+            <details key={f.q} className="faq-item">
+              <summary>
+                <span>{f.q}</span>
+              </summary>
+              <p className="muted">{f.a}</p>
+            </details>
+          ))}
+        </div>
+        <p className="small muted">
+          Prices in US dollars. Plans renew monthly until cancelled. Sentia uses play money only and is not a brokerage or investment advice. See the{" "}
+          <Link href="/terms#subscriptions">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.
+        </p>
+      </section>
+    </div>
+  );
+}

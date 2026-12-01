@@ -10,6 +10,7 @@ const TRAILING = process.env.GITHUB_PAGES === "true";
 const ROUTES: { path: string; priority: number; changeFrequency: "weekly" | "monthly" | "yearly" }[] = [
   { path: "/", priority: 1, changeFrequency: "monthly" },
   { path: "/app", priority: 0.9, changeFrequency: "weekly" },
+  { path: "/pricing", priority: 0.8, changeFrequency: "monthly" },
   { path: "/app/portfolio", priority: 0.7, changeFrequency: "weekly" },
   { path: "/app/trade", priority: 0.7, changeFrequency: "weekly" },
   { path: "/app/markets", priority: 0.7, changeFrequency: "weekly" },

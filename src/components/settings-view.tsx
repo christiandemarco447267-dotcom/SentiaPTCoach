@@ -22,6 +22,8 @@ import { HelpChatLauncher } from "./help-chat";
 import { REAUTH_NOTICE_KEY } from "@/lib/auth-helpers";
 import { useReauth } from "./auth/use-reauth";
 import { CsvExport, HabitSettings, NotificationSettings, ThemeSettings } from "./settings-extras";
+import { PlanBillingPanel } from "./plan-billing";
+import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
 
 // Firebase account settings load only for a signed-in Firebase account, so the Settings page
 // (prefetched from every app screen) doesn't pull the Firebase SDK in for guests.
@@ -134,7 +136,10 @@ export function SettingsView() {
             {initialsOf(state.profileName) || "?"}
           </span>
           <div className="stack" style={{ gap: 2, minWidth: 0 }}>
-            <strong>{state.profileName || "Unnamed investor"}</strong>
+            <strong>
+              {state.profileName || "Unnamed investor"}
+              <EliteBadge />
+            </strong>
             <span className="small muted">
               {[state.profile.experiences.map(experienceLabel).join(", "), focusLabels(state.profile.focuses)]
                 .filter(Boolean)
@@ -175,9 +180,12 @@ export function SettingsView() {
         </span>
       </Panel>
 
+      <PlanBillingPanel />
       <ThemeSettings />
       <HabitSettings />
-      <NotificationSettings />
+      <PlanGate feature="priceAlerts" fallback={<UpgradeCard feature="priceAlerts" title="Price alerts & phone notifications" compact />}>
+        <NotificationSettings />
+      </PlanGate>
       <CelebrationSettings />
       <AnalyticsSettings />
 

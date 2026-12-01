@@ -27,6 +27,7 @@ import {
   NotebookPen,
   PieChart,
   Settings,
+  Sparkles,
   Star,
   UserRound,
   Wallet,
@@ -47,6 +48,8 @@ import { NavLegalLinks } from "./site-footer";
 import { FoldWatcher } from "./fold-watcher";
 import { PageViewTracker } from "./pilot-prompts";
 import { openSearchPalette } from "./command-palette";
+import { usePlan } from "@/lib/use-plan";
+import { PlanPill } from "./plan-gate";
 
 // Overlays and background watchers aren't needed for first paint: load them after hydration
 // so each page's first-load JavaScript stays small.
@@ -233,6 +236,25 @@ function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+/** Plan entry in the menu: "Upgrade" for Free (web only), the plan pill (Elite badge) for members. */
+function PlanMenuLink({ onNavigate }: { onNavigate?: () => void }) {
+  const { plan, purchasable, loading } = usePlan();
+  if (loading) return null;
+  if (plan === "free") {
+    if (!purchasable) return null;
+    return (
+      <Link href="/pricing" className="btn btn-sm plan-menu-link" onClick={onNavigate} data-plan-link="upgrade">
+        <Sparkles size={15} aria-hidden="true" /> Plans &amp; upgrade
+      </Link>
+    );
+  }
+  return (
+    <Link href="/app/settings#plan" className="plan-menu-link" onClick={onNavigate} title="Plan & billing" data-plan-link={plan}>
+      <PlanPill plan={plan} />
+    </Link>
+  );
+}
+
 function Sidebar() {
   return (
     <aside className="sidebar">
@@ -244,6 +266,7 @@ function Sidebar() {
       <div className="stack gap-sm" style={{ marginTop: "auto", padding: "0 4px 6px", alignItems: "flex-start" }}>
         <SyncBadge />
         <DemoPricesBadge />
+        <PlanMenuLink />
         <FeedbackButton />
         <AccountActions />
       </div>
@@ -354,6 +377,7 @@ function MobileDrawer({
           </button>
         </div>
         <NavLinks onNavigate={onClose} />
+        <PlanMenuLink onNavigate={onClose} />
         <FeedbackButton className="drawer-feedback" onOpen={onClose} />
         <AccountActions onNavigate={onClose} />
         <ProfileChip onNavigate={onClose} />

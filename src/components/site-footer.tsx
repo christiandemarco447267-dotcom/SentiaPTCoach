@@ -10,6 +10,9 @@ export function SiteFooter() {
   return (
     <footer className="site-footer stack gap-sm">
       <nav aria-label="Legal" className="row wrap gap-md small">
+        <Link href="/pricing" className="footer-link">
+          Pricing
+        </Link>
         <Link href="/terms" className="footer-link">
           Terms and Conditions
         </Link>

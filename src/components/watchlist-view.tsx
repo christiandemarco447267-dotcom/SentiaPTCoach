@@ -13,6 +13,8 @@ import { isValidSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
 import { DemoPricesBadge, EmptyState, Loading, PageHeader, Panel, QuoteBadge, Sparkline, StarButton } from "./ui";
 import { AlertsHelpPanel, NotificationToggle } from "./settings-extras";
 import { SymbolSearch } from "./symbol-search";
+import { usePlan } from "@/lib/use-plan";
+import { LockTag, UpgradeCard } from "./plan-gate";
 
 function AlertForm({ symbol, price, onDone }: { symbol: string; price?: number; onDone: () => void }) {
   const { actions } = useApp();
@@ -126,6 +128,8 @@ export function WatchlistView() {
   const [addSymbol, setAddSymbol] = useState("");
   const [addError, setAddError] = useState("");
   const [alertFor, setAlertFor] = useState<string | null>(null);
+  const { can } = usePlan();
+  const alertsOn = can("priceAlerts");
 
   if (!ready || !state) return <Loading />;
 
@@ -160,12 +164,12 @@ export function WatchlistView() {
         action={
           <span className="row wrap gap-sm">
             <DemoPricesBadge />
-            <NotificationToggle />
+            {alertsOn ? <NotificationToggle /> : null}
           </span>
         }
       />
 
-      <AlertsHelpPanel />
+      {alertsOn ? <AlertsHelpPanel /> : <UpgradeCard feature="priceAlerts" title="Price alerts & push notifications" compact />}
 
       <Panel className="stack gap-md">
         <form className="row wrap gap-sm" onSubmit={add}>
@@ -219,6 +223,7 @@ export function WatchlistView() {
                         data-alert-button
                       >
                         <BellPlus size={15} /> {count ? `${count} alert${count > 1 ? "s" : ""}` : "Alert"}
+                        {alertsOn ? null : <LockTag feature="priceAlerts" />}
                       </button>
                       <Link href={`/app/trade?symbol=${encodeURIComponent(symbol)}`} className="btn btn-sm" aria-label={`Trade ${symbol}`}>
                         Trade
@@ -227,7 +232,11 @@ export function WatchlistView() {
                     </div>
                   </div>
                   {alertFor === symbol ? (
-                    <AlertForm symbol={symbol} price={quote?.price} onDone={() => setAlertFor(null)} />
+                    alertsOn ? (
+                      <AlertForm symbol={symbol} price={quote?.price} onDone={() => setAlertFor(null)} />
+                    ) : (
+                      <UpgradeCard feature="priceAlerts" compact />
+                    )
                   ) : null}
                 </div>
               );

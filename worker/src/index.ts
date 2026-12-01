@@ -5,14 +5,16 @@
 //   GET  /feedback/list   owner only (Authorization: Bearer ADMIN_TOKEN)
 //   POST /event           anonymous usage counts (aggregate per day)
 //   GET  /stats?days=7    owner only: daily usage counts
-//   POST /coach           streamed AI coach answer (text/plain)
+//   POST /coach           streamed AI coach answer (text/plain); daily allowance by plan (coach-limits.ts)
+//   GET  /coach/usage     today's AI coach use for this account / network: { plan, used, limit }
+//   /billing/*            Stripe Checkout, Customer Portal and webhook — see billing.ts
 //   GET  /search?q=       ticker autocomplete (Finnhub symbol search; needs FINNHUB_API_KEY)
 //   POST /support/chat    Help chat fallback: short answers grounded in the support FAQ (needs an AI key)
 //   POST /push/subscribe  optional background price alerts: save a Web Push subscription + active alerts
 //   POST /push/unsubscribe
 //   /auth/* and /account/*  accounts (email + password, passkeys) and per-account cloud save — see accounts.ts
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
-import { callCoach, CoachError, MAX_OUTPUT_TOKENS, resolveProvider, validateCoachRequest } from "./coach";
+import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
 import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";
 import { readStats, recordBatch, tallyBatch } from "./events";
@@ -23,12 +25,17 @@ import { deleteRecord, pushConfigured, runAlertCron, saveRecord, validateSubscri
 import { parseQuery, searchSymbols } from "./search";
 import { handleAccountRoute } from "./accounts";
 import { emailConfigured } from "./mailer";
+import { handleBillingRoute, stripeConfigured } from "./billing";
+import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
+import { authenticate } from "./auth";
+import { effectivePlan, type PlanId } from "./plans";
 import { callSupport, SUPPORT_EMAIL, validateSupportRequest } from "./support-chat";
 
 const quoteLimiter = new MemoryRateLimiter(60, 60_000);
 const eventLimiter = new MemoryRateLimiter(30, 60_000);
 const feedbackBurst = new MemoryRateLimiter(3, 60_000);
 const coachBurst = new MemoryRateLimiter(6, 60_000);
+const eliteCoachBurst = new MemoryRateLimiter(12, 60_000); // Elite: priority (a higher per-minute allowance)
 const searchLimiter = new MemoryRateLimiter(40, 60_000);
 const pushLimiter = new MemoryRateLimiter(20, 60_000);
 const supportBurst = new MemoryRateLimiter(8, 60_000);
@@ -40,6 +47,13 @@ export function resetSupportLimiter() {
 }
 
 type Ctx = Pick<ExecutionContext, "waitUntil">;
+
+/** Who is asking the coach: a signed-in account (its plan) or a guest (free, counted per network). */
+async function coachIdentity(request: Request, env: Env, now: number): Promise<{ uid: string | null; plan: PlanId }> {
+  if (!env.SENTIA_KV || !(request.headers.get("Authorization") ?? "").startsWith("Bearer ")) return { uid: null, plan: "free" };
+  const auth = await authenticate(request, env, now);
+  return auth ? { uid: auth.user.id, plan: effectivePlan(auth.user.billing, now) } : { uid: null, plan: "free" };
+}
 
 export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fetch = fetch, now: number = Date.now()): Promise<Response> {
   const url = new URL(request.url);
@@ -69,6 +83,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           accounts: Boolean(env.SENTIA_KV),
           emailVerification: emailConfigured(env),
           supportChat: Boolean(resolveProvider(env)),
+          billing: stripeConfigured(env),
         },
         200,
         { ...cors, "Cache-Control": "no-store" },
@@ -146,20 +161,28 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       return json({ days: await readStats(env, days, now) }, 200, { ...cors, "Cache-Control": "no-store" });
     }
 
+    if (path === "/coach/usage" && request.method === "GET") {
+      const who = await coachIdentity(request, env, now);
+      if (!env.SENTIA_KV) return json({ plan: who.plan, used: 0, limit: coachLimitFor(env, who.plan) }, 200, { ...cors, "Cache-Control": "no-store" });
+      const usage = await coachUsage(env, env.SENTIA_KV, ip, who.uid, who.plan, now);
+      return json({ plan: usage.plan, used: usage.used, limit: usage.limit }, 200, { ...cors, "Cache-Control": "no-store" });
+    }
+
     if (path === "/coach" && request.method === "POST") {
       if (!resolveProvider(env)) return errorJson(503, "AI coach is not configured.", cors);
-      if (!coachBurst.check(ip, now).ok) return errorJson(429, "Slow down a little — try again in a minute.", cors);
+      const who = await coachIdentity(request, env, now);
+      const burst = who.plan === "elite" ? eliteCoachBurst : coachBurst;
+      if (!burst.check(who.uid ?? ip, now).ok) return errorJson(429, "Slow down a little — try again in a minute.", cors);
       const parsed = validateCoachRequest(await readJson(request, 10_000));
       if (!parsed.ok) return errorJson(400, parsed.error, cors);
+      let quota: CoachQuota | null = null;
       if (env.SENTIA_KV) {
-        const perIp = intVar(env.COACH_DAILY_LIMIT_PER_IP, 30, 1, 10_000);
-        const total = intVar(env.COACH_DAILY_LIMIT_TOTAL, 500, 1, 1_000_000);
-        const mine = await kvCounter(env.SENTIA_KV, await ipBucket(ip, "coach", now), perIp, 86_400);
-        if (!mine.ok) return errorJson(429, "Daily AI coach limit reached. The built-in coach still works.", cors);
-        const all = await kvCounter(env.SENTIA_KV, `rl:coach-total:${new Date(now).toISOString().slice(0, 10)}`, total, 86_400);
-        if (!all.ok) return errorJson(429, "The AI coach is resting for today. The built-in coach still works.", cors);
+        quota = await takeCoachQuestion(env, env.SENTIA_KV, ip, who.uid, who.plan, now);
+        if (!quota.ok) {
+          return json({ error: quota.error, limitReached: true, plan: quota.plan, limit: quota.limit, upgrade: quota.upgrade === true }, 429, cors);
+        }
       }
-      const { stream, provider, model } = await callCoach(env, parsed.value, f);
+      const { stream, provider, model, maxTokens } = await callCoach(env, parsed.value, f, who.plan);
       return new Response(stream, {
         status: 200,
         headers: {
@@ -168,8 +191,10 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           "Cache-Control": "no-store",
           "X-Coach-Provider": provider,
           "X-Coach-Model": model,
-          "X-Coach-Max-Tokens": String(MAX_OUTPUT_TOKENS),
-          "Access-Control-Expose-Headers": "X-Coach-Provider, X-Coach-Model",
+          "X-Coach-Max-Tokens": String(maxTokens),
+          "X-Coach-Plan": who.plan,
+          ...(quota ? { "X-Coach-Used": String(quota.used), "X-Coach-Limit": String(quota.limit) } : {}),
+          "Access-Control-Expose-Headers": "X-Coach-Provider, X-Coach-Model, X-Coach-Plan, X-Coach-Used, X-Coach-Limit",
         },
       });
     }
@@ -195,6 +220,9 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       if (!answer || !answer.answered) return json(fallback, 200, { ...cors, "Cache-Control": "no-store" });
       return json({ answered: true, answer: answer.answer, supportEmail: SUPPORT_EMAIL }, 200, { ...cors, "Cache-Control": "no-store" });
     }
+
+    const billing = await handleBillingRoute({ request, env, path, cors, ip, now, f });
+    if (billing) return billing;
 
     const account = await handleAccountRoute({ request, env, path, cors, ip, now, url, f });
     if (account) return account;

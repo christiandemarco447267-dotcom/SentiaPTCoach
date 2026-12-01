@@ -14,6 +14,8 @@ import { useApp } from "@/lib/store";
 import { SIM_DISCLAIMER } from "@/lib/site";
 import type { ReportTrade, WeeklyReport } from "@/lib/types";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
+import { usePlan } from "@/lib/use-plan";
+import { UpgradeCard } from "./plan-gate";
 
 // AI tip upgrades already attempted this session (one try per report).
 const aiTried = new Set<string>();
@@ -74,6 +76,9 @@ function TradeLine({ label, trade, icon }: { label: string; trade: ReportTrade |
 
 export function ReportCard({ report, preview = false }: { report: Pick<WeeklyReport, "week" | "grade" | "score" | "returnPct" | "spyReturnPct" | "trades" | "best" | "worst" | "notes" | "tip" | "tipSource">; preview?: boolean }) {
   const diff = report.returnPct !== null && report.spyReturnPct !== null ? report.returnPct - report.spyReturnPct : null;
+  // Free: the grade summary. Base/Elite: best and worst trade, discipline notes and the coach tip.
+  const { can } = usePlan();
+  const full = can("reportCardFull");
   return (
     <Panel strong className="stack gap-md report-card">
       <div className="row between wrap gap-sm">
@@ -106,6 +111,8 @@ export function ReportCard({ report, preview = false }: { report: Pick<WeeklyRep
         </div>
       </div>
 
+      {full ? (
+      <>
       <div className="grid grid-2">
         <TradeLine label="Best trade" trade={report.best} icon={<TrendingUp size={14} />} />
         <TradeLine label="Worst trade" trade={report.worst} icon={<TrendingDown size={14} />} />
@@ -126,6 +133,10 @@ export function ReportCard({ report, preview = false }: { report: Pick<WeeklyRep
           <strong>Coach tip{report.tipSource === "ai" ? " (AI coach)" : ""}:</strong> {report.tip}
         </span>
       </div>
+      </>
+      ) : (
+        <UpgradeCard feature="reportCardFull" title="See the full report card" compact />
+      )}
     </Panel>
   );
 }
@@ -143,6 +154,7 @@ function DisciplineToday() {
 
 export function ReportCardView() {
   const { ready, state } = useApp();
+  const canHistory = usePlan().can("reportCardFull");
   const [selected, setSelected] = useState<string | null>(null);
   // eslint-disable-next-line react-hooks/purity -- the "this week" preview is relative to now
   const thisWeek = weekKey(Date.now());
@@ -184,7 +196,18 @@ export function ReportCardView() {
         </details>
       ) : null}
 
-      {reports.length > 1 ? (
+      {reports.length > 1 && !canHistory ? (
+        <div className="locked-more small">
+          <span>
+            {reports.length - 1} earlier report card{reports.length - 1 === 1 ? " is" : "s are"} saved. History is part of Base.
+          </span>
+          <Link href="/pricing?feature=reportCardFull" className="text-link">
+            See your history
+          </Link>
+        </div>
+      ) : null}
+
+      {reports.length > 1 && canHistory ? (
         <Panel className="stack gap-md">
           <strong>History</strong>
           <div className="list">

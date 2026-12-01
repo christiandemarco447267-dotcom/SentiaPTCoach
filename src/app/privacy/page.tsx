@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata("/privacy", {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage eyebrow="Legal" title="Privacy Policy" updated="November 26, 2026">
+    <LegalPage eyebrow="Legal" title="Privacy Policy" updated="December 1, 2026">
       <section className="stack gap-sm">
         <h2>The short version</h2>
         <ul className="muted">
@@ -86,6 +86,12 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Resend</strong> delivers our account emails (verification and password reset). It receives your email address and the email&apos;s content.
+          </li>
+          <li>
+            <strong>Stripe</strong> processes payments for paid plans (Base and Elite), only if you subscribe. Stripe collects your card and billing details
+            directly on its own pages under its own privacy policy; Sentia never sees or stores your full card number. We receive and keep your Stripe customer
+            and subscription IDs, your plan, its status and renewal date, and we give Stripe your account email and an internal account ID so payments match your
+            account.
           </li>
           <li>
             <strong>OpenAI</strong> writes answers for Ask Sentia (the AI coach) and for Help chat questions the FAQ can&apos;t answer (see section 4).

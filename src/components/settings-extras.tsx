@@ -13,6 +13,8 @@ import { THEME_PREFS, type ThemePref } from "@/lib/theme";
 import { useTheme } from "@/lib/use-theme";
 import { MultiChoice } from "./multi-choice";
 import { Panel } from "./ui";
+import { usePlan } from "@/lib/use-plan";
+import { LockTag, UpgradeCard } from "./plan-gate";
 
 function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" disabled={disabled} onClick={() => onChange(!checked)} />;
@@ -52,7 +54,9 @@ export function ThemeSettings() {
 /** Pre-trade checklist switch and the practice goal. */
 export function HabitSettings() {
   const { state, actions } = useApp();
+  const { can } = usePlan();
   if (!state) return null;
+  const checklistAllowed = can("tradeChecklist");
   return (
     <Panel className="stack gap-md">
       <span className="row gap-sm">
@@ -60,10 +64,27 @@ export function HabitSettings() {
       </span>
       <div className="switch-row">
         <span className="stack" style={{ gap: 2 }}>
-          <span>Pre-trade checklist</span>
-          <span className="small muted">Before each market buy, answer 3 quick questions: why, exit plan, and how much you&apos;d risk. Saved with the trade.</span>
+          <span className="row gap-sm wrap">
+            Pre-trade checklist {checklistAllowed ? null : <LockTag feature="tradeChecklist" />}
+          </span>
+          <span className="small muted">
+            Before each market buy, answer 3 quick questions: why, exit plan, and how much you&apos;d risk. Saved with the trade.
+            {checklistAllowed ? null : (
+              <>
+                {" "}
+                <Link href="/pricing?feature=tradeChecklist" className="text-link">
+                  Included in Base
+                </Link>
+              </>
+            )}
+          </span>
         </span>
-        <Switch checked={state.settings.preTradeChecklist} label="Pre-trade checklist" onChange={(v) => actions.updateSettings({ preTradeChecklist: v })} />
+        <Switch
+          checked={checklistAllowed && state.settings.preTradeChecklist}
+          label="Pre-trade checklist"
+          disabled={!checklistAllowed}
+          onChange={(v) => actions.updateSettings({ preTradeChecklist: v })}
+        />
       </div>
       <div className="field">
         <span id="settings-goals-label" className="label-text">
@@ -296,7 +317,16 @@ export function AlertsHelpPanel() {
 /** CSV downloads of the ledger and current holdings. */
 export function CsvExport({ compact = false }: { compact?: boolean }) {
   const { state, summary } = useApp();
+  const { can } = usePlan();
   if (!state) return null;
+  if (!can("csvExport")) {
+    const locked = (
+      <Link href="/pricing?feature=csvExport" className="btn btn-sm" title="CSV export is part of Base">
+        <FileSpreadsheet size={15} /> Export CSV <LockTag feature="csvExport" />
+      </Link>
+    );
+    return compact ? locked : <UpgradeCard feature="csvExport" title="Spreadsheet export" compact />;
+  }
   const day = localDayKey(new Date());
   const trades = () => downloadText(`sentia-trades-${day}.csv`, transactionsCsv(state));
   const holdings = () => summary && downloadText(`sentia-holdings-${day}.csv`, holdingsCsv(summary));

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
-import { FEEDBACK_EMAIL, GITHUB_ISSUES_URL } from "@/lib/feedback";
+import { FEEDBACK_EMAIL } from "@/lib/feedback";
 
 export const metadata: Metadata = pageMetadata("/delete-account", {
   title: "Delete your data",
@@ -72,11 +72,7 @@ export default function DeleteAccountPage() {
               through the <Link href="/support">support page</Link>
             </>
           )}
-          . We&apos;ll confirm and complete it within 30 days. Please don&apos;t post your email address in a public{" "}
-          <a href={GITHUB_ISSUES_URL} target="_blank" rel="noreferrer">
-            GitHub issue
-          </a>
-          .
+          . We&apos;ll confirm and complete it within 30 days.
         </p>
       </section>
     </LegalPage>

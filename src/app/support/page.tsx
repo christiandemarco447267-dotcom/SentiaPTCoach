@@ -14,7 +14,7 @@ export const metadata: Metadata = pageMetadata("/support", {
 
 export default function SupportPage() {
   return (
-    <LegalPage eyebrow="Help" title="Help & support" updated="November 26, 2026">
+    <LegalPage eyebrow="Help" title="Help & support" updated="December 1, 2026">
       <section className="stack gap-sm" aria-labelledby="contact-heading">
         <h2 id="contact-heading">Contact us</h2>
         <ul className="muted">

@@ -9,6 +9,7 @@ import { usePlan } from "@/lib/use-plan";
 import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
 
 const ORDER: PlanId[] = ["free", "base", "elite"];
+export const CHECKOUT_CANCELLED = "Checkout cancelled. Nothing was charged, and you can pick a plan anytime.";
 
 function Cell({ value }: { value: CompareCell }) {
   if (value === true) return <Check size={17} className="compare-yes" aria-label="Included" />;
@@ -74,12 +75,17 @@ export function PricingView() {
   const [availability, setAvailability] = useState<BillingAvailability>("unknown");
   const [busy, setBusy] = useState<PlanId | "portal" | null>(null);
   const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let alive = true;
+    // Back from Stripe Checkout without paying.
+    const cancelled = new URLSearchParams(window.location.search).get("billing") === "cancelled";
+    const timer = cancelled ? setTimeout(() => alive && setNotice(CHECKOUT_CANCELLED), 0) : undefined;
     void fetchBillingAvailability().then((a) => alive && setAvailability(a));
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, []);
 
@@ -110,6 +116,11 @@ export function PricingView() {
       {availability === "launching-soon" && purchasable ? (
         <p className="pricing-notice small" role="status">
           <strong>Paid plans launching soon.</strong> Everything in Free works today; nothing will be charged until plans open.
+        </p>
+      ) : null}
+      {notice && !message ? (
+        <p className="pricing-notice small" role="status">
+          {notice}
         </p>
       ) : null}
       {message && message !== LAUNCHING_SOON ? (

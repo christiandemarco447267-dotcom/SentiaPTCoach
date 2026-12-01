@@ -3,7 +3,6 @@ import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { HelpChatLauncher } from "@/components/help-chat";
-import { GITHUB_ISSUES_URL } from "@/lib/feedback";
 import { FAQS } from "@/lib/support-faq";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 
@@ -26,13 +25,6 @@ export default function SupportPage() {
           </li>
           <li>
             <strong>In the app:</strong> tap <strong>Feedback</strong> in the menu to report a bug or share an idea.
-          </li>
-          <li>
-            <strong>GitHub:</strong>{" "}
-            <a href={GITHUB_ISSUES_URL} target="_blank" rel="noreferrer">
-              open an issue
-            </a>{" "}
-            (public, so leave out personal details).
           </li>
         </ul>
         <p className="small muted" style={{ margin: 0 }}>

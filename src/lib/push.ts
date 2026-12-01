@@ -1,12 +1,14 @@
-// Optional background price alerts through Web Push (OFF unless configured).
-// Needs BOTH: the Sentia API (worker/) deployed with VAPID keys + its cron trigger,
-// and NEXT_PUBLIC_VAPID_PUBLIC_KEY set for the site build. See worker/README.md →
-// "Background price alerts". Without them the app only notifies while it's open.
+// Optional background price alerts through Web Push.
+// The public key is built in; NEXT_PUBLIC_VAPID_PUBLIC_KEY overrides it.
+// Delivery also needs the Worker deployed with the matching private key and its 15-minute cron.
+// See worker/README.md → "Background price alerts". Without that, alerts are checked while Sentia is open.
 // Only active alerts (id, ticker, direction, price) are sent to the server.
 import { apiConfigured, apiUrl } from "./api-config";
 import type { PriceAlert } from "./types";
 
-export const VAPID_PUBLIC_KEY = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "").trim();
+// Public by design (it identifies the server to push services); the private half lives only in the Worker.
+const DEFAULT_VAPID_PUBLIC_KEY = "BPvDAqkd7yxn_Y6G3dZeQwBDHnOsRH_CFGCMq8Ya5ljQgD6w0wP7S6e2wdRtEJ4jBKzpiRVLHMziqiOYfv8knsI";
+export const VAPID_PUBLIC_KEY = ((process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "").trim() || DEFAULT_VAPID_PUBLIC_KEY);
 
 export type PushAlert = Pick<PriceAlert, "id" | "symbol" | "direction" | "price">;
 

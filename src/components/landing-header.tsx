@@ -7,7 +7,7 @@ import { assetPath } from "@/lib/asset";
 
 /**
  * Landing page header: logo + wordmark on the left. Wide screens get small inline buttons
- * (Sign in · Create account · Open app); phones get a compact "Open app" pill plus a menu button
+ * (Pricing · Sign in · Create account · Open app); phones get a compact "Open app" pill plus a menu button
  * that opens a small dropdown (Esc / outside tap / link tap close it; focus stays inside while open
  * and returns to the button after).
  */
@@ -74,6 +74,9 @@ export function LandingHeader({ accounts }: { accounts: boolean }) {
       </Link>
 
       <nav className="landing-nav-wide" aria-label="Account">
+        <Link href="/pricing" className="btn btn-sm btn-quiet">
+          Pricing
+        </Link>
         {accounts ? (
           <>
             <Link href="/signin" className="btn btn-sm btn-quiet">
@@ -118,6 +121,9 @@ export function LandingHeader({ accounts }: { accounts: boolean }) {
             ) : null}
             <Link href="/app" className="landing-menu-item" onClick={close}>
               Open app <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+            <Link href="/pricing" className="landing-menu-item" onClick={close}>
+              Pricing
             </Link>
             <span className="landing-menu-sep" role="presentation" />
             <Link href="/support" className="landing-menu-item landing-menu-minor" onClick={close}>

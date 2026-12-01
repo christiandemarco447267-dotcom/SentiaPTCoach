@@ -21,7 +21,7 @@
     {
       "id": "real-money",
       "q": "Is it real money? Can I lose or withdraw anything?",
-      "a": "No. Every balance and trade in Sentia is simulated. There's nothing to deposit, nothing to withdraw and no in-app purchases. Sentia isn't a brokerage and doesn't connect to one.",
+      "a": "No. Every balance and trade in Sentia is simulated, with nothing to deposit or withdraw, and Sentia isn't a brokerage. The core app is free; optional Base and Elite plans (see the Pricing page) add coaching tools, never real trading.",
       "keywords": [
         "real money",
         "money",

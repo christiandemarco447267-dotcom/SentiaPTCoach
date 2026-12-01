@@ -8,6 +8,8 @@ import { realizedPnl } from "@/lib/portfolio";
 import { useApp } from "@/lib/store";
 import { CsvExport } from "./settings-extras";
 import { StarterBanner } from "./starter-banner";
+import { PlanGate, UpgradeCard } from "./plan-gate";
+import { RiskDeepDivePanel } from "./risk-deep-dive";
 import { ChartSkeleton, EmptyState, Loading, Panel, PageHeader, Sparkline, Stat } from "./ui";
 
 const BenchmarkPanel = dynamic(() => import("./benchmark-chart").then((m) => m.BenchmarkPanel), {
@@ -54,7 +56,10 @@ export function PortfolioView() {
         />
       </div>
 
-      <BenchmarkPanel />
+      <PlanGate feature="advancedAnalytics" fallback={<UpgradeCard feature="advancedAnalytics" title="Benchmark comparison & risk deep-dive" />}>
+        <BenchmarkPanel />
+        <RiskDeepDivePanel />
+      </PlanGate>
 
       <Panel>
         <div className="row between" style={{ marginBottom: 8 }}>

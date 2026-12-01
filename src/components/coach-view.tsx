@@ -19,6 +19,9 @@ import { followUpChips } from "@/lib/coach-followups";
 import { SafeMarkdown } from "./safe-markdown";
 import { requestAccountSave, useApp } from "@/lib/store";
 import { Loading, Panel, PageHeader } from "./ui";
+import { fetchCoachUsage } from "@/lib/billing-client";
+import { usePlan } from "@/lib/use-plan";
+import { PlanPill, UpgradeCard } from "./plan-gate";
 
 type Mode = "ai" | "builtin";
 type Message = {
@@ -62,6 +65,21 @@ function CoachChat({ scope }: { scope: string }) {
   const [busy, setBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const seq = useRef(nextMessageId(initial));
+  const { plan, signedIn } = usePlan();
+  // Today's AI allowance as the server counts it (Free: 5 a day; Base/Elite: unlimited).
+  const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
+  const [limitHit, setLimitHit] = useState(false);
+
+  useEffect(() => {
+    if (!aiEnabled) return;
+    let alive = true;
+    void fetchCoachUsage().then((u) => {
+      if (alive && u) setUsage({ used: u.used, limit: u.limit });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [aiEnabled, plan, signedIn]);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
@@ -114,11 +132,15 @@ function CoachChat({ scope }: { scope: string }) {
     setMessages((m) => [...m, { id, role: "coach", text: "", mode: "ai", streaming: true }]);
     try {
       const context = buildCoachContext({ state, summary, quotes });
-      const text = await askAiCoach(q, context, (soFar) =>
-        setMessages((m) => m.map((msg) => (msg.id === id ? { ...msg, text: soFar } : msg))),
+      const text = await askAiCoach(
+        q,
+        context,
+        (soFar) => setMessages((m) => m.map((msg) => (msg.id === id ? { ...msg, text: soFar } : msg))),
+        { onUsage: (u) => setUsage({ used: u.used, limit: u.limit }) },
       );
       setMessages((m) => m.map((msg) => (msg.id === id ? { ...msg, text, streaming: false } : msg)));
     } catch (error) {
+      if (error instanceof CoachFallback && error.reason === "plan-limit") setLimitHit(true);
       const why = error instanceof CoachFallback ? error.message : "The AI coach is unavailable.";
       const fallback = builtIn(display ?? q, `${why} Answered by the built-in coach instead.`);
       setMessages((m) => m.map((msg) => (msg.id === id ? { ...fallback, id } : msg)));
@@ -154,6 +176,27 @@ function CoachChat({ scope }: { scope: string }) {
           ) : null}
           </div>
         </div>
+        {aiEnabled ? (
+          <div className="coach-allowance small muted" aria-live="polite">
+            {plan === "free" ? (
+              <>
+                <span>
+                  AI chats today: <strong>{usage ? Math.min(usage.used, usage.limit) : 0}</strong> of {usage?.limit ?? 5}
+                </span>
+                <span className="meter" aria-hidden="true">
+                  <span style={{ width: `${usage ? Math.min(100, (usage.used / Math.max(1, usage.limit)) * 100) : 0}%` }} />
+                </span>
+                <Link href="/pricing?feature=coachUnlimited" className="text-link">
+                  Unlimited with Base
+                </Link>
+              </>
+            ) : (
+              <>
+                <PlanPill plan={plan} /> <span>{plan === "elite" ? "Unlimited chats with the smarter coach and longer answers." : "Unlimited AI coach chats."}</span>
+              </>
+            )}
+          </div>
+        ) : null}
         {restoredCount > 0 ? (
           <p className="small dim row gap-sm" role="status">
             <History size={13} /> Picked up where you left off. Your chat is saved on this device only.
@@ -224,6 +267,7 @@ function CoachChat({ scope }: { scope: string }) {
             <Send size={16} />
           </button>
         </form>
+        {limitHit && plan === "free" ? <UpgradeCard feature="coachUnlimited" title="You've used today's free AI chats" compact /> : null}
         </div>
       </Panel>
 

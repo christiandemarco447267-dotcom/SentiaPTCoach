@@ -182,7 +182,7 @@ These pages are live on https://sentiacoach.com. The support and deletion pages 
 - **Apple 4.2 Minimum Functionality** (no "repackaged websites"): Sentia is a complete, interactive app — trading simulator, portfolio, theses, insights, coach, Time Machine, Legends. Native value-adds in this build: **works fully offline** (everything is bundled on the device; it's not loading a website), **native haptics** on celebrations, native **status bar/splash/keyboard** handling, **Android back button**, external links in the system browser. **Push notifications are not implemented yet** — a good next step (e.g. price-alert notifications via `@capacitor/local-notifications`) if a reviewer asks for more native functionality.
 - **Apple 5.1.1(v) Account deletion**: required only if users can create accounts. Accounts are off in the app; if you turn them on, Settings → Delete my data already deletes the Firebase account and its cloud data.
 - **Apple 2.1 App completeness**: no placeholder content, no broken links, no "beta" wording. Make sure the Support URL works and shows contact info.
-- **Apple 3.1.1 / Google Payments**: no purchases or paid features → nothing to configure.
+- **Apple 3.1.1 / Google Payments**: the store apps sell nothing. Paid plans (Base / Elite) are sold only on the website through Stripe, and the app build hides every buy button (see **9c. Subscriptions** below).
 - **Gambling / real-money language**: the app and listings say *simulated*, *paper*, *practice*; never *win money*, *cash out*, *bet*. Leagues rank discipline, not money.
 - **Financial disclaimers**: shown at onboarding, in Settings → About, in Terms, and in the listing description.
 - **Google Data safety accuracy**: must match what the app actually sends (see `store-assets/PRIVACY_ANSWERS.md`). If you change analytics, feedback or the coach, update the form.
@@ -216,6 +216,20 @@ Rules to remember before shipping these:
 - **Apple Guideline 4.8:** if the iOS app offers Google sign-in, it must also offer Sign in with Apple. Ship both or neither.
 - **Apple Guideline 5.1.1(v):** in-app account deletion is already built (Settings → Delete my data deletes the account, its cloud save and its backup copy).
 - Privacy forms (both stores): add "Email address — linked to the user — App functionality" and "Other user content (practice portfolio) — linked to the user — App functionality".
+
+---
+
+## 9c. Subscriptions (Base / Elite) — web only, NOT sold in the apps
+
+Sentia's paid plans are digital subscriptions, so **Apple (Guideline 3.1.1) and Google Play (Payments policy) require their own in-app purchase** if they are sold inside the store apps. Stripe Checkout must not be used for them inside the apps.
+
+What the app build does today (`NEXT_PUBLIC_APP_TARGET=native` → `purchasesAllowed()` is false in `src/lib/billing-client.ts`):
+- **No buy buttons anywhere**: /pricing, the locked-feature cards, Settings → Plan & billing and the menu's "Plans & upgrade" link show a plain note instead ("Plans aren't sold in the app. Subscribed on the web? Sign in with that account.").
+- **No link out to the website's checkout.** Don't add one without checking the current rules first: Apple allows a purchase link-out only in some storefronts / with the External Purchase entitlement, and Google only through its alternative/external billing programs.
+- A plan bought on **sentiacoach.com** works in the app after signing in to the same account (Apple 3.1.3(b) "multiplatform services"). Keep the in-app wording neutral: don't tell people in the app to go buy on the web.
+- Locked features still show what they are and which plan includes them (that's allowed); they just have no purchase call to action.
+
+If you later want to sell plans inside the apps: add Apple In-App Purchase / Google Play Billing (e.g. RevenueCat or `cordova-plugin-purchase`), create matching auto-renewing subscriptions in App Store Connect and Play Console, and have the Worker accept their server notifications (App Store Server Notifications v2 / Google RTDN) to set the same `billing` record the Stripe webhook sets. Store listings and privacy forms would then need "Purchases" declared.
 
 ---
 

@@ -90,8 +90,11 @@ Accounts add three optional ones: `GOOGLE_CLIENT_ID`, `APPLE_SERVICES_ID` and `A
 | `ALLOWED_ORIGINS` | GitHub Pages, `https://sentiacoach.com`, `https://www.sentiacoach.com` | Websites allowed to use the API (comma-separated). Localhost and the mobile app origins are always allowed. |
 | `COACH_PROVIDER` | `openai` | `openai` or `anthropic`. |
 | `COACH_MODEL` | *(empty)* | Leave empty for the cheap defaults: `gpt-6-luna` (OpenAI) or `claude-haiku-5-5` (Anthropic). |
-| `COACH_DAILY_LIMIT_PER_IP` | `30` | AI questions per visitor per day. |
-| `COACH_DAILY_LIMIT_TOTAL` | `500` | AI questions per day for the whole site (your cost ceiling). |
+| `COACH_DAILY_LIMIT_FREE` | `5` | AI questions per day on the **Free** plan (per account; per network for guests). |
+| `COACH_DAILY_LIMIT_PAID` | `200` | Fair-use ceiling per account per day on **Base / Elite** ("unlimited"). |
+| `COACH_MODEL_ELITE` | *(empty)* | Stronger model for **Elite** accounts (same provider as `COACH_PROVIDER`). Empty = the standard model with longer answers. |
+| `COACH_DAILY_LIMIT_PER_IP` | `30` | Free-plan guard: AI questions per network per day (stops one person making many free accounts). |
+| `COACH_DAILY_LIMIT_TOTAL` | `500` | Free-plan AI questions per day for the whole site (your cost ceiling; paying accounts aren't counted). |
 | `SYMBOL_ALLOWLIST` | *(empty)* | Optional list of tickers `/quote` will accept. Empty = any normal US ticker. |
 | `VAPID_SUBJECT` | *(unset)* | Only for background price alerts: `mailto:you@example.com`. |
 
@@ -196,6 +199,10 @@ here; the Worker asks the same AI provider as the coach (`OPENAI_API_KEY`) with 
 from `src/support-faq.json`, never investment advice, and never claims to change an account. It answers
 `{ answered: false }` (the app then offers "Email support@sentiacoach.com") when it can't, when no AI key is set, or when the
 limits are reached: 8 questions/min and 40/day per visitor, 1,000/day in total, 400 characters per question.
+
+## Paid plans (Stripe: `/billing/*`)
+
+Free / Base ($4.99) / Elite ($14.99). Step-by-step setup: **BILLING_SETUP.md** in the repo root. Needs four secrets (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASE`, `STRIPE_PRICE_ELITE`); until all four are set every `/billing/*` route answers 503 and the site shows "Paid plans launching soon". The plan is written onto the account only by a Stripe webhook whose signature checks out, and `/auth/me` returns it as `account.plan`.
 
 ## Reading feedback and stats
 

@@ -16,6 +16,13 @@ COACH_MODEL = ""
 # Per-visitor and whole-site daily caps on AI coach questions (cost control).
 COACH_DAILY_LIMIT_PER_IP = "30"
 COACH_DAILY_LIMIT_TOTAL = "500"
+# Plans: AI coach questions per day on Free (per account / per network for guests), the fair-use
+# ceiling for Base / Elite, and an optional stronger model for Elite (empty = standard model, longer answers).
+COACH_DAILY_LIMIT_FREE = "5"
+COACH_DAILY_LIMIT_PAID = "200"
+COACH_MODEL_ELITE = ""
+# Paid plans (Stripe) need 4 secrets, never put here:  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+# STRIPE_PRICE_BASE, STRIPE_PRICE_ELITE  (npx wrangler secret put NAME). See BILLING_SETUP.md.
 # Optional: restrict /quote to these tickers (comma-separated). Empty = any well-formed US ticker.
 SYMBOL_ALLOWLIST = ""
 # Accounts ("Continue with Google / Apple"). Leave empty to hide that option; email + password

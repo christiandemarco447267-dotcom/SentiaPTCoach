@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Clock3, Lightbulb, NotebookPen, X } from "lucide-react";
@@ -24,6 +25,8 @@ import { EmptyState, Loading, Panel, PageHeader, QuoteBadge, StarButton } from "
 import { SymbolSearch } from "./symbol-search";
 import { PositionSizer } from "./position-sizer";
 import { PreTradeChecklist, TradeReviewDialog, type ChecklistDraft } from "./trade-journal-dialogs";
+import { usePlan } from "@/lib/use-plan";
+import { LockTag } from "./plan-gate";
 
 type Mode = "buy" | "sell";
 type OrderKind = "market" | "limit" | "stop";
@@ -59,6 +62,7 @@ const NOTICE_MS = 6000;
 
 export function TradeView() {
   const { ready, state, quotes, market, actions, summary } = useApp();
+  const { can } = usePlan();
   const searchParams = useSearchParams();
   const initialSymbol = searchParams.get("symbol") ?? "";
 
@@ -106,10 +110,14 @@ export function TradeView() {
 
   if (!ready || !state) return <Loading />;
 
+  // Base and Elite: the guided pre-trade checklist and the post-trade review prompt.
+  const checklistOn = state.settings.preTradeChecklist && can("tradeChecklist");
+  const reviewsOn = can("tradeReview");
+
   // The sell just placed (to review), or a sell picked from Recent activity.
   const reviewTx = reviewId
     ? (state.transactions.find((t) => t.id === reviewId) ?? null)
-    : reviewAfter
+    : reviewAfter && reviewsOn
       ? (state.transactions
           .slice(Math.max(0, state.transactions.findIndex((t) => t.id === reviewAfter.afterId) + 1))
           .reverse()
@@ -153,7 +161,7 @@ export function TradeView() {
           dayChange: quote?.changePercent,
           avgCost: held?.avgCost,
           // Buys go through the pre-trade checklist when it's on; a planned buy is never a FOMO/revenge flag.
-          checklistPending: mode === "buy" && state.settings.preTradeChecklist,
+          checklistPending: mode === "buy" && checklistOn,
         })
       : [];
 
@@ -184,7 +192,7 @@ export function TradeView() {
     }
 
     if (kind !== "market" && priceNum !== null) {
-      if (mode === "buy" && state.settings.preTradeChecklist) {
+      if (mode === "buy" && checklistOn) {
         // Same three questions as a market buy; the order is placed once they're answered (or skipped).
         if (round2(sharesNum * priceNum) > state.cash + 1e-9) {
           setError(`Not enough cash. At ${formatCurrency(priceNum)} this order costs ${formatCurrency(sharesNum * priceNum)} but only ${formatCurrency(state.cash)} is available.`);
@@ -230,7 +238,7 @@ export function TradeView() {
 
     try {
       const meta = { mood, dayChange: quote?.changePercent };
-      if (mode === "buy" && state.settings.preTradeChecklist) {
+      if (mode === "buy" && checklistOn) {
         // Three quick questions first; the buy happens when they're answered (or skipped).
         const sized = sizerPlan && sizerPlan.symbol === normalized ? sizerPlan : null;
         setChecklist({
@@ -490,11 +498,22 @@ export function TradeView() {
 
             {mode === "buy" ? (
               <span className="small dim">
-                {state.settings.preTradeChecklist
-                  ? kind === "market"
-                    ? "You'll answer 3 quick questions (why, exit plan, risk) before the buy goes through."
-                    : "You'll answer 3 quick questions (why, exit plan, risk) before the order is placed."
-                  : "Pre-trade checklist is off (Settings)."}
+                {!can("tradeChecklist") ? (
+                  <>
+                    Plan every buy with the pre-trade checklist (why, exit plan, risk).{" "}
+                    <Link href="/pricing?feature=tradeChecklist" className="text-link">
+                      Included in Base
+                    </Link>
+                  </>
+                ) : checklistOn ? (
+                  kind === "market" ? (
+                    "You'll answer 3 quick questions (why, exit plan, risk) before the buy goes through."
+                  ) : (
+                    "You'll answer 3 quick questions (why, exit plan, risk) before the order is placed."
+                  )
+                ) : (
+                  "Pre-trade checklist is off (Settings)."
+                )}
               </span>
             ) : null}
 
@@ -562,10 +581,14 @@ export function TradeView() {
                               <span className="pill pill-compact" title={tx.review.lesson || "Reviewed"}>
                                 {"★".repeat(tx.review.rating)}
                               </span>
-                            ) : (
+                            ) : reviewsOn ? (
                               <button type="button" className="link-btn small" onClick={() => setReviewId(tx.id)}>
                                 <NotebookPen size={12} /> Review
                               </button>
+                            ) : (
+                              <Link href="/pricing?feature=tradeReview" className="link-btn small" title="Post-trade review is part of Base">
+                                <NotebookPen size={12} /> Review <LockTag feature="tradeReview" />
+                              </Link>
                             )
                           ) : null}
                           {tx.type === "sell" ? <ShareTradeButton txId={tx.id} symbol={tx.symbol} /> : null}

@@ -18,6 +18,13 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   /** Resend (https://resend.com) API key for verification + password-reset emails. Missing = no email sign-up. */
   RESEND_API_KEY?: string;
+  /** Stripe secret key (sk_live_… / sk_test_…). Missing (or any of the 4 Stripe values) = paid plans "launching soon". */
+  STRIPE_SECRET_KEY?: string;
+  /** Signing secret of the webhook endpoint (whsec_…), used to verify every Stripe event. */
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Stripe price ids (price_…) of the monthly Base ($4.99) and Elite ($14.99) prices. */
+  STRIPE_PRICE_BASE?: string;
+  STRIPE_PRICE_ELITE?: string;
 
   // ---- plain vars (wrangler.toml [vars]) ----
   ALLOWED_ORIGINS?: string;
@@ -25,6 +32,12 @@ export interface Env {
   COACH_MODEL?: string;
   COACH_DAILY_LIMIT_PER_IP?: string;
   COACH_DAILY_LIMIT_TOTAL?: string;
+  /** AI coach questions per day on the Free plan (per account, and per network for guests). Default 5. */
+  COACH_DAILY_LIMIT_FREE?: string;
+  /** Fair-use ceiling per account per day on Base / Elite ("unlimited"). Default 200. */
+  COACH_DAILY_LIMIT_PAID?: string;
+  /** Stronger model for Elite accounts (same provider as COACH_PROVIDER). Empty = the standard model, with longer answers. */
+  COACH_MODEL_ELITE?: string;
   SYMBOL_ALLOWLIST?: string;
   /** Contact for push services, e.g. "mailto:you@example.com" (required for background alerts). */
   VAPID_SUBJECT?: string;

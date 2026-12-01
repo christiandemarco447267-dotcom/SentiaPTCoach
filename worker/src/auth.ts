@@ -19,6 +19,7 @@
 // be raised later without breaking existing accounts. Session tokens are 32 random bytes; only
 // their SHA-256 hash is stored, so a KV leak doesn't hand out live sessions.
 
+import { effectivePlan, publicBilling, type BillingRecord, type PlanId } from "./plans";
 import type { Env } from "./env";
 
 export const PBKDF2_ITERATIONS = 100_000;
@@ -63,6 +64,8 @@ export type UserRecord = {
   emailVerified?: boolean;
   /** Sessions created before this time (ms) are no longer accepted (set by a password reset). */
   sessionsValidAfter?: number;
+  /** Paid plan, written only by the Stripe webhook (billing.ts). Absent = free. */
+  billing?: BillingRecord;
 };
 
 export type SessionRecord = { uid: string; exp: number; remember: boolean; createdAt: number };
@@ -76,6 +79,9 @@ export type PublicAccount = {
   emailVerified: boolean;
   providers: ("google" | "apple")[];
   passkeys: { id: string; name: string; createdAt: string; lastUsedAt?: string }[];
+  /** The plan the account has right now (free / base / elite). */
+  plan: PlanId;
+  billing: ReturnType<typeof publicBilling>;
 };
 
 // ---- encoding helpers --------------------------------------------------------
@@ -289,6 +295,8 @@ export function publicAccount(user: UserRecord): PublicAccount {
     emailVerified: isVerified(user),
     providers: (Object.keys(user.providers ?? {}) as ("google" | "apple")[]).sort(),
     passkeys: user.passkeys.map(({ id, name, createdAt, lastUsedAt }) => ({ id, name, createdAt, ...(lastUsedAt ? { lastUsedAt } : {}) })),
+    plan: effectivePlan(user.billing),
+    billing: publicBilling(user.billing),
   };
 }
 

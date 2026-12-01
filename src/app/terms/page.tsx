@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata("/terms", {
 
 export default function TermsPage() {
   return (
-    <LegalPage eyebrow="Legal" title="Terms and Conditions" updated="November 26, 2026">
+    <LegalPage eyebrow="Legal" title="Terms and Conditions" updated="December 1, 2026">
       <section className="stack gap-sm">
         <h2>1. Agreement</h2>
         <p className="muted">
@@ -67,7 +67,7 @@ export default function TermsPage() {
       <section className="stack gap-sm">
         <h2>7. Your account</h2>
         <ul className="muted">
-          <li>Accounts are optional and free. Give a real email address you control; new email accounts must confirm the address before they can be used.</li>
+          <li>Accounts are optional and free to create; paid plans are optional too (section 9). Give a real email address you control; new email accounts must confirm the address before they can be used.</li>
           <li>
             Keep your password and devices secure, use &ldquo;Remember me&rdquo; only on devices you own, and tell us at{" "}
             <a href={supportMailto("Account security")}>{SUPPORT_EMAIL}</a> if you think someone else has accessed your account.
@@ -90,8 +90,46 @@ export default function TermsPage() {
         </p>
       </section>
 
+      <section className="stack gap-sm" id="subscriptions">
+        <h2>9. Subscriptions and payments</h2>
+        <p className="muted">
+          Sentia&apos;s core practice app is free. Optional paid plans (Base and Elite, described on the <Link href="/pricing">Pricing</Link> page) unlock
+          extra coaching and practice tools. They never involve real trading: every plan uses play money only.
+        </p>
+        <ul className="muted">
+          <li>
+            <strong>Auto-renewal.</strong> Paid plans are monthly subscriptions that renew automatically at the then-current price until you cancel. We&apos;ll
+            tell you before a price change takes effect.
+          </li>
+          <li>
+            <strong>Cancel anytime.</strong> Cancel in Settings → Plan &amp; billing → Manage billing (the billing portal). Your plan stays active until the end of
+            the period you&apos;ve paid for, then your account moves to Free. Your data is kept.
+          </li>
+          <li>
+            <strong>Refunds.</strong> Payments are not refundable and we don&apos;t give credits for partial months, except where the law requires it.
+          </li>
+          <li>
+            <strong>Prices and taxes.</strong> Prices are in US dollars. Taxes may be added where required.
+          </li>
+          <li>
+            <strong>Payment processor.</strong> Payments are processed by Stripe, Inc. under its own terms. Sentia never receives or stores your full card number.
+          </li>
+          <li>
+            <strong>Plan changes.</strong> Upgrades and downgrades are made in the billing portal and are prorated by Stripe. We may change which features each
+            plan includes; if a change takes away something you pay for, we&apos;ll tell you first and you can cancel.
+          </li>
+          <li>
+            <strong>App stores.</strong> Paid plans aren&apos;t sold inside the iPhone or Android apps at this time. A plan bought on sentiacoach.com applies when
+            you sign in to the same account in the app.
+          </li>
+          <li>
+            <strong>Deleting your account</strong> also cancels an active subscription; it does not refund the current period except where the law requires it.
+          </li>
+        </ul>
+      </section>
+
       <section className="stack gap-sm">
-        <h2>9. AI features</h2>
+        <h2>10. AI features</h2>
         <p className="muted">
           Ask Sentia (the AI coach) and the Help chat generate answers automatically. They can be incomplete or wrong, they are educational only, and they can&apos;t
           see or change your account. Don&apos;t rely on them for real financial decisions, and don&apos;t enter passwords, codes or sensitive personal information.
@@ -99,7 +137,7 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>10. Acceptable use</h2>
+        <h2>11. Acceptable use</h2>
         <p className="muted">When using Sentia, please don&apos;t:</p>
         <ul className="muted">
           <li>break the law, or harass, threaten, impersonate or harm anyone;</li>
@@ -113,17 +151,17 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>11. Suspension and termination</h2>
+        <h2>12. Suspension and termination</h2>
         <p className="muted">
           You can stop using Sentia and delete your account at any time in Settings. We may suspend or close an account, or limit access to Sentia, if you break
           these Terms, if we need to protect users or the service, if required by law, or if an email account is never confirmed. Where reasonable we will tell you
           first. We may also change or discontinue Sentia or any feature; if we shut down account services, we will try to give notice so you can export your data.
-          Sections that by their nature should survive (for example 3, 4, 13, 14 and 15) continue after termination.
+          Sections that by their nature should survive (for example 3, 4, 14, 15 and 16) continue after termination.
         </p>
       </section>
 
       <section className="stack gap-sm">
-        <h2>12. Intellectual property</h2>
+        <h2>13. Intellectual property</h2>
         <p className="muted">
           The Sentia name, logo, design and written content are owned by Christian DeMarco and protected by copyright and trademark laws. You may use Sentia for
           your own personal, non-commercial learning. The app&apos;s source code is published separately under the license in its repository (the MIT License),
@@ -133,7 +171,7 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>13. No warranty</h2>
+        <h2>14. No warranty</h2>
         <p className="muted">
           Sentia is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo;, without warranties of any kind, express or implied, including fitness for a
           particular purpose, accuracy, and non-infringement. We don&apos;t promise that Sentia will be uninterrupted, error-free or secure, or that data will never
@@ -142,7 +180,7 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>14. Limitation of liability</h2>
+        <h2>15. Limitation of liability</h2>
         <p className="muted">
           To the fullest extent the law allows, we are not liable for any indirect, incidental, special, consequential or punitive damages, or for any loss of
           profits, money, data or goodwill, arising from your use of (or inability to use) Sentia, including any real-world decision you make based on it. Our total
@@ -151,7 +189,7 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>15. Governing law and disputes</h2>
+        <h2>16. Governing law and disputes</h2>
         <p className="muted">
           These Terms are governed by the laws of the State of Maryland and applicable federal law of the United States, without regard to conflict-of-law rules.
           Any dispute will be handled in the state or federal courts located in Maryland, and you and we agree to their jurisdiction, unless the law where you live
@@ -160,7 +198,7 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>16. App stores</h2>
+        <h2>17. App stores</h2>
         <p className="muted">
           If you downloaded Sentia from the Apple App Store or Google Play, the store&apos;s terms also apply (for Apple, the Licensed Application End User License
           Agreement). Apple and Google are not responsible for Sentia or its support.
@@ -168,7 +206,7 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>17. Changes to these Terms</h2>
+        <h2>18. Changes to these Terms</h2>
         <p className="muted">
           We may update these Terms. We will change the date at the top and, for significant changes, tell signed-in users in the app or by email. If you keep using
           Sentia after a change takes effect, you accept the updated Terms.
@@ -176,7 +214,7 @@ export default function TermsPage() {
       </section>
 
       <section className="stack gap-sm">
-        <h2>18. Contact</h2>
+        <h2>19. Contact</h2>
         <p className="muted">
           Questions about these Terms: <a href={supportMailto("Terms question")}>{SUPPORT_EMAIL}</a> or <Link href="/support">Help &amp; support</Link>.
         </p>

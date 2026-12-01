@@ -21,6 +21,9 @@ export type PublicAccount = {
   emailVerified?: boolean;
   providers: ("google" | "apple")[];
   passkeys: { id: string; name: string; createdAt: string; lastUsedAt?: string }[];
+  /** Plan on the server (free / base / elite). Older servers don't send it (= free). */
+  plan?: "free" | "base" | "elite";
+  billing?: { plan?: string; status?: string; renewsAt?: string; cancelAtPeriodEnd?: boolean; hasBilling?: boolean };
 };
 
 export type StoredSession = { token: string; expiresAt: number; remember: boolean; account: PublicAccount };

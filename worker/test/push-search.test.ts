@@ -15,7 +15,18 @@ import {
 } from "../src/push";
 import { cleanResults, clearSearchCache, parseQuery } from "../src/search";
 import { clearQuoteCache } from "../src/quote";
-import { ctx, FakeKV, jsonRes, makeEnv, mockFetch, PAGES } from "./helpers";
+import { ctx, FakeKV, jsonRes, makeEnv, mockFetch, PAGES, signUpAndVerify } from "./helpers";
+import { getUser, putUser } from "../src/auth";
+import type { Env } from "../src/env";
+
+/** A signed-in account on the Elite plan (as the Stripe webhook would leave it). */
+async function eliteToken(env: Env, kv: FakeKV): Promise<string> {
+  const res = await signUpAndVerify(env, { email: "elite-push@example.com", password: "correct horse battery" }, { now: Date.now(), ip: "203.0.113.9" });
+  const uid = res.body.account.id as string;
+  const user = await getUser(kv as unknown as KVNamespace, uid);
+  await putUser(kv as unknown as KVNamespace, { ...user!, billing: { plan: "elite", status: "active", updatedAt: Date.now() } });
+  return res.body.token as string;
+}
 
 async function p256(): Promise<{ pub: Uint8Array; priv: CryptoKey; d: string; publicB64: string }> {
   const kp = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
@@ -104,10 +115,11 @@ describe("push routes + cron", () => {
     const kv = new FakeKV();
     const env = makeEnv({ VAPID_PUBLIC_KEY: vpub, VAPID_PRIVATE_KEY: vd, VAPID_SUBJECT: "mailto:me@example.com" }, kv);
     const { sub } = await subscription();
+    const token = await eliteToken(env, kv);
     const res = await handle(
       new Request("https://api.test/push/subscribe", {
         method: "POST",
-        headers: { Origin: PAGES, "Content-Type": "application/json" },
+        headers: { Origin: PAGES, "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ subscription: sub, alerts: [{ id: ALERT_ID, symbol: "AAPL", direction: "above", price: 200 }] }),
       }),
       env,
@@ -124,6 +136,29 @@ describe("push routes + cron", () => {
     expect((sent[0]?.headers as Record<string, string>)["Content-Encoding"]).toBe("aes128gcm");
     expect((sent[0]?.headers as Record<string, string>).Authorization).toMatch(/^vapid t=/);
     expect(await kv.get(key)).toBeNull();
+  });
+
+  it("only a signed-in Elite member can subscribe (401 guest, 403 free)", async () => {
+    const vapid = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"])) as CryptoKeyPair;
+    const vpub = b64urlEncode(new Uint8Array((await crypto.subtle.exportKey("raw", vapid.publicKey)) as ArrayBuffer));
+    const vd = ((await crypto.subtle.exportKey("jwk", vapid.privateKey)) as JsonWebKey).d as string;
+    const kv = new FakeKV();
+    const env = makeEnv({ VAPID_PUBLIC_KEY: vpub, VAPID_PRIVATE_KEY: vd, VAPID_SUBJECT: "mailto:me@example.com" }, kv);
+    const { sub } = await subscription();
+    const send = (auth?: string) =>
+      handle(
+        new Request("https://api.test/push/subscribe", {
+          method: "POST",
+          headers: { Origin: PAGES, "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7", ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+          body: JSON.stringify({ subscription: sub, alerts: [] }),
+        }),
+        env,
+        ctx,
+      );
+    expect((await send()).status).toBe(401);
+    const free = await signUpAndVerify(env, { email: "free-push@example.com", password: "correct horse battery" }, { now: Date.now(), ip: "203.0.113.8" });
+    expect((await send(free.body.token)).status).toBe(403);
+    expect(await kv.get(await recordKey(ENDPOINT))).toBeNull();
   });
 
   it("the scheduled handler is a no-op without configuration", async () => {

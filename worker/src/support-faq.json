@@ -242,7 +242,7 @@
     {
       "id": "leagues",
       "q": "What are Leagues?",
-      "a": "Friend leagues let you compare Discipline Scores (30-day return breaks ties) with friends by sharing a six-character code or invite link. Only your display name, Discipline Score and 30-day return are shared; your holdings and trades stay private. Leagues appear only on versions of Sentia where they're switched on, and there are no prizes or real money.",
+      "a": "Friend leagues let you compare Discipline Scores (30-day return breaks ties) with friends by sharing a six-character code or invite link. Only your display name, Discipline Score and 30-day return are shared; your holdings and trades stay private. Leagues are coming soon for Sentia accounts (they aren't switched on yet), and there are no prizes or real money.",
       "keywords": [
         "league",
         "leagues",
@@ -301,7 +301,7 @@
     {
       "id": "plans",
       "q": "What do the paid plans cost, and what do I get?",
-      "a": "Sentia is free to use. Base ($4.99/month) adds unlimited AI coach chats (fair use), the full trade journal with CSV export, the full weekly report card, and challenges. Elite ($14.99/month) adds a smarter AI coach, Time Machine, price alerts, Leagues and advanced analytics. Compare them on the Pricing page. No plan involves real-money trading.",
+      "a": "Sentia is free to use. Base ($4.99/month) adds unlimited AI coach chats (fair use), the full trade journal with CSV export, the full weekly report card, and challenges. Elite ($14.99/month) adds a smarter AI coach, Time Machine, price alerts and advanced analytics, with Leagues coming soon. Compare them on the Pricing page. No plan involves real-money trading.",
       "keywords": [
         "plan",
         "plans",

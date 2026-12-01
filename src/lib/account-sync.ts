@@ -231,6 +231,12 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
       // Saved by a newer version of Sentia: never overwrite what this version can't read.
       throw new AccountError("Your account was saved by a newer version of Sentia. Reload the page to update; changes here are kept on this device.", 409);
     }
+    if (remote.updatedAt === state.updatedAt) {
+      // The same copy already reached the account (e.g. a save sent as the previous page closed
+      // landed after this page loaded). Nothing to resolve: adopt its revision, no backup.
+      revisions.set(uid, conflict.revision);
+      return;
+    }
     if (isRemoteNewer(remote, state)) {
       revisions.set(uid, conflict.revision);
       await saveBackup(state, uid, token, "older-device-copy", storage).catch(() => undefined);

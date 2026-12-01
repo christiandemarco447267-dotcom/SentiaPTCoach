@@ -4,6 +4,7 @@
 // See worker/README.md → "Background price alerts". Without that, alerts are checked while Sentia is open.
 // Only active alerts (id, ticker, direction, price) are sent to the server.
 import { apiConfigured, apiUrl } from "./api-config";
+import { currentToken } from "./sentia-accounts";
 import type { PriceAlert } from "./types";
 
 // Public by design (it identifies the server to push services); the private half lives only in the Worker.
@@ -48,9 +49,11 @@ async function registration(): Promise<ServiceWorkerRegistration> {
 }
 
 async function post(path: string, body: unknown) {
+  // Background alerts are an Elite feature, so the server checks who's asking.
+  const token = currentToken();
   const res = await fetch(apiUrl(path), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     credentials: "omit",
     body: JSON.stringify(body),
   });

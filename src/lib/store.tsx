@@ -614,6 +614,23 @@ export function hasUnsavedAccountChanges(): boolean {
   return Boolean(saver?.pending()) || sync.status === "offline" || sync.status === "error";
 }
 
+/**
+ * Before asking "sign out anyway?": first try to save a change that is only waiting on the
+ * autosave delay, so a normal online sign-out right after a change doesn't warn about lost data.
+ * Resolves true when something still hasn't reached the account (offline, failed, or slow).
+ */
+export async function unsavedAfterFlush(timeoutMs = 5000): Promise<boolean> {
+  if (!hasUnsavedAccountChanges()) return false;
+  if (typeof navigator === "undefined" || navigator.onLine !== false) {
+    try {
+      await Promise.race([flushCloudSave(), new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+    } catch {
+      // fall through to the check below
+    }
+  }
+  return hasUnsavedAccountChanges();
+}
+
 /** Ask for a save of the current state (e.g. after the coach conversation, which lives outside AppState, changed). */
 export function requestAccountSave(): void {
   if (mode?.kind === "cloud" && mode.backend === "sentia" && current && !cloudWritesBlocked) saver?.schedule(current);

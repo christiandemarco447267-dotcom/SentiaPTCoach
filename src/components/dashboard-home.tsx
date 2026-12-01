@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Briefcase, History, Lightbulb, LineChart, MessageCircle, PieChart, RefreshCw } from "lucide-react";
 import { formatCurrency, formatPercent, formatShareCount, formatSignedCurrency } from "@/lib/format";
 import { realizedPnl } from "@/lib/portfolio";
+import { useAuth } from "@/lib/auth";
 import { useApp } from "@/lib/store";
 import { DisciplineCard } from "./discipline-card";
 import { StarterBanner } from "./starter-banner";
@@ -47,7 +48,8 @@ function marketLabel(status: string): string {
 
 export function DashboardHome() {
   const { ready, state, summary, market, refreshMarket, actions } = useApp();
-  const [nameInput, setNameInput] = useState("");
+  const { account } = useAuth();
+  const [nameInput, setNameInput] = useState(account?.name?.trim() ?? "");
   if (!ready || !state || !summary) return <Loading />;
 
   const realized = realizedPnl(state);

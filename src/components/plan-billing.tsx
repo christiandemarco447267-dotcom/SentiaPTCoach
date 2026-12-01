@@ -29,17 +29,36 @@ export function PlanBillingPanel() {
     const status = new URLSearchParams(window.location.search).get("billing");
     if (!status) return;
     handled.current = true;
+    if (status === "returned") {
+      // Back from Manage billing: a plan change or cancellation reaches Sentia a little later,
+      // so quietly re-read the plan for about a minute and stop once it changes.
+      let checks = 0;
+      let first: string | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const watch = async () => {
+        checks += 1;
+        const account = await refreshAccountPlan().catch(() => null);
+        const now = account ? JSON.stringify(account.billing ?? null) : null;
+        if (first === null) first = now;
+        else if (now !== null && now !== first) return;
+        if (checks < 20) timer = setTimeout(() => void watch(), 3000);
+      };
+      void watch();
+      return () => clearTimeout(timer);
+    }
     if (status !== "success") return;
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Stripe's confirmation can take 20–30 seconds to reach Sentia, so keep checking for about a minute.
     const poll = async () => {
       tries += 1;
-      const account = await refreshAccountPlan();
+      if (tries === 1) setMsg({ tone: "ok", text: "Payment received. Turning on your new plan…" });
+      const account = await refreshAccountPlan().catch(() => null);
       if (account?.plan && account.plan !== "free") {
         setMsg({ tone: "ok", text: `Welcome to ${PLANS[account.plan].name}! Your new features are unlocked.` });
         return;
       }
-      if (tries < 6) timer = setTimeout(() => void poll(), 2500);
+      if (tries < 20) timer = setTimeout(() => void poll(), 3000);
       else setMsg({ tone: "ok", text: "Payment received. Your plan will appear here within a minute; refresh if it doesn't." });
     };
     void poll();

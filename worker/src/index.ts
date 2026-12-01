@@ -111,6 +111,12 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
     if (path === "/push/subscribe" && request.method === "POST") {
       if (!pushConfigured(env)) return errorJson(503, "Background alerts are not configured on this server.", cors);
       if (!pushLimiter.check(ip, now).ok) return errorJson(429, "Too many requests.", cors);
+      // Background alerts are an Elite feature: when accounts are on, only a signed-in Elite member can subscribe.
+      if (env.SENTIA_KV) {
+        const who = await coachIdentity(request, env, now);
+        if (!who.uid) return errorJson(401, "Sign in to turn on background alerts.", cors);
+        if (who.plan !== "elite") return errorJson(403, "Background alerts are part of Elite.", cors);
+      }
       const parsed = validateSubscribe(await readJson(request, 20_000));
       if (!parsed.ok) return errorJson(400, parsed.error, cors);
       await saveRecord(env, parsed.sub, parsed.alerts, now);

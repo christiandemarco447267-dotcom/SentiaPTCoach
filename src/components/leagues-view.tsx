@@ -32,6 +32,38 @@ function inviteLink(code: string): string {
   return `${window.location.origin}${assetPath("/app/leagues/")}?join=${code}`;
 }
 
+/** Sentia (Worker) accounts don't include leagues yet: say so plainly instead of asking a signed-in user to create an account. */
+function ComingSoonState({ signedIn }: { signedIn: boolean }) {
+  return (
+    <Panel strong className="stack gap-md locked-panel">
+      <span className="lock-icon">
+        <Lock size={24} />
+      </span>
+      <strong style={{ fontSize: "1.15rem" }}>Friend leagues are coming soon</strong>
+      <span className="muted">
+        Leagues will let friends compare <strong>Discipline Scores</strong> (and monthly return as a tiebreaker) by sharing a
+        six-letter code. Only a tiny summary will be shared: your display name, score and 30-day return — never your holdings,
+        trades or balances.
+      </span>
+      {signedIn ? (
+        <span className="small dim">They aren&apos;t switched on for Sentia accounts yet. When they are, they&apos;ll appear right here — there&apos;s nothing you need to do.</span>
+      ) : (
+        <div className="stack gap-sm">
+          <div className="row wrap gap-sm">
+            <Link href="/signup" className="btn btn-primary">
+              Create an account
+            </Link>
+            <Link href="/signin?next=%2Fapp%2Fleagues" className="btn">
+              Sign in
+            </Link>
+          </div>
+          <span className="small dim">Leagues will need an account. Your paper portfolio comes with you when you sign up.</span>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 function LockedState({ configured, joinCode }: { configured: boolean; joinCode: string | null }) {
   return (
     <Panel strong className="stack gap-md locked-panel">
@@ -83,7 +115,13 @@ export function LeaguesView() {
   return (
     <div className="stack gap-lg animate-in">
       <PageHeader title="Friend leagues" subtitle="Compete on process, not just profit. Ranked by Discipline Score." />
-      {signedIn ? <Leagues uid={user.uid} joinCode={joinCode} /> : <LockedState configured={configured} joinCode={joinCode} />}
+      {provider === "sentia" ? (
+        <ComingSoonState signedIn={sync.mode === "cloud"} />
+      ) : signedIn ? (
+        <Leagues uid={user.uid} joinCode={joinCode} />
+      ) : (
+        <LockedState configured={configured} joinCode={joinCode} />
+      )}
       <p className="disclaimer">Paper-trading results only. Leaderboards are for fun and learning, not investment advice.</p>
     </div>
   );

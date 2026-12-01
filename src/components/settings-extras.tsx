@@ -163,7 +163,13 @@ export function NotificationSettings() {
         setBgOn(false);
       }
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Couldn't change background alerts.");
+      const raw = err instanceof Error ? err.message : "";
+      // Browser push errors are technical ("Registration failed - push service not available").
+      setMsg(
+        /push service|registration failed|not supported|AbortError/i.test(raw)
+          ? "This browser can't receive background alerts. Try Chrome, Edge, Firefox or Safari; on iPhone, add Sentia to your Home Screen first. In-app alerts still work."
+          : raw || "Couldn't change background alerts.",
+      );
     } finally {
       setBusy(false);
     }

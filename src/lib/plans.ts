@@ -64,7 +64,7 @@ export const PLANS: Record<PlanId, Plan> = {
       "Smarter AI coach with longer, deeper answers",
       "Time Machine: replay real market history",
       "Price alerts and push notifications",
-      "Leagues with friends",
+      "Leagues with friends (coming soon)",
       "Advanced analytics: benchmark, risk and stress tests",
       "Elite badge",
     ],
@@ -100,7 +100,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
   coachElite: { id: "coachElite", label: "Smarter AI coach", plan: "elite", blurb: "A stronger model with longer, deeper answers and priority access." },
   timeMachine: { id: "timeMachine", label: "Time Machine", plan: "elite", blurb: "Replay real market history (the 2008 crisis, the COVID crash, the 2021 run-up) with play money." },
   priceAlerts: { id: "priceAlerts", label: "Price alerts", plan: "elite", blurb: "Get notified when a ticker on your watchlist crosses your price." },
-  leagues: { id: "leagues", label: "Leagues", plan: "elite", blurb: "Private leaderboards with friends, scored on process as well as returns." },
+  leagues: { id: "leagues", label: "Leagues", plan: "elite", blurb: "Private leaderboards with friends, scored on process as well as returns (coming soon)." },
   advancedAnalytics: { id: "advancedAnalytics", label: "Advanced analytics", plan: "elite", blurb: "Benchmark comparison against the S&P 500, plus risk and stress tests for your portfolio." },
   eliteBadge: { id: "eliteBadge", label: "Elite badge", plan: "elite", blurb: "Show you're an Elite member." },
 };
@@ -153,7 +153,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { label: "Discipline Score and insights", free: true, base: true, elite: true },
       { label: "Challenges and badges", free: false, base: true, elite: true },
       { label: "Time Machine (historical replays)", free: false, base: false, elite: true },
-      { label: "Leagues with friends", free: false, base: false, elite: true },
+      { label: "Leagues with friends (coming soon)", free: false, base: false, elite: true },
     ],
   },
   {

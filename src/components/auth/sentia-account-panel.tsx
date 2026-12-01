@@ -14,7 +14,7 @@ import {
   removePasskey,
   currentToken,
 } from "@/lib/sentia-accounts";
-import { hasUnsavedAccountChanges, restoreAccountBackup, useApp } from "@/lib/store";
+import { restoreAccountBackup, unsavedAfterFlush, useApp } from "@/lib/store";
 import { Panel } from "../ui";
 import { deviceName } from "./sentia-auth-forms";
 
@@ -94,7 +94,7 @@ export function SentiaAccountPanel() {
 
   const out = () =>
     run(async () => {
-      if (hasUnsavedAccountChanges() && !confirm("Some recent changes haven't reached your account yet (you may be offline). Sign out anyway? Those changes will be lost.")) return null;
+      if ((await unsavedAfterFlush()) && !confirm("Some recent changes haven't reached your account yet (you may be offline). Sign out anyway? Those changes will be lost.")) return null;
       await signOut();
       return null;
     });

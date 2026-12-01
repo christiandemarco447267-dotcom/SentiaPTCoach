@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth";
 import { useApp } from "@/lib/store";
 import { AVATAR_COLORS, EXPERIENCE_OPTIONS, FOCUS_OPTIONS, initialsOf, avatarInk } from "@/lib/profile";
 import { assessExperience, behaviorFromState } from "@/lib/experience";
@@ -13,11 +14,14 @@ import { SIM_DISCLAIMER } from "@/lib/site";
 
 export function ProfileSetup() {
   const { profileSetupOpen, closeProfileSetup, state, actions } = useApp();
+  const { account } = useAuth();
   if (!profileSetupOpen || !state) return null;
 
   return (
     <ProfileSetupDialog
-      initialName={state.profileName}
+      // A new account already gave its name at sign-up; don't ask for it twice.
+      initialName={state.profileName || account?.name?.trim() || ""}
+      signedIn={Boolean(account)}
       initialColor={state.profile.avatarColor || AVATAR_COLORS[0]}
       initialExperiences={state.profile.experiences}
       initialFocuses={state.profile.focuses}
@@ -33,6 +37,7 @@ export function ProfileSetup() {
 
 function ProfileSetupDialog({
   initialName,
+  signedIn = false,
   initialColor,
   initialExperiences,
   initialFocuses,
@@ -41,6 +46,7 @@ function ProfileSetupDialog({
   onSave,
 }: {
   initialName: string;
+  signedIn?: boolean;
   initialColor: string;
   initialExperiences: readonly ExperienceSignal[];
   initialFocuses: readonly FocusArea[];
@@ -99,7 +105,9 @@ function ProfileSetupDialog({
               </span>
               <div className="stack" style={{ gap: 2 }}>
                 <h2 style={{ fontSize: "1.4rem" }}>Create your profile</h2>
-                <span className="small muted">This stays private, on this device.</span>
+                <span className="small muted">
+                  {signedIn ? "This stays private to you and is saved to your account." : "This stays private, on this device."}
+                </span>
               </div>
             </div>
             <p className="sim-disclaimer" role="note">

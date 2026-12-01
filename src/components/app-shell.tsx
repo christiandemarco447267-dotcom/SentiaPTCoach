@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { AuthProvider, useAuth } from "@/lib/auth";
-import { AppProvider, hasUnsavedAccountChanges, retryCloudLoad, useApp } from "@/lib/store";
+import { AppProvider, retryCloudLoad, unsavedAfterFlush, useApp } from "@/lib/store";
 import { AuthGate } from "./auth/auth-gate";
 import { assetPath } from "@/lib/asset";
 import { initialsOf, avatarInk } from "@/lib/profile";
@@ -213,8 +213,11 @@ function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
   }
   const email = account?.email ?? user?.email ?? "";
   const out = async () => {
-    if (hasUnsavedAccountChanges() && !confirm("Some recent changes haven't reached your account yet (you may be offline). Sign out anyway? Those changes will be lost.")) return;
     setBusy(true);
+    if ((await unsavedAfterFlush()) && !confirm("Some recent changes haven't reached your account yet (you may be offline). Sign out anyway? Those changes will be lost.")) {
+      setBusy(false);
+      return;
+    }
     try {
       await signOut();
       onNavigate?.();

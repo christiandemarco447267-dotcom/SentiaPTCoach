@@ -445,7 +445,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <ChallengeWatcher />
       <PushAlertSync />
       <PageViewTracker />
-      <div className="pilot-stack">
+      <div className="pilot-stack" hidden={drawerOpen}>
         <AnalyticsNotice />
         <MicroSurvey />
       </div>

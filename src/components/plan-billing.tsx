@@ -87,7 +87,7 @@ export function PlanBillingPanel() {
       <div className="plan-summary">
         <div className="stack" style={{ gap: 4 }}>
           <span className="row gap-sm wrap">
-            <strong>{info.name}</strong> <PlanPill plan={plan} /> <span className="small muted">{plan === "free" ? "$0" : `${info.priceLabel} / month`}</span>
+            <strong>{info.name}</strong> <PlanPill plan={plan} /> <span className="small muted">{plan === "free" ? "$0" : `${info.priceLabel} / month + tax`}</span>
           </span>
           <span className="small muted">
             {plan === "free"

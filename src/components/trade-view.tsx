@@ -23,6 +23,7 @@ import { isValidSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
 import type { PendingOrder, TradePlan } from "@/lib/types";
 import { EmptyState, Loading, Panel, PageHeader, QuoteBadge, StarButton } from "./ui";
 import { SymbolSearch } from "./symbol-search";
+import { SYMBOL_DIRECTORY } from "@/lib/symbols";
 import { PositionSizer } from "./position-sizer";
 import { PreTradeChecklist, TradeReviewDialog, type ChecklistDraft } from "./trade-journal-dialogs";
 import { usePlan } from "@/lib/use-plan";
@@ -188,6 +189,13 @@ export function TradeView() {
     }
     if (!liveMarket && (priceNum === null || priceNum <= 0)) {
       setError(kind === "market" ? "Enter a price per share above $0." : `Enter a ${kind} price above $0.`);
+      return;
+    }
+
+    // A ticker with no real price that we don't know and don't hold is most likely a typo.
+    const knownSymbol = Boolean(held) || SYMBOL_DIRECTORY.some((entry) => entry.symbol === normalized);
+    if (liveFeed && !liveQuote && !knownSymbol) {
+      setError(`We couldn't find a real price for ${normalized}. Check the ticker and try again.`);
       return;
     }
 

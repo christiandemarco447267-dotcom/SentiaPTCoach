@@ -179,7 +179,7 @@ export function DashboardHome() {
       </Panel>
 
       <p className="disclaimer">
-        Educational paper-trading only. Not investment advice. Data stays in your browser and is validated before every
+        Educational paper-trading only. Not investment advice. Your data stays private to you and is validated before every
         save.
       </p>
     </div>

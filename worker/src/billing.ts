@@ -21,6 +21,16 @@ import { MemoryRateLimiter } from "./ratelimit";
 import { effectivePlan, type BillingRecord, type PlanId } from "./plans";
 
 const STRIPE_API = "https://api.stripe.com/v1";
+
+/**
+ * Auto-renewal disclosure shown next to Stripe Checkout's pay button (custom_text.submit), so the
+ * renewal terms are clear and close to the consent (California and other state auto-renewal laws).
+ * Keep it in step with Terms §9 and /subscriptions. Stripe allows up to 1,200 characters.
+ */
+export const RENEWAL_DISCLOSURE =
+  "Your Sentia plan renews automatically every month at the price shown, plus any applicable tax, and is charged to this payment method until you cancel. " +
+  "Cancel anytime online in Sentia: Settings > Plan & billing > Manage billing. Cancelling stops future charges; your plan stays active until the end of the period you paid for. " +
+  "By subscribing you agree to the Terms of Service and the Subscription, Billing & Refund Policy at sentiacoach.com/subscriptions. Play money only: Sentia is not investment advice.";
 /**
  * Stripe API version for every call. Must be 2025-03-31.basil or newer: accounts with Managed
  * Payments on (the default for new Stripe accounts) reject Checkout on older versions. Basil moved
@@ -301,6 +311,7 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
       metadata: { uid: user.id, plan },
       subscription_data: { metadata: { uid: user.id, plan } },
       allow_promotion_codes: "true",
+      custom_text: { submit: { message: RENEWAL_DISCLOSURE } },
       success_url: `${base}/app/settings/?billing=success#plan`,
       cancel_url: `${base}/pricing/?billing=cancelled`,
     });

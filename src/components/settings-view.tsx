@@ -261,7 +261,8 @@ export function SettingsView() {
           )}
         </ul>
         <span className="small muted settings-legal">
-          Read the <Link href="/privacy">Privacy Policy</Link> and <Link href="/terms">Terms and Conditions</Link>.
+          Read the <Link href="/privacy">Privacy Policy</Link>, <Link href="/terms">Terms of Service</Link>,{" "}
+          <Link href="/subscriptions">Billing &amp; refunds</Link> and <Link href="/cookies">Cookies &amp; local storage</Link>.
         </span>
       </Panel>
 

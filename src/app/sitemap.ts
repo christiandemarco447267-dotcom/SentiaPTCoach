@@ -27,7 +27,11 @@ const ROUTES: { path: string; priority: number; changeFrequency: "weekly" | "mon
   { path: "/app/settings", priority: 0.4, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/subscriptions", priority: 0.3, changeFrequency: "yearly" },
   { path: "/disclaimer", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/acceptable-use", priority: 0.2, changeFrequency: "yearly" },
+  { path: "/cookies", priority: 0.2, changeFrequency: "yearly" },
+  { path: "/accessibility", priority: 0.2, changeFrequency: "yearly" },
   { path: "/support", priority: 0.3, changeFrequency: "yearly" },
   { path: "/delete-account", priority: 0.2, changeFrequency: "yearly" },
 ];

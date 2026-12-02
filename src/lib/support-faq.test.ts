@@ -83,13 +83,13 @@ test("support address is used everywhere and mailto links are prefilled", () => 
 test("legal pages are titled and dated as requested, and every auth screen carries the legal footer", () => {
   const terms = readFileSync(join(process.cwd(), "src", "app", "terms", "page.tsx"), "utf8");
   const privacy = readFileSync(join(process.cwd(), "src", "app", "privacy", "page.tsx"), "utf8");
-  assert.match(terms, /title="Terms and Conditions" updated="December 1, 2026"/);
-  assert.match(privacy, /title="Privacy Policy" updated="December 1, 2026"/);
+  assert.match(terms, /title="Terms of Service" updated=\{LEGAL_UPDATED_DATE\} effective=\{LEGAL_EFFECTIVE_DATE\}/);
+  assert.match(privacy, /title="Privacy Policy" updated=\{LEGAL_UPDATED_DATE\} effective=\{LEGAL_EFFECTIVE_DATE\}/);
   for (const needle of ["PBKDF2", "Resend", "Workers KV", "OpenAI", "Finnhub", "sessionStorage", "under 13", "sell"]) assert.ok(privacy.includes(needle), needle);
   for (const needle of ["Maryland", "Not investment advice", "Not a brokerage", "Acceptable use", "Intellectual property", "Suspension and termination"]) assert.ok(terms.includes(needle), needle);
   const card = readFileSync(join(process.cwd(), "src", "components", "auth", "auth-card.tsx"), "utf8");
   assert.match(card, /<AuthLegalFooter \/>/);
   const signup = readFileSync(join(process.cwd(), "src", "components", "auth", "sentia-auth-forms.tsx"), "utf8");
-  assert.match(signup, /href="\/terms"[^>]*>\s*Terms and Conditions/);
+  assert.match(signup, /href="\/terms"[^>]*>\s*Terms of Service/);
   assert.match(signup, /href="\/privacy"[^>]*>\s*Privacy Policy/);
 });

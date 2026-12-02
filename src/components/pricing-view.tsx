@@ -143,7 +143,7 @@ export function PricingView() {
               </div>
               <div className="price-amount">
                 <strong>{p.priceLabel}</strong>
-                <span className="muted small">{id === "free" ? "forever" : "/ month"}</span>
+                <span className="muted small">{id === "free" ? "forever" : "/ month + tax"}</span>
               </div>
               <p className="small muted" style={{ margin: 0 }}>
                 {p.tagline}

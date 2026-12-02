@@ -2052,6 +2052,7 @@ input[type="radio"] {
   width: min(380px, calc(100vw - 32px));
   pointer-events: none;
 }
+.pilot-stack[hidden],
 .pilot-stack:empty {
   display: none;
 }

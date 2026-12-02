@@ -195,6 +195,8 @@ export function resetRemoteSearchState() {
 export async function searchRemoteSymbols(query: string, signal?: AbortSignal): Promise<SymbolEntry[]> {
   const q = query.trim();
   if (!apiConfigured() || remoteUnavailable || q.length < 2 || q.length > 30) return [];
+  // Only letters, digits, spaces and . & ' - reach the API ("1234$" would just get a 400).
+  if (!/^[A-Za-z0-9 .&'-]+$/.test(q)) return [];
   try {
     if (!(await remoteSearchSupported())) return [];
     if (signal?.aborted) return [];

@@ -44,12 +44,18 @@ export type InitialDecision = {
   carriedGuest: boolean;
 };
 
+/** True when every trade in `older` is also in `newer` (so nothing would be lost by replacing it). */
+export function containsAllTrades(newer: AppState, older: AppState): boolean {
+  const ids = new Set(newer.transactions.map((t) => t.id));
+  return older.transactions.every((t) => ids.has(t.id));
+}
+
 /**
  * On sign-in (or reload), pick the account's starting state from:
  *  - cloud:   the account's saved copy (null = none yet)
  *  - pending: this account's own unsaved changes left on this device (e.g. closed while offline)
  *  - guest:   the demo workspace on this device
- * Newer wins by updatedAt; the loser is backed up, never discarded.
+ * Newer wins by updatedAt. An older account copy is kept as a backup only when it has trades this device doesn't.
  */
 export function decideInitialState(input: { cloud: AppState | null; pending: AppState | null; guest: AppState | null; fresh: () => AppState }): InitialDecision {
   const { cloud, pending } = input;
@@ -64,7 +70,10 @@ export function decideInitialState(input: { cloud: AppState | null; pending: App
     base = pending;
     source = "device";
     push = true;
-    backup = cloud;
+    // Only keep the account copy as a backup when it holds trades this device doesn't have.
+    // An older copy of this same account's history (a brand-new account, a save that hadn't
+    // landed yet) isn't worth an "Other saved copy" in Settings.
+    backup = cloud && !containsAllTrades(pending, cloud) ? cloud : null;
   }
 
   if (guest) {

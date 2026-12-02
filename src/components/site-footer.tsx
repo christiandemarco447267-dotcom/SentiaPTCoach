@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { copyrightLine, SUPPORT_EMAIL, supportMailto } from "@/lib/support";
+import { LEGAL_PAGES } from "@/lib/legal";
 
 function Copyright({ className }: { className?: string }) {
   return <p className={className ? `copyright ${className}` : "copyright"}>{copyrightLine()}</p>;
@@ -13,15 +14,11 @@ export function SiteFooter() {
         <Link href="/pricing" className="footer-link">
           Pricing
         </Link>
-        <Link href="/terms" className="footer-link">
-          Terms and Conditions
-        </Link>
-        <Link href="/privacy" className="footer-link">
-          Privacy Policy
-        </Link>
-        <Link href="/disclaimer" className="footer-link">
-          Disclaimer
-        </Link>
+        {LEGAL_PAGES.map((page) => (
+          <Link key={page.href} href={page.href} className="footer-link">
+            {page.label}
+          </Link>
+        ))}
         <Link href="/support" className="footer-link">
           Help &amp; support
         </Link>
@@ -49,15 +46,11 @@ export function AppLegalFooter({ version }: { version: string }) {
   return (
     <footer className="site-footer app-legal-footer stack gap-sm" aria-label="About Sentia">
       <nav aria-label="Legal" className="row wrap gap-md small">
-        <Link href="/terms" className="footer-link">
-          Terms and Conditions
-        </Link>
-        <Link href="/privacy" className="footer-link">
-          Privacy Policy
-        </Link>
-        <Link href="/disclaimer" className="footer-link">
-          Disclaimer
-        </Link>
+        {LEGAL_PAGES.map((page) => (
+          <Link key={page.href} href={page.href} className="footer-link">
+            {page.label}
+          </Link>
+        ))}
         <Link href="/support" className="footer-link">
           Help &amp; support
         </Link>

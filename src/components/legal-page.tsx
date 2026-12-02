@@ -4,16 +4,19 @@ import type { ReactNode } from "react";
 import { assetPath } from "@/lib/asset";
 import { SiteFooter } from "./site-footer";
 
-/** Layout for static public pages (privacy, terms), styled like the landing page. */
+/** Layout for static public pages (terms, privacy, subscriptions, disclaimer, acceptable use, cookies, accessibility), styled like the landing page. */
 export function LegalPage({
   eyebrow,
   title,
   updated,
+  effective,
   children,
 }: {
   eyebrow: string;
   title: string;
   updated: string;
+  /** Date the document takes effect (shown before "Last updated"). */
+  effective?: string;
   children: ReactNode;
 }) {
   return (
@@ -38,7 +41,9 @@ export function LegalPage({
             </Link>
             <span className="eyebrow">{eyebrow}</span>
             <h1 className="display-xl">{title}</h1>
-            <p className="small muted">Last updated {updated}</p>
+            <p className="small muted legal-dates">
+              {effective ? <>Effective {effective} · </> : null}Last updated {updated}
+            </p>
           </div>
           <div className="panel legal-body stack gap-md">{children}</div>
         </article>

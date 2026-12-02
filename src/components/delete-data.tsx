@@ -35,7 +35,7 @@ export function AboutPanel() {
           <LifeBuoy size={14} aria-hidden="true" /> Help &amp; support
         </Link>
         <Link href="/privacy">Privacy Policy</Link>
-        <Link href="/terms">Terms and Conditions</Link>
+        <Link href="/terms">Terms of Service</Link>
         <Link href="/delete-account">Deleting your data</Link>
       </span>
     </Panel>

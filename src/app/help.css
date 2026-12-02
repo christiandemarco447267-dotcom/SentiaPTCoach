@@ -658,3 +658,40 @@ body {
 .auth-footer-links a:hover {
   text-decoration-thickness: 2px;
 }
+
+/* Legal pages: data tables, lawyer-review callouts and the "on this page" list. */
+.legal-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  border-radius: 12px;
+}
+.legal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.legal-table th,
+.legal-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2));
+  overflow-wrap: anywhere;
+}
+.legal-table th {
+  font-weight: 600;
+}
+.legal-table tr:last-child td {
+  border-bottom: 0;
+}
+.legal-note {
+  border-left: 4px solid var(--primary-strong, #6d5efc);
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.legal-caps {
+  text-transform: none;
+  font-weight: 600;
+}

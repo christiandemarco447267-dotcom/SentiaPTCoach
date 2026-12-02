@@ -224,8 +224,10 @@ export function PricingView() {
           ))}
         </div>
         <p className="small muted">
-          Prices in US dollars. Plans renew monthly until cancelled. Sentia uses play money only and is not a brokerage or investment advice. See the{" "}
-          <Link href="/terms#subscriptions">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.
+          Prices in US dollars, plus any applicable tax. Paid plans renew automatically every month until you cancel; cancel anytime in Settings → Plan
+          &amp; billing → Manage billing. Sentia uses play money only and is not a brokerage or investment advice. See the{" "}
+          <Link href="/subscriptions">Subscription, Billing &amp; Refund Policy</Link>, <Link href="/terms#auto-renewal">Terms of Service</Link> and{" "}
+          <Link href="/privacy">Privacy Policy</Link>.
         </p>
       </section>
     </div>

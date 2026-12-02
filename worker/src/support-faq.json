@@ -190,7 +190,7 @@
     {
       "id": "privacy",
       "q": "What data does Sentia collect?",
-      "a": "Very little. Without an account, your data stays on your device. With an account, Sentia stores your email, a securely hashed password (or your Google/Apple ID), your passkeys' public keys, and your practice portfolio. If you subscribe, Stripe handles the payment and Sentia keeps only your plan and Stripe IDs, never your card number. Usage counts are anonymous and opt-in. Sentia doesn't sell data or use tracking ads. The Privacy Policy has the details.",
+      "a": "Very little. Without an account, your data stays on your device. With an account, Sentia stores your email, a hashed password (or your Google/Apple ID), passkey public keys, your practice portfolio and coach chat. If you subscribe, Stripe handles the payment; Sentia keeps only your plan and Stripe IDs, never your card number. Usage counts are anonymous and opt-in. Sentia doesn't sell or share data or use tracking ads. Details: sentiacoach.com/privacy and sentiacoach.com/cookies.",
       "keywords": [
         "privacy",
         "data",
@@ -321,7 +321,7 @@
     {
       "id": "cancel-plan",
       "q": "How do I cancel or change my plan?",
-      "a": "Go to Settings → Plan & billing → Manage billing. That opens Stripe's billing portal, where you can switch between Base and Elite, update your card, or cancel. If you cancel, you keep your plan until the end of the period you paid for, then move back to Free. Your data stays.",
+      "a": "Go to Settings → Plan & billing → Manage billing. That opens Stripe's billing portal, where you can switch between Base and Elite, update your card, or cancel. If you cancel, you keep your plan until the end of the period you paid for, then move back to Free. Your data stays. The Subscription, Billing & Refund Policy (sentiacoach.com/subscriptions) has the details.",
       "keywords": [
         "cancel",
         "cancel plan",
@@ -340,7 +340,7 @@
     {
       "id": "refunds",
       "q": "Can I get a refund, or why was I charged?",
-      "a": "Plans renew monthly until you cancel, and payments aren't refundable except where the law requires it. To see your receipts or the next charge, open Settings → Plan & billing → Manage billing. If something looks wrong, email support@sentiacoach.com with the date and amount and we'll look into it.",
+      "a": "Plans renew monthly until you cancel, and partial months aren't refunded except where the law requires. New to paid plans? Ask for a full refund of your first payment within 7 days by emailing support@sentiacoach.com from your account email. Mistaken charges (twice, after cancelling, wrong amount) are always refunded. Receipts and your next charge are in Settings → Plan & billing → Manage billing. Full rules: sentiacoach.com/subscriptions.",
       "keywords": [
         "refund",
         "charged",
@@ -352,7 +352,9 @@
         "payment",
         "bill",
         "renew",
-        "renewal"
+        "renewal",
+        "refund policy",
+        "first payment"
       ]
     },
     {

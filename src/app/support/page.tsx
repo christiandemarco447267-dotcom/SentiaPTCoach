@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/site";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
+import { LEGAL_PAGES } from "@/lib/legal";
 import { HelpChatLauncher } from "@/components/help-chat";
 import { FAQS } from "@/lib/support-faq";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
@@ -49,7 +50,11 @@ export default function SupportPage() {
       <section className="stack gap-sm" aria-labelledby="policies-heading">
         <h2 id="policies-heading">Policies</h2>
         <p className="muted">
-          <Link href="/terms">Terms and Conditions</Link> · <Link href="/privacy">Privacy Policy</Link> · <Link href="/disclaimer">Disclaimer</Link> ·{" "}
+          {LEGAL_PAGES.map((page) => (
+            <span key={page.href}>
+              <Link href={page.href}>{page.label}</Link> ·{" "}
+            </span>
+          ))}
           <Link href="/delete-account">Delete your data and account</Link>
         </p>
       </section>

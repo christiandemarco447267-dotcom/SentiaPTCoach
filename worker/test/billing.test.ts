@@ -164,6 +164,8 @@ describe("/billing routes", () => {
     expect(body).toContain("line_items[0][price]=price_elite");
     expect(body).toContain(`client_reference_id=${uid}`);
     expect(body).toContain("subscription_data[metadata][uid]=" + uid);
+    // The auto-renewal disclosure sits next to the pay button.
+    expect(body).toContain("custom_text[submit][message]=Your Sentia plan renews automatically every month");
     expect(body).not.toContain("evil.example");
     expect(new Headers(calls[0]?.init?.headers).get("Authorization")).toBe("Bearer sk_test_x");
     // Managed Payments accounts need 2025-03-31.basil or newer for Checkout

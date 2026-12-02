@@ -130,10 +130,13 @@ export function LandingHeader({ accounts }: { accounts: boolean }) {
               Help &amp; support
             </Link>
             <Link href="/terms" className="landing-menu-item landing-menu-minor" onClick={close}>
-              Terms and Conditions
+              Terms of Service
             </Link>
             <Link href="/privacy" className="landing-menu-item landing-menu-minor" onClick={close}>
               Privacy Policy
+            </Link>
+            <Link href="/subscriptions" className="landing-menu-item landing-menu-minor" onClick={close}>
+              Billing &amp; refunds
             </Link>
           </nav>
         </div>

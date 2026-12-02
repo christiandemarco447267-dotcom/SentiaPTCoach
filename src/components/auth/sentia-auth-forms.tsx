@@ -351,7 +351,7 @@ export function SentiaSignUpForm() {
   const emailError = submitted && !looksLikeEmail(email) ? "Enter a valid email address." : null;
   const pwError = submitted || password.length >= 8 ? (password ? passwordError(password, email) : submitted ? "Choose a password." : null) : null;
   const confirmError = (submitted || confirm.length >= password.length) && confirm && confirm !== password ? "Passwords don't match." : submitted && !confirm ? "Type your password again." : null;
-  const termsError = submitted && !accepted ? "Please agree to the Terms and Conditions and Privacy Policy to continue." : null;
+  const termsError = submitted && !accepted ? "Please agree to the Terms of Service and Privacy Policy to continue." : null;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -441,7 +441,7 @@ export function SentiaSignUpForm() {
             <span>
               I agree to the{" "}
               <Link href="/terms" target="_blank" rel="noopener">
-                Terms and Conditions
+                Terms of Service
               </Link>{" "}
               and{" "}
               <Link href="/privacy" target="_blank" rel="noopener">

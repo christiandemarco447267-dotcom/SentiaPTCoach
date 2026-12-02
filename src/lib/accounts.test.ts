@@ -171,7 +171,13 @@ test("this account's unsaved device changes (e.g. closed while offline) are push
   assert.equal(d.state, pending);
   assert.equal(d.source, "device");
   assert.equal(d.push, true);
-  assert.equal(d.backup, cloud);
+  // The account copy has no trades this device lacks, so no "Other saved copy" is made.
+  assert.equal(d.backup, null);
+  // A cloud copy holding a trade this device never saw is still kept as a backup.
+  const trade = { id: "11111111-1111-4111-8111-111111111111" } as unknown as AppState["transactions"][number];
+  const cloudWithTrade = { ...cloud, transactions: [trade] };
+  const kept = decideInitialState({ cloud: cloudWithTrade, pending, guest: null, fresh: createInitialState });
+  assert.equal(kept.backup, cloudWithTrade);
   // ...but not when another device has saved something newer since.
   const stale = decideInitialState({ cloud: at(base, "2030-01-02T00:00:00.000Z"), pending, guest: null, fresh: createInitialState });
   assert.equal(stale.source, "cloud");

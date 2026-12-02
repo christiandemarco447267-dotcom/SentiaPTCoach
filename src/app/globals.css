@@ -2098,6 +2098,10 @@ input[type="radio"] {
   border-color: rgba(251, 191, 36, 0.45);
 }
 @media (max-width: 860px) {
+  /* The floating card covers the bottom of the page on phones; leave room so the last row stays tappable. */
+  body:has(.pilot-stack:not([hidden]):not(:empty)) .main {
+    padding-bottom: calc(280px + env(safe-area-inset-bottom));
+  }
   .pilot-stack {
     left: 16px;
     right: 16px;

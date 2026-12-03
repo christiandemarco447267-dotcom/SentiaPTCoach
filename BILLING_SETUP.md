@@ -45,12 +45,21 @@ Settings → Billing → **Customer portal** → *Activate*:
 
 Developers → **Webhooks** → **+ Add endpoint**:
 - Endpoint URL: `https://api.sentiacoach.com/billing/webhook`
-- Events to send (exactly these four):
+- Events to send (exactly these five):
   - `checkout.session.completed`
   - `customer.subscription.created`
   - `customer.subscription.updated`
   - `customer.subscription.deleted`
+  - `invoice.upcoming` (renewal reminder emails, below)
 - Save, then on the endpoint page click **Reveal** under *Signing secret* and copy it (starts with `whsec_…`).
+
+### Renewal reminder emails
+
+A few days before a Base or Elite plan renews, Stripe sends `invoice.upcoming` and the Worker
+emails the subscriber (through Resend, from `EMAIL_FROM`) with the plan, the amount, the renewal
+date and how to manage or cancel it (Settings → Plan & billing → Manage billing). One email per
+renewal; none for plans already set to cancel. How many days ahead is set in the Stripe dashboard:
+Settings → Billing → Subscriptions → *Upcoming renewal events*. Needs `RESEND_API_KEY`.
 
 ## 5. Give the four values to the Worker
 

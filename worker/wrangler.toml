@@ -4,6 +4,7 @@ name = "sentia-api"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
 workers_dev = true
+keep_vars = true
 # Version preview URLs are not needed; keep only the live addresses.
 preview_urls = false
 

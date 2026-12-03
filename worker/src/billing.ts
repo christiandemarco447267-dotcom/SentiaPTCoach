@@ -13,12 +13,14 @@
 //   acct:user:<uid>            user record; `billing` holds the plan (see plans.ts)
 //   billing:cust:<customerId>  → uid   (to find the account for subscription events)
 //   billing:evt:<eventId>      → "1"   (3-day TTL; Stripe retries, so each event is applied once)
+//   billing:renewal-sent:<subscriptionId>:<renewalUnix> → "1"  (45-day TTL; one renewal reminder per period)
 
 import { authenticate, getUser, putUser, type UserRecord } from "./auth";
 import type { Env } from "./env";
 import { errorJson, json, readJson } from "./http";
 import { MemoryRateLimiter } from "./ratelimit";
 import { effectivePlan, type BillingRecord, type PlanId } from "./plans";
+import { sendRenewalReminder } from "./renewal";
 
 const STRIPE_API = "https://api.stripe.com/v1";
 
@@ -188,7 +190,7 @@ type StripeEvent = { id?: string; type?: string; created?: number; data?: { obje
 export type ApplyResult = { applied: boolean; uid?: string; plan?: PlanId; reason?: string };
 
 /** Apply one verified Stripe event to the account it belongs to. */
-export async function applyStripeEvent(env: Env, kv: KVNamespace, event: StripeEvent): Promise<ApplyResult> {
+export async function applyStripeEvent(env: Env, kv: KVNamespace, event: StripeEvent, f: typeof fetch = fetch): Promise<ApplyResult> {
   const obj = event.data?.object ?? {};
   const at = (event.created ?? 0) * 1000;
   const metadata = (obj.metadata ?? {}) as Record<string, unknown>;
@@ -233,6 +235,12 @@ export async function applyStripeEvent(env: Env, kv: KVNamespace, event: StripeE
     return { applied, uid: user.id, plan: effectivePlan(user.billing, at) };
   }
 
+  if (event.type === "invoice.upcoming") {
+    // Renewal reminder email a few days before a Base / Elite plan renews (renewal.ts).
+    const r = await sendRenewalReminder(env, kv, obj, (price) => planForPrice(env, price), f);
+    return { applied: r.sent, reason: r.sent ? "renewal-reminder-sent" : r.reason };
+  }
+
   return { applied: false, reason: "ignored-type" };
 }
 
@@ -273,7 +281,9 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
       return errorJson(400, "Invalid payload.", cors);
     }
     if (event.id && (await kv.get(evtKey(event.id)))) return json({ received: true, duplicate: true }, 200, cors);
-    const result = await applyStripeEvent(env, kv, event);
+    const result = await applyStripeEvent(env, kv, event, f);
+    // A renewal email Resend didn't accept: answer 500 (event not marked) so Stripe retries it later.
+    if (event.type === "invoice.upcoming" && result.reason === "send-failed") return errorJson(500, "Email not sent yet.", cors);
     if (event.id) await kv.put(evtKey(event.id), "1", { expirationTtl: 3 * 86_400 });
     return json({ received: true, applied: result.applied }, 200, cors);
   }
@@ -303,7 +313,7 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
       return json({ error: "You already have a plan. Change it in Manage billing.", usePortal: true }, 409, noStore);
     }
     const realEmail = user.email.endsWith(".invalid") ? undefined : user.email;
-    const res = await stripe(env, f, "POST", "/checkout/sessions", {
+    const sessionBody: Record<string, unknown> = {
       mode: "subscription",
       line_items: [{ price, quantity: 1 }],
       client_reference_id: user.id,
@@ -314,7 +324,14 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
       custom_text: { submit: { message: RENEWAL_DISCLOSURE } },
       success_url: `${base}/app/settings/?billing=success#plan`,
       cancel_url: `${base}/pricing/?billing=cancelled`,
-    });
+    };
+    let res = await stripe(env, f, "POST", "/checkout/sessions", sessionBody);
+    if (!res.ok && /managed payments/i.test(String((res.data.error as { message?: unknown } | undefined)?.message ?? ""))) {
+      // Stripe Managed Payments (merchant of record) rejects custom_text and shows its own renewal terms.
+      // The same disclosure is on our pricing page next to the button.
+      const { custom_text: _omit, ...rest } = sessionBody;
+      res = await stripe(env, f, "POST", "/checkout/sessions", rest);
+    }
     if (!res.ok || typeof res.data.url !== "string") return errorJson(502, "Couldn't start checkout right now. Please try again.", cors);
     return json({ url: res.data.url }, 200, noStore);
   }

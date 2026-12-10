@@ -55,7 +55,7 @@ Nothing in this repository has been submitted, uploaded or published. Every step
 
 ## 3. One-time setup on your computer
 
-You need **Node 22 or newer** (CI uses Node 24) and the repo on the `main` branch:
+You need **Node 24 or newer** (Capacitor 9 requires it; CI uses Node 24) and the repo on the `main` branch:
 
 ```bash
 git checkout main
@@ -64,15 +64,16 @@ npm run build:mobile      # static export for the app + copies it into android/ 
 ```
 
 ### Android (Windows, Mac or Linux)
-- Install **Android Studio** (latest stable). It installs the Android SDK and a JDK.
-- `npm run cap:android` opens the project. Let Gradle sync finish.
+- Install **Android Studio 2026.1.4 or newer** (Capacitor 9 requirement). It installs the Android SDK and a JDK (Capacitor 9 needs **JDK 21+**; use the one bundled with Android Studio).
+- `npm run cap:android` opens the project. Let Gradle sync finish (the project uses AGP 9.4.1 and Gradle 9.8.2; the first sync downloads Gradle 9.8.2). Optional: refresh the wrapper scripts with `cd android && ./gradlew wrapper --gradle-version 9.8.2 --distribution-type all`.
+- Minimum Android version is **Android 8.0 (API 26)** since Capacitor 9.
 - Run on a phone (USB debugging) or an emulator with the green ▶ button.
-- The project already targets **Android 16 (API 36)**, which Google Play requires for new apps since **August 31, 2026**. Source: [Target API level requirements](https://support.google.com/googleplay/android-developer/answer/11926878).
+- The project targets and compiles against **Android 17 (API 37)** (Capacitor 9), above the **API 36** Google Play requires for new apps since **August 31, 2026**. Release builds keep R8/minify **off** (`minifyEnabled false`); turn it on later only after testing a release build. Source: [Target API level requirements](https://support.google.com/googleplay/android-developer/answer/11926878).
 
 ### iOS (needs a Mac)
-- iOS apps can only be built and signed with **Xcode on macOS**. Since **April 28, 2026** uploads must be built with **Xcode 26 or later** (iOS 26 SDK). Source: [Apple: SDK minimum requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a).
+- iOS apps can only be built and signed with **Xcode on macOS**. Capacitor 9 requires **Xcode 27 or newer** (Apple also requires Xcode 26+ for uploads since **April 28, 2026**). Minimum iOS version is **iOS 16**. Source: [Apple: SDK minimum requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a).
 - No Mac? Options: rent a cloud Mac (MacinCloud, MacStadium, AWS EC2 Mac), or use a CI service with macOS runners (GitHub Actions `macos-latest`, Codemagic, Ionic Appflow, Xcode Cloud — Xcode Cloud includes free hours with the developer membership). You still need the Apple developer account.
-- On the Mac: `npm ci && npm run build:mobile && npm run cap:ios` opens Xcode. The project uses **Swift Package Manager**, so there is **no `pod install`** step. Xcode downloads the Capacitor packages on first open.
+- On the Mac: `npm ci && npm run build:mobile && npm run cap:ios` opens Xcode. The project uses **Swift Package Manager**, so there is **no `pod install`** step. Since Capacitor 9, Xcode compiles Capacitor from `node_modules/@capacitor/ios` (run `npm ci` and `npx cap sync ios` before opening Xcode), so the first build takes longer. The app starts from a SwiftUI entry point (`ios/App/App/App.swift`).
 - In Xcode → target **App** → *Signing & Capabilities*: tick **Automatically manage signing** and pick your Team.
 - **Add the privacy manifest to the target:** drag `ios/App/App/PrivacyInfo.xcprivacy` into the *App* group in Xcode's file list and make sure **Target Membership → App** is ticked (it is in the folder, but Xcode only bundles files that are in the project).
 - The app is set to **iPhone only, portrait** (so no iPad screenshots are needed). To support iPad later, change *Deployment Info → iPad* in Xcode and add 13-inch iPad screenshots.
@@ -186,7 +187,7 @@ These pages are live on https://sentiacoach.com. The support and deletion pages 
 - **Gambling / real-money language**: the app and listings say *simulated*, *paper*, *practice*; never *win money*, *cash out*, *bet*. Leagues rank discipline, not money.
 - **Financial disclaimers**: shown at onboarding, in Settings → About, in Terms, and in the listing description.
 - **Google Data safety accuracy**: must match what the app actually sends (see `store-assets/PRIVACY_ANSWERS.md`). If you change analytics, feedback or the coach, update the form.
-- **Google target API / 64-bit / AAB**: handled by the Capacitor 8 template (API 36, AAB build).
+- **Google target API / 64-bit / AAB**: handled by the Capacitor 9 template (API 37, AAB build).
 
 ---
 

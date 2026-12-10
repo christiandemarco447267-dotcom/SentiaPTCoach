@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { demoQuote, marketStatusNow, uniqueSymbols } from "@/lib/market";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import type { MarketSnapshot, Quote } from "@/lib/types";

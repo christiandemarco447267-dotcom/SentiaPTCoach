@@ -231,7 +231,7 @@ its built-in rules, and feedback opens a prefilled email / GitHub issue.
 Sentia ships as native Android and iOS apps through [Capacitor](https://capacitorjs.com) (`android/`, `ios/`, `capacitor.config.ts`) and as an installable PWA with an offline fallback.
 
 - `npm run build:mobile` — static export **without** a base path for the apps, then `npx cap sync`. (The website build for sentiacoach.com is separate; reproduce it locally with `npm run build:pages`.)
-- `npm run cap:android` / `npm run cap:ios` — open Android Studio / Xcode (iOS needs a Mac with Xcode 26+).
+- `npm run cap:android` / `npm run cap:ios` — open Android Studio / Xcode (Capacitor 9: Node 24+, Xcode 27+ on a Mac, Android Studio 2026.1.4+).
 - `npm run assets:generate` — regenerate every icon and splash image from `public/icon.png` (ImageMagick).
 - Release checklist: [STORE_RELEASE.md](STORE_RELEASE.md) · listing copy & screenshots: [STORE_LISTING.md](STORE_LISTING.md), `store-assets/`.
 

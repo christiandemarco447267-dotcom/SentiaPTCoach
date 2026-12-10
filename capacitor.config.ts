@@ -28,11 +28,18 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 1500,
       launchAutoHide: true,
+      // Capacitor 9 changed the Android default fade-out from 200ms to 0; keep the v8 behavior.
+      launchFadeOutDuration: 200,
       backgroundColor: "#070a1c",
       androidScaleType: "CENTER_CROP",
       showSpinner: false,
       splashFullScreen: false,
       splashImmersive: false,
+    },
+    SystemBars: {
+      // Capacitor 9 changed the Android default from "css" to "native". Keep "css" (the v8
+      // behavior): the status bar overlays the WebView and our CSS pads with env(safe-area-inset-*).
+      insetsHandling: "css",
     },
     StatusBar: {
       style: "DARK",

@@ -12,7 +12,7 @@
 //
 // Everything here is pure and takes an injected storage object, so it is unit-testable
 // without a browser.
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const COACH_HISTORY_PREFIX = "sentia.coach.history.v1:";
 /** Oldest messages are dropped beyond this many (keeps storage small and the log readable). */

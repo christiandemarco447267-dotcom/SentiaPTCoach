@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { LIMITS, SYMBOL_REGEX } from "./validation";
 
 export const SCHEMA_VERSION = 6 as const;

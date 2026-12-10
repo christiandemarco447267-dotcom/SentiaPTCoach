@@ -1,6 +1,6 @@
 // Friend leagues: invite codes, the small public member summary and leaderboard
 // ranking (pure; unit-tested). Firestore I/O lives in league-store.ts.
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { LEAGUE_CODE_REGEX } from "./types";
 
 /** No 0/O/1/I to keep codes easy to read aloud. */

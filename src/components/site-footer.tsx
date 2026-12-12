@@ -67,22 +67,24 @@ export function AppLegalFooter({ version }: { version: string }) {
 }
 
 /** One-line footer under the sign-in / create account / verify / reset screens. */
+// prefetch={false}: these rarely-used static pages load fine on tap, and prefetching them competed
+// with the app itself while the "Loading…" card was up.
 export function AuthLegalFooter() {
   return (
     <nav className="auth-legal-footer small" aria-label="Legal">
-      <Link href="/terms" className="footer-link">
+      <Link href="/terms" prefetch={false} className="footer-link">
         Terms
       </Link>
       <span aria-hidden="true">·</span>
-      <Link href="/privacy" className="footer-link">
+      <Link href="/privacy" prefetch={false} className="footer-link">
         Privacy
       </Link>
       <span aria-hidden="true">·</span>
-      <Link href="/disclaimer" className="footer-link">
+      <Link href="/disclaimer" prefetch={false} className="footer-link">
         Disclaimer
       </Link>
       <span aria-hidden="true">·</span>
-      <Link href="/support" className="footer-link">
+      <Link href="/support" prefetch={false} className="footer-link">
         Help
       </Link>
       <span className="auth-legal-copy">{copyrightLine()}</span>
@@ -94,15 +96,15 @@ export function AuthLegalFooter() {
 export function NavLegalLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav className="nav-legal" aria-label="Terms, privacy and disclaimer">
-      <Link href="/terms" className="footer-link" onClick={onNavigate}>
+      <Link href="/terms" prefetch={false} className="footer-link" onClick={onNavigate}>
         Terms
       </Link>
       <span aria-hidden="true">·</span>
-      <Link href="/privacy" className="footer-link" onClick={onNavigate}>
+      <Link href="/privacy" prefetch={false} className="footer-link" onClick={onNavigate}>
         Privacy
       </Link>
       <span aria-hidden="true">·</span>
-      <Link href="/disclaimer" className="footer-link" onClick={onNavigate}>
+      <Link href="/disclaimer" prefetch={false} className="footer-link" onClick={onNavigate}>
         Disclaimer
       </Link>
       <span className="nav-legal-copy">© {new Date().getFullYear()} Sentia</span>

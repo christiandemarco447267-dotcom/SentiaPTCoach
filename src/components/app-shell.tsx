@@ -33,7 +33,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { AppProvider, retryCloudLoad, unsavedAfterFlush, useApp } from "@/lib/store";
 import { AuthGate } from "./auth/auth-gate";
@@ -49,6 +49,7 @@ import { FoldWatcher } from "./fold-watcher";
 import { PageViewTracker } from "./pilot-prompts";
 import { openSearchPalette } from "./command-palette";
 import { usePlan } from "@/lib/use-plan";
+import { useFirstPaintDone, usePageSettled } from "@/lib/after-idle";
 import { PlanPill } from "./plan-gate";
 
 // Overlays and background watchers aren't needed for first paint: load them after hydration
@@ -94,6 +95,9 @@ function useIsActive() {
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const isActive = useIsActive();
+  // Menu pages are prefetched once the current page has settled, not while a phone is still
+  // drawing it (null = Next's default prefetching, false = none yet).
+  const settled = usePageSettled();
   return (
     <nav aria-label="Main" className="stack" style={{ gap: 6 }}>
       {SECTIONS.map((section) => (
@@ -107,6 +111,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
             <Link
               key={href}
               href={href}
+              prefetch={settled ? null : false}
               onClick={onNavigate}
               className={clsx("nav-link", isActive(href) && "active")}
               aria-current={isActive(href) ? "page" : undefined}
@@ -123,8 +128,9 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function BrandMark({ onClick }: { onClick?: () => void }) {
+  const settled = usePageSettled();
   return (
-    <Link href="/" className="brand" onClick={onClick} aria-label="Sentia home">
+    <Link href="/" prefetch={settled ? null : false} className="brand" onClick={onClick} aria-label="Sentia home">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={assetPath("/brand-mark.webp")} alt="" className="brand-mark" width={36} height={36} decoding="async" />
       Sentia
@@ -139,8 +145,9 @@ function ProfileChip({ onNavigate }: { onNavigate?: () => void }) {
   const color = state?.profile.avatarColor || "#0d9488";
   const level = state ? assessState(state) : null;
   const subtitle = level?.answered ? `${level.label} level` : "Tap to personalize";
+  const settled = usePageSettled();
   return (
-    <Link href="/app/settings" onClick={onNavigate} className="profile-chip" style={{ marginTop: onNavigate ? "auto" : 0 }}>
+    <Link href="/app/settings" prefetch={settled ? null : false} onClick={onNavigate} className="profile-chip" style={{ marginTop: onNavigate ? "auto" : 0 }}>
       <span className="avatar" style={{ background: color, color: avatarInk(color) }}>
         {initials || <UserRound size={18} />}
       </span>
@@ -156,17 +163,18 @@ function ProfileChip({ onNavigate }: { onNavigate?: () => void }) {
 function SyncBadge({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { sync } = useApp();
   const { configured, provider } = useAuth();
+  const settled = usePageSettled();
   if (!configured || !sync.mode) return null;
   if (sync.mode === "guest") {
     if (provider === "sentia") {
       return (
-        <Link href="/signin?next=/app" className={clsx("pill", className)} title="Saved on this device only. Sign in or create an account to save your progress to the cloud automatically.">
+        <Link href="/signin?next=/app" prefetch={settled ? null : false} className={clsx("pill", className)} title="Saved on this device only. Sign in or create an account to save your progress to the cloud automatically.">
           <LogIn size={13} /> {compact ? "Sign in" : "Sign in to save progress"}
         </Link>
       );
     }
     return (
-      <Link href="/signup" className={clsx("pill", className)} title="Demo mode: saved in this browser only. Create an account to sync.">
+      <Link href="/signup" prefetch={settled ? null : false} className={clsx("pill", className)} title="Demo mode: saved in this browser only. Create an account to sync.">
         <MonitorSmartphone size={13} /> Demo · this device
       </Link>
     );
@@ -186,7 +194,7 @@ function SyncBadge({ className, compact = false }: { className?: string; compact
           : "Synced";
   const title = sync.error ?? (offline ? "You're offline. Your changes are kept on this device and will save when you're back online." : "Saved to your account");
   return (
-    <Link href="/app/settings" className={clsx("pill", error || offline ? "pill-demo" : "pill-primary", className)} title={title} role="status" aria-live="polite">
+    <Link href="/app/settings" prefetch={settled ? null : false} className={clsx("pill", error || offline ? "pill-demo" : "pill-primary", className)} title={title} role="status" aria-live="polite">
       {error ? <CloudAlert size={13} /> : offline ? <CloudOff size={13} /> : <Cloud size={13} />}{" "}
       {/* On small phones the steady "Saved" state is just the cloud icon (still announced). */}
       {compact && !error && !offline && text === "Saved" ? <span className="sr-only">{text}</span> : text}
@@ -198,14 +206,15 @@ function SyncBadge({ className, compact = false }: { className?: string; compact
 function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
   const { provider, signedIn, account, user, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
+  const settled = usePageSettled();
   if (provider === "none") return null;
   if (!signedIn) {
     return (
       <div className="account-actions row wrap gap-sm">
-        <Link href="/signin?next=/app" className="btn btn-sm" onClick={onNavigate}>
+        <Link href="/signin?next=/app" prefetch={settled ? null : false} className="btn btn-sm" onClick={onNavigate}>
           <LogIn size={15} /> Sign in
         </Link>
-        <Link href="/signup" className="btn btn-sm btn-primary" onClick={onNavigate}>
+        <Link href="/signup" prefetch={settled ? null : false} className="btn btn-sm btn-primary" onClick={onNavigate}>
           Create account
         </Link>
       </div>
@@ -258,7 +267,21 @@ function PlanMenuLink({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+// The sidebar only shows above 900px (globals.css hides it below that and on folds), so phones
+// skip building it. The server and first paint assume a wide screen, as before.
+const WIDE_QUERY = "(min-width: 901px)";
+function subscribeWide(onChange: () => void) {
+  const mq = window.matchMedia(WIDE_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+function useWideScreen() {
+  return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => true);
+}
+
 function Sidebar() {
+  const wide = useWideScreen();
+  if (!wide) return null;
   return (
     <aside className="sidebar">
       <BrandMark />
@@ -323,6 +346,10 @@ function MobileDrawer({
 }) {
   const drawerRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  // The menu's contents are built the first time it opens (then kept), so the first screen
+  // doesn't render a second copy of the whole navigation that nobody can see yet.
+  const [built, setBuilt] = useState(false);
+  if (open && !built) setBuilt(true);
 
   // Escape closes; focus moves into the drawer on open, Tab is kept inside it,
   // and focus returns to the menu button on close.
@@ -379,12 +406,16 @@ function MobileDrawer({
             <X size={18} />
           </button>
         </div>
-        <NavLinks onNavigate={onClose} />
-        <PlanMenuLink onNavigate={onClose} />
-        <FeedbackButton className="drawer-feedback" onOpen={onClose} />
-        <AccountActions onNavigate={onClose} />
-        <ProfileChip onNavigate={onClose} />
-        <NavLegalLinks onNavigate={onClose} />
+        {built ? (
+          <>
+            <NavLinks onNavigate={onClose} />
+            <PlanMenuLink onNavigate={onClose} />
+            <FeedbackButton className="drawer-feedback" onOpen={onClose} />
+            <AccountActions onNavigate={onClose} />
+            <ProfileChip onNavigate={onClose} />
+            <NavLegalLinks onNavigate={onClose} />
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -422,6 +453,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  // Background watchers and notices start once the first screen has settled.
+  const settled = usePageSettled();
+  // First-run overlays (profile setup, tour) load right after the first screen paints.
+  const painted = useFirstPaintDone();
   return (
     <>
       <a href="#main-content" className="skip-link">
@@ -435,19 +470,32 @@ function Shell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       <MobileDrawer open={drawerOpen} onClose={closeDrawer} returnFocusRef={menuButtonRef} />
-      <ProfileSetup />
-      <OnboardingTour />
+      {painted ? (
+        <>
+          <ProfileSetup />
+          <OnboardingTour />
+        </>
+      ) : null}
       <ToastHost />
+      {/* Hosts the search palette too (the top bar's search button), so it mounts right away. */}
       <KeyboardShortcuts />
       <FoldWatcher />
-      <DisciplineWatcher />
-      <ReportCardWatcher />
-      <ChallengeWatcher />
-      <PushAlertSync />
       <PageViewTracker />
+      {settled ? (
+        <>
+          <DisciplineWatcher />
+          <ReportCardWatcher />
+          <ChallengeWatcher />
+          <PushAlertSync />
+        </>
+      ) : null}
       <div className="pilot-stack" hidden={drawerOpen}>
-        <AnalyticsNotice />
-        <MicroSurvey />
+        {settled ? (
+          <>
+            <AnalyticsNotice />
+            <MicroSurvey />
+          </>
+        ) : null}
       </div>
     </>
   );

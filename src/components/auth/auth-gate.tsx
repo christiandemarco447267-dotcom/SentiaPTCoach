@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { Cloud, MailCheck, MonitorSmartphone } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { friendlyAuthError } from "@/lib/auth-helpers";
@@ -18,7 +18,11 @@ const RESEND_COOLDOWN_S = 60;
  * Without any accounts configured the app stays guest-only, exactly as before.
  */
 export function AuthGate({ children }: { children: (mode: StorageMode) => React.ReactNode }) {
-  const { configured, provider, loading, user, account, emailVerified, guest } = useAuth();
+  const { configured, provider, loading: checking, user, account, emailVerified, guest } = useAuth();
+  // When the account check finishes, the workspace behind it is built in an interruptible
+  // background render (the loading card stays up until it is ready) rather than one long task.
+  const stillChecking = useDeferredValue(checking);
+  const loading = checking || stillChecking;
 
   if (!configured) return <>{children({ kind: "guest" })}</>;
   if (provider === "sentia") {

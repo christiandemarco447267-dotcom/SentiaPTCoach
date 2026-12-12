@@ -904,8 +904,10 @@ button {
   animation: fade-up 0.5s ease both;
 }
 @keyframes fade-up {
+  /* Starts at 0.01, not 0 (looks the same): browsers don't count a fully transparent page as
+     painted, so an opacity-0 start made phones report the dashboard as late as the fade's end. */
   from {
-    opacity: 0;
+    opacity: 0.01;
     transform: translateY(10px);
   }
   to {

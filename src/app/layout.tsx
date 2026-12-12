@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Dancing_Script, DM_Sans, Fraunces } from "next/font/google";
+import { DM_Sans, Fraunces } from "next/font/google";
+import localFont from "next/font/local";
 import { NativeBridge } from "@/components/native-bridge";
 import { assetPath } from "@/lib/asset";
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
@@ -12,13 +13,17 @@ import "./accounts.css";
 import "./help.css";
 import "./plans.css";
 
-const dancingScript = Dancing_Script({
+// Brand wordmark ("Sentia") only. Dancing Script (OFL), cut down to A-Z, a-z and space with every
+// weight (400-700) and its joining features kept: 18 KB instead of Google's 42 KB latin file.
+// Regenerate: pyftsubset DancingScript.woff2 --unicodes="U+0020,U+0041-005A,U+0061-007A" --layout-features='*' --flavor=woff2
+const dancingScript = localFont({
+  src: "./fonts/dancing-script-brand.woff2",
   variable: "--font-brand",
-  subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: "400 700",
   display: "swap",
   // Brand wordmark only: not worth a high-priority preload on every page.
   preload: false,
+  fallback: ["cursive"],
 });
 
 export const viewport: Viewport = {

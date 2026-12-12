@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "./zod-api";
 
 // Zod v4 probes for `new Function` support (its JIT fast path) the first time it parses an
 // object. The site's Content-Security-Policy (set at the Cloudflare edge) has no 'unsafe-eval',
@@ -6,4 +6,5 @@ import { z } from "zod";
 // uses the plain interpreter, which is plenty fast for our small schemas.
 z.config({ jitless: true });
 
+// Only the Zod functions listed in ./zod-api are bundled (see the note there).
 export { z };

@@ -6,9 +6,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useDeferredValue,
   useRef,
   useState,
   useSyncExternalStore,
+  startTransition,
 } from "react";
 import { BENCHMARK_SYMBOL, DEMO_UNIVERSE, demoSnapshot } from "./market";
 import { apiConfigured, probeSentiaCoachApi, usingSentiaCoachApi } from "./api-config";
@@ -818,7 +820,12 @@ export function requestSymbols(state: AppState | null, limit: number = MAX_REQUE
 }
 
 export function AppProvider({ mode: storageMode, children }: { mode: StorageMode; children: React.ReactNode }) {
-  const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const liveState = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  // The first time a workspace appears (page load, sign-in), React builds the whole screen for it
+  // in an interruptible background render instead of one long blocking task, so a phone stays
+  // responsive while it draws. Every later change (a trade, an edit, sign-out) applies at once.
+  const firstState = useDeferredValue(liveState);
+  const state = firstState === null ? null : liveState;
   const syncState = useSyncExternalStore(subscribe, getSyncSnapshot, getServerSyncSnapshot);
   const toastList = useSyncExternalStore(subscribe, getToastsSnapshot, getServerToastsSnapshot);
   const [market, setMarket] = useState<MarketState>({ status: "loading", quotes: [] });
@@ -861,7 +868,9 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
     const allSymbols = allSymbolsKey ? allSymbolsKey.split(",") : symbols;
     const publish = (next: MarketState) => {
       announceFeed(next);
-      setMarket(next);
+      // A price update re-renders most of the screen: let React do it in interruptible slices
+      // so taps and scrolling are never stuck behind it.
+      startTransition(() => setMarket(next));
     };
     const simulate = (demoReason: MarketState["demoReason"]) => {
       const snapshot = demoSnapshot(allSymbols);

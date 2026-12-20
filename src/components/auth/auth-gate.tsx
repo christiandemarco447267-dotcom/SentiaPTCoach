@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useDeferredValue, useEffect, useState } from "react";
 import { Cloud, MailCheck, MonitorSmartphone } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { hasKnownAccount } from "@/lib/sentia-accounts";
 import { friendlyAuthError } from "@/lib/auth-helpers";
 import type { StorageMode } from "@/lib/store";
 import { Loading } from "../ui";
@@ -36,6 +37,9 @@ export function AuthGate({ children }: { children: (mode: StorageMode) => React.
       );
     }
     if (account) return <>{children({ kind: "cloud", uid: account.id, backend: "sentia" })}</>;
+    // This device has used an account: ask to sign in rather than opening a blank demo that asks for
+    // setup again and looks like the account's progress is gone. Demo mode stays one tap away.
+    if (!guest && hasKnownAccount()) return <SignedOutScreen />;
     return <>{children({ kind: "guest" })}</>;
   }
   if (loading) {
@@ -69,6 +73,25 @@ function WelcomeScreen() {
       <p className="small muted" style={{ margin: 0 }}>
         Demo mode keeps everything in this browser only. If you create an account later, your demo workspace on this device
         becomes your starting point.
+      </p>
+    </AuthCard>
+  );
+}
+
+function SignedOutScreen() {
+  const { continueAsGuest } = useAuth();
+  return (
+    <AuthCard title="Welcome back" subtitle="You're signed out on this device. Sign in to load your saved portfolio, trades and settings.">
+      <div className="stack gap-sm">
+        <Link href="/signin?next=/app" className="btn btn-primary">
+          <Cloud size={16} /> Sign in
+        </Link>
+        <button type="button" className="btn" onClick={continueAsGuest}>
+          <MonitorSmartphone size={16} /> Use demo mode instead
+        </button>
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        Your account&apos;s progress is saved to your account, not this browser. Demo mode is separate and stays on this device only.
       </p>
     </AuthCard>
   );

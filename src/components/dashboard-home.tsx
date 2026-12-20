@@ -115,6 +115,14 @@ export function DashboardHome() {
           <span className="pill">Cash {formatCurrency(summary.cash)}</span>
           <span className="pill">Invested {formatCurrency(summary.investments)}</span>
           <span className="pill">Realized P/L {formatSignedCurrency(realized)}</span>
+          {state.holdings.length && market.quotes.length ? (
+            <span className="pill" title={market.status === "open" ? "Change since the previous close" : "The last trading session's change (market closed)"}>
+              {market.status === "open" ? "Today" : "Last session"}{" "}
+              <span className={summary.dayChange >= 0 ? "gain" : "loss"}>
+                {formatSignedCurrency(summary.dayChange)} ({formatPercent(summary.dayChangePercent, true)})
+              </span>
+            </span>
+          ) : null}
         </div>
         <Link href="/app/portfolio" className="btn btn-primary" style={{ width: "fit-content" }}>
           View portfolio <ArrowRight size={16} />
@@ -223,7 +231,15 @@ function HoldingsCard({ className }: { className?: string }) {
               </div>
               <div className="stack" style={{ alignItems: "flex-end", gap: 2 }}>
                 <strong>{formatCurrency(h.marketValue)}</strong>
-                <span className={`small ${h.gain >= 0 ? "gain" : "loss"}`}>{formatPercent(h.gainPercent, true)}</span>
+                <span className="small" title="Day change · total gain vs. what you paid">
+                  {h.hasQuote ? (
+                    <>
+                      <span className={h.dayChange >= 0 ? "gain" : "loss"}>{formatPercent(h.dayChangePercent, true)} day</span>
+                      <span className="muted"> · </span>
+                    </>
+                  ) : null}
+                  <span className={h.gain >= 0 ? "gain" : "loss"}>{formatPercent(h.gainPercent, true)} total</span>
+                </span>
               </div>
             </Link>
           ))}

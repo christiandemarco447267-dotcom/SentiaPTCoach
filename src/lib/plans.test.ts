@@ -153,7 +153,7 @@ test("AI coach: reads today's usage from the response headers", async () => {
 // ---- Elite risk deep-dive ------------------------------------------------------------------
 
 test("risk deep-dive measures concentration without advice", () => {
-  const h = (symbol: string, marketValue: number, gainPercent = 0) => ({ id: symbol, symbol, name: symbol, shares: 1, avgCost: 1, price: 1, hasQuote: true, marketValue, costBasis: 1, gain: 0, gainPercent });
+  const h = (symbol: string, marketValue: number, gainPercent = 0) => ({ id: symbol, symbol, name: symbol, shares: 1, avgCost: 1, price: 1, hasQuote: true, marketValue, costBasis: 1, gain: 0, gainPercent, dayChange: 0, dayChangePercent: 0 });
   const r = riskDeepDive({ cash: 1000, total: 11000, holdings: [h("NVDA", 7000, -20), h("AAPL", 2000), h("MSFT", 1000)] });
   assert.equal(r.topHolding?.symbol, "NVDA");
   assert.equal(r.topHolding?.pct, 63.6);

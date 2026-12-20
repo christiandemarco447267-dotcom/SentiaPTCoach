@@ -85,8 +85,16 @@ export function PortfolioView() {
                         {formatNumber(holding.shares)} sh · avg {formatCurrency(holding.avgCost)}
                         {!holding.hasQuote ? " · quote pending" : ""}
                       </span>
-                      <span className={`small ${holding.gain >= 0 ? "gain" : "loss"}`}>
-                        {formatSignedCurrency(holding.gain)} ({formatPercent(holding.gainPercent, true)})
+                      <span className="small" title="Day change · total gain vs. what you paid">
+                        {holding.hasQuote ? (
+                          <>
+                            <span className={holding.dayChange >= 0 ? "gain" : "loss"}>{formatPercent(holding.dayChangePercent, true)} day</span>
+                            <span className="muted"> · </span>
+                          </>
+                        ) : null}
+                        <span className={holding.gain >= 0 ? "gain" : "loss"}>
+                          {formatSignedCurrency(holding.gain)} ({formatPercent(holding.gainPercent, true)})
+                        </span>
                       </span>
                     </div>
                     <div className="row between wrap gap-sm" style={{ marginTop: 6 }}>

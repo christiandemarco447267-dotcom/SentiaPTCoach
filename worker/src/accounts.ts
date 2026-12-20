@@ -56,6 +56,7 @@ import {
 import { deleteAccountState, readBackup, readState, saveState, STATE_MAX_BYTES, validatePayload, writeBackup } from "./account-state";
 import { errorJson, json, readJson } from "./http";
 import { cancelSubscriptionForDeletedAccount } from "./billing";
+import { leaveAllLeagues, savedLeagueCodes } from "./leagues";
 import { emailConfigured, passwordResetEmail, sendEmail, verificationEmail } from "./mailer";
 import {
   challengeLink,
@@ -422,6 +423,8 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
       return errorJson(401, "For your security, sign out and sign in again, then delete your account within 15 minutes.", cors);
     }
     await cancelSubscriptionForDeletedAccount(env, kv, user, f);
+    // Remove this account's row from every friend league it was in (codes come from its cloud copy).
+    await leaveAllLeagues(kv, user.id, await savedLeagueCodes(kv, user.id)).catch(() => undefined);
     await deleteAccountState(kv, user.id);
     await deleteUserRecords(kv, user, token);
     return json({ ok: true }, 200, cors);

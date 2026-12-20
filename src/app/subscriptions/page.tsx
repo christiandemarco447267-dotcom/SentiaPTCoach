@@ -66,7 +66,7 @@ export default function SubscriptionsPage() {
         </div>
         <p className="muted">
           Prices are in US dollars. The <Link href="/pricing">Pricing</Link> page shows the current features of each plan. “Unlimited” AI coach chats are subject
-          to a fair-use limit of {PAID_COACH_FAIR_USE} AI chats a day per account. Features marked “coming soon”, such as Leagues, are not included until they
+          to a fair-use limit of {PAID_COACH_FAIR_USE} AI chats a day per account. Features marked “coming soon” are not included until they
           launch. You must be {MIN_AGE_PAID} or older to buy a plan.
         </p>
       </section>

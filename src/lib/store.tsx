@@ -70,6 +70,7 @@ import {
   writePending,
 } from "./account-sync";
 import { AccountError, currentToken, getSessionSnapshot, isNetworkError } from "./sentia-accounts";
+import { flushOutbox, markLogged, queueNewRecords, queueReset } from "./trade-log";
 
 // ---- Market config ---------------------------------------------------------
 
@@ -258,11 +259,21 @@ function persist(state: AppState) {
   if (mode?.kind === "cloud") {
     if (cloudWritesBlocked) return;
     // Keep this account's latest change on the device until the cloud has it (offline, tab closed).
-    if (mode.backend === "sentia") writePending(accountStorage(), mode.uid, state);
+    if (mode.backend === "sentia") {
+      writePending(accountStorage(), mode.uid, state);
+      // Each new trade / order change / setup also goes to the account's trade log (trade-log.ts).
+      queueNewRecords(accountStorage(), mode.uid, state);
+    }
     saver?.schedule(state);
     return;
   }
   persistLocal(state);
+}
+
+/** A deliberate replacement of a signed-in account (reset all data, import): tell its trade log first. */
+function noteReset(next: AppState, reason: "reset" | "import"): AppState {
+  if (mode?.kind === "cloud" && mode.backend === "sentia") queueReset(accountStorage(), mode.uid, next, reason);
+  return next;
 }
 
 function setCurrent(next: AppState) {
@@ -380,6 +391,7 @@ function activateSentia(uid: string, gen: number) {
   let lastSaved: AppState | null = null;
   saver = createDebouncedSaver<AppState>(
     async (state) => {
+      await flushOutbox(uid, currentToken(), store, { keepalive: exiting });
       await saveAccountState(state, uid, currentToken(), browserLocal(), { keepalive: exiting });
       lastSaved = state;
     },
@@ -412,7 +424,13 @@ function activateSentia(uid: string, gen: number) {
             // ignore
           }
           setSync({ status: "saved" });
-          pushToast({ title: "Updated from another device", body: "Newer progress was saved on another device, so it's shown here. This device's copy is kept as a backup in Settings.", tone: "info" });
+          if (error.reason === "merged") {
+            pushToast({ title: "All your trades are here", body: "Trades saved from another device were added to this one.", tone: "info" });
+          } else if (error.reason === "protected") {
+            pushToast({ title: "Your saved account was kept", body: "This device had a different copy, so your account is shown instead. That copy is kept as a backup in Settings.", tone: "info" });
+          } else {
+            pushToast({ title: "Updated from another device", body: "Newer progress was saved on another device, so it's shown here. This device's copy is kept as a backup in Settings.", tone: "info" });
+          }
           return;
         }
         if (isNetworkError(error) || !online()) {
@@ -474,6 +492,8 @@ function activateSentia(uid: string, gen: number) {
         return;
       }
       applyExtras(remote.payload, uid, browserLocal());
+      // What the account already holds is already in its trade log.
+      markLogged(store, uid, remote.state);
       const guestRaw = readStoredRaw();
       const decision = decideInitialState({
         cloud: remote.state,
@@ -491,6 +511,7 @@ function activateSentia(uid: string, gen: number) {
       }
       if (decision.push && current) {
         writePending(store, uid, current);
+        queueNewRecords(store, uid, current);
         setSync({ status: "saving" });
         saver?.schedule(current);
         void saver?.flush();
@@ -1063,9 +1084,9 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       completeOnboarding: () => mutate((s) => mutations.completeOnboarding(s)),
       reset: () => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
-        setCurrent(mutations.createInitialState());
+        setCurrent(noteReset(mutations.createInitialState(), "reset"));
       },
-      importJson: (raw) => setCurrent(mutations.importStateJson(raw)),
+      importJson: (raw) => setCurrent(noteReset(mutations.importStateJson(raw), "import")),
       exportJson: () => (current ? mutations.exportStateJson(current) : "{}"),
       updateSettings: (patch) => mutate((s) => mutations.updateSettings(s, patch)),
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),

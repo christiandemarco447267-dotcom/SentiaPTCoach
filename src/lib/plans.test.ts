@@ -175,13 +175,15 @@ test("risk deep-dive measures concentration without advice", () => {
 test("Elite / Base pages are wrapped in PageGate with an upgrade path", () => {
   for (const [page, feature] of [
     ["time-machine", "timeMachine"],
-    ["leagues", "leagues"],
     ["challenges", "challenges"],
   ] as const) {
     const src = read("src", "app", "app", page, "page.tsx");
     assert.match(src, /<PageGate/, page);
     assert.match(src, new RegExp(`feature="${feature}"`), page);
   }
+  // Leagues gate inside the view: signed out → sign-in prompt, signed in without Elite → the Elite page.
+  const leagues = read("src", "components", "leagues-view.tsx");
+  assert.match(leagues, /!plan\.can\("leagues"\)\) return <LockedPage feature="leagues"/);
   const gate = read("src", "components", "plan-gate.tsx");
   assert.match(gate, /export function UpgradeCard/);
   assert.match(gate, /href=\{pricingHref\(feature\)\}/);

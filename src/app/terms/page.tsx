@@ -197,7 +197,7 @@ export default function TermsPage() {
         <h2>10. Features and changes</h2>
         <p className="muted">
           Features differ by plan, as shown on the <Link href="/pricing">Pricing</Link> page. Price alerts with push notifications are part of Elite. Features
-          marked “coming soon” (such as Leagues) are not yet available and may change or never launch; they are not part of what you pay for until they are
+          marked “coming soon” are not yet available and may change or never launch; they are not part of what you pay for until they are
           released. We may add, change or remove features. If a change takes away something important that you are paying for, we will tell you first and you
           can cancel.
         </p>

@@ -1,97 +1,59 @@
-# Friend leagues: setup (Firebase)
+# Friend leagues
 
 Friend leagues let people compare **Discipline Scores** (30-day return breaks ties) by sharing a
-six-character code or an invite link. They need sign-in, so they switch on only when the site is
-built with a Firebase project. Without it, the Leagues page explains that leagues aren't available
-and everything else keeps working in guest (demo) mode.
+six-character code or an invite link. Since Dec 20, 2026 they run on the **Sentia API** (the
+Cloudflare Worker `sentia-api` at `https://api.sentiacoach.com`) and use the same Sentia account
+sign-in as everything else (email + password, Face ID / Touch ID passkeys, Google / Apple).
+Firebase is no longer involved, and there is nothing extra to set up: leagues are on whenever the
+Worker has its KV namespace (`/health` → `"leagues": true`).
+
+Who can use them:
+
+| Visitor | What they see on /app/leagues |
+| --- | --- |
+| Signed out | "Friend leagues need a Sentia account" with Sign in / Create an account (an invite link keeps its code through sign-in). |
+| Signed in, Free or Base | The Elite upgrade page (Leagues are an Elite feature). |
+| Signed in, Elite | Create a league, join with a code, leaderboards. |
 
 Only a tiny summary is shared with league members: display name, Discipline Score and 30-day return.
-Holdings, trades and balances never leave the user's own account.
+Holdings, trades and balances never leave the user's own account. Members are shown to each other by
+a per-league id, never by account id or email.
 
-Time needed: about 20 minutes. Cost: free (Spark plan) unless you also want SMS two-step sign-in.
+## API (worker/src/leagues.ts)
 
----
+All routes need a signed-in session (`Authorization: Bearer <token>`).
 
-## 1. Create the Firebase project
+| Route | Body | Notes |
+| --- | --- | --- |
+| `POST /leagues/create` | `{ name, summary }` | Elite only. Name 1–40 chars. Max 10 creates per account per day. |
+| `POST /leagues/join` | `{ code, summary }` | Elite only for new members. Max 50 members per league. |
+| `GET /leagues?codes=A,B` | | Leaderboards for up to 10 leagues. Leagues you're not in come back in `missing` (no peeking). |
+| `POST /leagues/publish` | `{ codes, summary }` | Updates your row only when it changed (at most every 5 minutes per league) plus a once-a-day refresh. |
+| `POST /leagues/leave` | `{ code }` | Always allowed (also after a plan ends). |
 
-1. Go to <https://console.firebase.google.com> → **Add project** → name it (e.g. `sentia`) → you can
-   turn Google Analytics off → **Create**.
-2. In the project, click the **Web** icon (`</>`) → nickname `Sentia web` → **Register app**.
-   (Skip "Firebase Hosting" here; the site stays on GitHub Pages.)
-3. Firebase shows a `firebaseConfig` block. Keep that tab open; you need six values from it in step 4.
+`summary` = `{ displayName (1–30), disciplineScore (0–100 integer), monthlyReturnPct (−100…1000 or null) }`.
+Deleting an account (`POST /auth/delete`) also removes it from every league saved in its cloud copy.
 
-## 2. Turn on sign-in
+## Storage and the free Workers plan
 
-1. **Build → Authentication → Get started**.
-2. **Sign-in method** tab → **Email/Password** → turn on **Email/Password** *and* **Email link
-   (passwordless sign-in)** → **Save**.
-3. **Settings** tab → **Authorized domains** → **Add domain** for every address the site runs on:
-   - `sentiacoach.com` and `www.sentiacoach.com` (the live site; see `CUSTOM_DOMAIN.md`)
-   - `christiandemarco447267-dotcom.github.io` (only while old links still redirect)
-   - `localhost` is there already (for testing).
-4. *(Optional)* SMS two-step verification needs the paid Blaze plan + Identity Platform. Skip it for
-   now; the app says so politely if it isn't enabled.
+One KV key per league: `lg:<CODE>` holds the league name and every member's summary, so a leaderboard
+is one KV read and a member update is one KV write. The app ranks the leaderboard itself.
 
-Sentia requires a **verified email** before an account opens, so new users get a verification email
-automatically.
+Workers FREE plan KV limits are 1,000 writes/day and 100,000 reads/day (shared with cloud save and the
+rest of the API). Leagues stay small inside that:
 
-## 3. Create the database and publish the security rules
+- a write happens only on create / join / leave, or when a member's summary actually changed
+  (throttled to once per 5 minutes per league), plus one refresh per member per league per day;
+- the Leagues page re-reads leaderboards once a minute only while it is open and visible
+  (one read per league plus the session check).
 
-1. **Build → Firestore Database → Create database** → pick a location near your users (e.g.
-   `nam5 (us-central)`) → start in **production mode** → **Create**.
-2. Open the **Rules** tab, delete what's there, paste the whole contents of `firestore.rules`
-   from this repo, and click **Publish**.
+Rough cost: about 2–4 writes per active member per league per day. KV is eventually consistent, so two
+members updating the same league in the same second can drop one update; the app re-sends on its next
+change and quietly re-joins if its row went missing.
 
-What the rules allow (and nothing else):
+## Old Firebase leagues
 
-| Path | Who can do what |
-| --- | --- |
-| `users/{uid}/state/current` | Only that signed-in user (verified email) can read/write their paper account. |
-| `leagues/{code}` | Any verified user can *open* a league by its exact code (no listing/browsing). Creating one requires a valid 6-character code, a 1–40 character name, and `createdBy` = the creator. Leagues can't be edited or deleted. |
-| `leagues/{code}/members/{uid}` | Only members can read the leaderboard. Each user can write or delete **only their own** row, which may contain only `displayName` (1–30 chars), `disciplineScore` (0–100 integer), `monthlyReturnPct` (−100…1000 or null) and a server timestamp. |
-
-> Command-line alternative: `npm i -g firebase-tools`, `firebase login`, `firebase use --add`
-> (pick the project), then `firebase deploy --only firestore:rules`.
-
-## 4. Give the website its Firebase settings
-
-These six values are **public identifiers** (security comes from the rules above), so they go in
-GitHub **Variables**, not Secrets.
-
-GitHub → your repo → **Settings** → **Secrets and variables** → **Actions** → **Variables** tab →
-**New repository variable**, once for each:
-
-| Variable name | Value from `firebaseConfig` |
-| --- | --- |
-| `NEXT_PUBLIC_FIREBASE_API_KEY` | `apiKey` |
-| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | `authDomain` |
-| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | `projectId` |
-| `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | `storageBucket` |
-| `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | `messagingSenderId` |
-| `NEXT_PUBLIC_FIREBASE_APP_ID` | `appId` |
-
-Then **Actions** → **Deploy to GitHub Pages** → **Run workflow** (or push to `main`). The deploy
-workflow passes these into the build; when all four required ones (`API_KEY`, `AUTH_DOMAIN`,
-`PROJECT_ID`, `APP_ID`) are present, sign-in, cloud sync and leagues turn on.
-
-For a local build, put the same six lines in `.env.local` (see `.env.example`).
-
-## 5. Check it end to end
-
-1. Open the site → **Create account** → verify the email → you land in the app ("Synced" badge).
-2. **Leagues** → *Create a league* → name it → you see the code and yourself on the board.
-3. Tap **Invite** → share the link (or code) with a second account (another browser/phone).
-4. The friend opens the link → signs in → the code is pre-filled → **Join** → both boards update live.
-5. **Leave** removes your row from that league's leaderboard.
-
-## Troubleshooting
-
-| You see | Fix |
-| --- | --- |
-| "Friend leagues need a Sentia account" with no sign-in buttons | The build has no Firebase settings. Recheck step 4 and redeploy. |
-| `auth/unauthorized-domain` or the email link doesn't work | Add the exact site domain in Authentication → Settings → Authorized domains. |
-| "Missing or insufficient permissions" / "You're not a member…" | Publish `firestore.rules` (step 3), make sure the email is verified, and join with the code. |
-| A friend's row shows an old score | Rows update while that person has Sentia open; the "updated … ago" line shows freshness. |
-
-The native iPhone/Android app builds keep accounts off unless `NEXT_PUBLIC_NATIVE_FIREBASE=true`
-(see `STORE_RELEASE.md` → "Accounts in the app").
+The site never had Firebase configured in production (no `NEXT_PUBLIC_FIREBASE_*` variables), so no
+league data existed there and nothing needed migrating. The Firebase sign-in path in the code (used
+only when a build sets those variables) no longer includes leagues; the `leagues/...` section of
+`firestore.rules` is unused.

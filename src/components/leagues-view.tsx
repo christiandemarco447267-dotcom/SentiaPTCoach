@@ -2,16 +2,29 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Lock, LogOut, Medal, Share2, Users } from "lucide-react";
 import { assetPath } from "@/lib/asset";
 import { friendlyAuthError } from "@/lib/auth-helpers";
 import { useAuth } from "@/lib/auth";
 import { trailingReturnPct } from "@/lib/benchmark";
 import { formatPercent } from "@/lib/format";
-import { getLeague, createLeague, joinLeague, leaveLeague, publishMember, watchMembers } from "@/lib/league-store";
-import { buildMemberSummary, normalizeLeagueCode, rankLeague, type LeagueMember, type MemberSummary } from "@/lib/leagues";
+import {
+  createLeague,
+  fetchLeagues,
+  joinLeague,
+  LEAGUE_POLL_MS,
+  LEAGUE_PUBLISH_INTERVAL_MS,
+  leaveLeague,
+  publishKey,
+  publishSummary,
+  type LeagueBoardData,
+} from "@/lib/league-store";
+import { buildMemberSummary, normalizeLeagueCode, rankLeague, type MemberSummary } from "@/lib/leagues";
 import { useApp } from "@/lib/store";
+import { LIMITS } from "@/lib/validation";
+import { usePlan } from "@/lib/use-plan";
+import { LockedPage } from "./plan-gate";
 import { useDiscipline } from "./discipline-card";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
 
@@ -30,38 +43,6 @@ export function updatedAgo(ms: number | undefined, now: number): string {
 function inviteLink(code: string): string {
   if (typeof window === "undefined") return "";
   return `${window.location.origin}${assetPath("/app/leagues/")}?join=${code}`;
-}
-
-/** Sentia (Worker) accounts don't include leagues yet: say so plainly instead of asking a signed-in user to create an account. */
-function ComingSoonState({ signedIn }: { signedIn: boolean }) {
-  return (
-    <Panel strong className="stack gap-md locked-panel">
-      <span className="lock-icon">
-        <Lock size={24} />
-      </span>
-      <strong style={{ fontSize: "1.15rem" }}>Friend leagues are coming soon</strong>
-      <span className="muted">
-        Leagues will let friends compare <strong>Discipline Scores</strong> (and monthly return as a tiebreaker) by sharing a
-        six-letter code. Only a tiny summary will be shared: your display name, score and 30-day return — never your holdings,
-        trades or balances.
-      </span>
-      {signedIn ? (
-        <span className="small dim">They aren&apos;t switched on for Sentia accounts yet. When they are, they&apos;ll appear right here — there&apos;s nothing you need to do.</span>
-      ) : (
-        <div className="stack gap-sm">
-          <div className="row wrap gap-sm">
-            <Link href="/signup" className="btn btn-primary">
-              Create an account
-            </Link>
-            <Link href="/signin?next=%2Fapp%2Fleagues" className="btn">
-              Sign in
-            </Link>
-          </div>
-          <span className="small dim">Leagues will need an account. Your paper portfolio comes with you when you sign up.</span>
-        </div>
-      )}
-    </Panel>
-  );
 }
 
 function LockedState({ configured, joinCode }: { configured: boolean; joinCode: string | null }) {
@@ -91,7 +72,7 @@ function LockedState({ configured, joinCode }: { configured: boolean; joinCode: 
               Sign in
             </Link>
           </div>
-          <span className="small dim">Accounts need a verified email. Your paper portfolio comes with you when you sign up.</span>
+          <span className="small dim">Leagues are part of Elite. Accounts need a verified email, and your paper portfolio comes with you when you sign up.</span>
         </div>
       ) : (
         <span className="small dim">
@@ -103,38 +84,46 @@ function LockedState({ configured, joinCode }: { configured: boolean; joinCode: 
   );
 }
 
+const LOCKED_PAGE = {
+  title: "Friend leagues",
+  subtitle: "Compete with friends on discipline and returns using play money.",
+  points: ["Private leagues with an invite code", "Leaderboards that score process as well as returns", "Everyone trades play money, so it's all practice"],
+};
+
 export function LeaguesView() {
-  const { provider, user } = useAuth();
-  // Leagues run on Firestore, so they need Firebase accounts (Sentia accounts don't include them yet).
-  const configured = provider === "firebase";
-  const { ready, state, sync } = useApp();
+  const { provider, account, signedIn, loading } = useAuth();
+  // Leagues run on the Sentia API with the same Sentia account (Firebase builds don't offer them).
+  const configured = provider === "sentia";
+  const plan = usePlan();
+  const { ready, state } = useApp();
   const params = useSearchParams();
   const joinCode = normalizeLeagueCode(params.get("join") ?? "");
-  if (!ready || !state) return <Loading />;
-  const signedIn = configured && user && sync.mode === "cloud";
+  if (!ready || !state || loading || plan.loading) return <Loading />;
+  // Elite-only: signed-in members on another plan see what Leagues are and how to get them.
+  if (configured && signedIn && account && !plan.can("leagues")) return <LockedPage feature="leagues" {...LOCKED_PAGE} />;
   return (
     <div className="stack gap-lg animate-in">
       <PageHeader title="Friend leagues" subtitle="Compete on process, not just profit. Ranked by Discipline Score." />
-      {provider === "sentia" ? (
-        <ComingSoonState signedIn={sync.mode === "cloud"} />
-      ) : signedIn ? (
-        <Leagues uid={user.uid} joinCode={joinCode} />
-      ) : (
-        <LockedState configured={configured} joinCode={joinCode} />
-      )}
+      {configured && signedIn && account ? <Leagues joinCode={joinCode} /> : <LockedState configured={configured} joinCode={joinCode} />}
       <p className="disclaimer">Paper-trading results only. Leaderboards are for fun and learning, not investment advice.</p>
     </div>
   );
 }
 
-function Leagues({ uid, joinCode }: { uid: string; joinCode: string | null }) {
+function Leagues({ joinCode }: { joinCode: string | null }) {
   const { state, actions } = useApp();
   const discipline = useDiscipline();
   const [name, setName] = useState("");
   const [code, setCode] = useState(joinCode && !(state?.leagues ?? []).includes(joinCode) ? joinCode : "");
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [boards, setBoards] = useState<Record<string, LeagueBoardData>>({});
+  const [missing, setMissing] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const lastPublished = useRef("");
+  const rejoinTried = useRef(new Set<string>());
+  const [retryTick, setRetryTick] = useState(0);
 
   const summary: MemberSummary | null = useMemo(() => {
     if (!state || !discipline) return null;
@@ -143,17 +132,85 @@ function Leagues({ uid, joinCode }: { uid: string; joinCode: string | null }) {
     return buildMemberSummary({ displayName: state.profileName || "Investor", disciplineScore: discipline.score, monthlyReturnPct: ret });
   }, [state, discipline]);
 
-  const codes = state?.leagues ?? [];
+  const codes = useMemo(() => state?.leagues ?? [], [state?.leagues]);
   const codesKey = codes.join(",");
 
-  // Keep my public summary fresh in every league I'm in (only when it changes).
+  const putBoard = useCallback((board: LeagueBoardData) => {
+    setBoards((prev) => ({ ...prev, [board.code]: board }));
+    setMissing((prev) => prev.filter((c) => c !== board.code));
+  }, []);
+
+  // Read every leaderboard I'm in: now, every minute while the page is visible, and when it comes back into view.
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!codesKey) return;
+      try {
+        const res = await fetchLeagues(codesKey.split(","), signal);
+        setBoards(Object.fromEntries(res.leagues.map((b) => [b.code, b])));
+        setMissing(res.missing);
+        setLoadError("");
+      } catch (err) {
+        if (signal?.aborted) return;
+        setLoadError(friendlyAuthError(err, "Couldn't load your leagues. Check your connection; they'll retry in a minute."));
+      } finally {
+        if (!signal?.aborted) setLoaded(true);
+      }
+    },
+    [codesKey],
+  );
+
+  useEffect(() => {
+    if (!codesKey) return;
+    const ctrl = new AbortController();
+    const first = window.setTimeout(() => void refresh(ctrl.signal), 0);
+    const tick = () => {
+      if (document.visibilityState === "visible") void refresh(ctrl.signal);
+    };
+    const timer = window.setInterval(tick, LEAGUE_POLL_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [codesKey, refresh]);
+
+  // Keep my public summary fresh in every league I'm in. The server only writes real changes
+  // (and at most every few minutes), so a throttled change is retried after that wait.
   useEffect(() => {
     if (!summary || !codesKey) return;
-    const key = `${codesKey}|${JSON.stringify(summary)}`;
+    const key = publishKey(codesKey.split(","), summary);
     if (key === lastPublished.current) return;
-    lastPublished.current = key;
-    for (const c of codesKey.split(",")) void publishMember(c, uid, summary).catch(() => undefined);
-  }, [summary, codesKey, uid]);
+    let timer = 0;
+    let alive = true;
+    void publishSummary(codesKey.split(","), summary)
+      .then((res) => {
+        if (!alive) return;
+        if (res.throttled.length) {
+          timer = window.setTimeout(() => setRetryTick((n) => n + 1), LEAGUE_PUBLISH_INTERVAL_MS + 5_000);
+        } else {
+          lastPublished.current = key;
+        }
+        if (res.updated.length) void refresh();
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [summary, codesKey, retryTick, refresh]);
+
+  // A league I still have saved but whose board doesn't list me (two updates crossed, or I left on an
+  // old copy of the app): join again once, quietly. If that fails, the board says what to do.
+  useEffect(() => {
+    if (!summary) return;
+    for (const c of missing) {
+      if (rejoinTried.current.has(c)) continue;
+      rejoinTried.current.add(c);
+      void joinLeague(c, summary).then(putBoard, () => undefined);
+    }
+  }, [missing, summary, putBoard]);
 
   if (!summary) return <Loading />;
 
@@ -169,11 +226,15 @@ function Leagues({ uid, joinCode }: { uid: string; joinCode: string | null }) {
     }
   };
 
+  const atLimit = codes.length >= LIMITS.maxLeagues;
+
   const create = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     void run(async () => {
-      const league = await createLeague(uid, name, summary);
+      if (atLimit) throw new Error(`You can be in up to ${LIMITS.maxLeagues} leagues. Leave one first.`);
+      const league = await createLeague(name, summary);
+      putBoard(league);
       actions.rememberLeague(league.code);
       setName("");
       return `League created. Share the code ${league.code} with friends.`;
@@ -185,7 +246,10 @@ function Leagues({ uid, joinCode }: { uid: string; joinCode: string | null }) {
     const normalized = normalizeLeagueCode(code);
     if (!normalized) return setMessage({ tone: "error", text: "League codes are 6 letters/numbers, e.g. K7Q2MX." });
     void run(async () => {
-      const league = await joinLeague(normalized, uid, summary);
+      if (codes.includes(normalized)) return "You're already in that league.";
+      if (atLimit) throw new Error(`You can be in up to ${LIMITS.maxLeagues} leagues. Leave one first.`);
+      const league = await joinLeague(normalized, summary);
+      putBoard(league);
       actions.rememberLeague(league.code);
       setCode("");
       return `Joined “${league.name}”.`;
@@ -219,7 +283,11 @@ function Leagues({ uid, joinCode }: { uid: string; joinCode: string | null }) {
             </div>
           </form>
         </div>
-        {message ? <span className={message.tone === "ok" ? "form-ok" : "form-error"}>{message.text}</span> : null}
+        {message ? (
+          <span className={message.tone === "ok" ? "form-ok" : "form-error"} role="status">
+            {message.text}
+          </span>
+        ) : null}
         <span className="small dim">
           You share: “{summary.displayName}”, Discipline Score {summary.disciplineScore}, 30-day return{" "}
           {summary.monthlyReturnPct === null ? "— (not enough history yet)" : formatPercent(summary.monthlyReturnPct, true)}. Change your
@@ -227,27 +295,44 @@ function Leagues({ uid, joinCode }: { uid: string; joinCode: string | null }) {
         </span>
       </Panel>
 
+      {loadError ? <span className="form-error">{loadError}</span> : null}
       {codes.length === 0 ? (
         <EmptyState title="You're not in a league yet" hint="Create one and share the code, or join a friend's." />
       ) : (
-        codes.map((c) => <LeagueBoard key={c} code={c} uid={uid} onLeave={() => actions.forgetLeague(c)} />)
+        codes.map((c) => (
+          <LeagueBoard
+            key={c}
+            code={c}
+            board={boards[c] ?? null}
+            missing={missing.includes(c)}
+            loading={!loaded}
+            onLeave={() => {
+              actions.forgetLeague(c);
+              setBoards((prev) => {
+                const next = { ...prev };
+                delete next[c];
+                return next;
+              });
+            }}
+          />
+        ))
       )}
       {codes.length ? (
         <span className="small dim">
-          Scores refresh automatically while you have Sentia open. Ranking: Discipline Score first, then 30-day return.
+          Scores refresh every minute while you have Sentia open. Ranking: Discipline Score first, then 30-day return.
         </span>
       ) : null}
     </>
   );
 }
 
-function LeagueBoard({ code, uid, onLeave }: { code: string; uid: string; onLeave: () => void }) {
-  const [members, setMembers] = useState<LeagueMember[] | null>(null);
-  const [leagueName, setLeagueName] = useState(code);
-  const [error, setError] = useState("");
+function LeagueBoard({ code, board, missing, loading, onLeave }: { code: string; board: LeagueBoardData | null; missing: boolean; loading: boolean; onLeave: () => void }) {
   const [copied, setCopied] = useState<"" | "code" | "link">("");
+  const [leaving, setLeaving] = useState(false);
   // eslint-disable-next-line react-hooks/purity -- "updated x min ago" is relative to now
   const now = Date.now();
+  const leagueName = board?.name ?? code;
+  const members = board?.members ?? null;
 
   const share = async () => {
     const url = inviteLink(code);
@@ -263,28 +348,6 @@ function LeagueBoard({ code, uid, onLeave }: { code: string; uid: string; onLeav
       // Share sheet dismissed or clipboard blocked: the code stays visible.
     }
   };
-
-  useEffect(() => {
-    let alive = true;
-    getLeague(code)
-      .then((l) => alive && l && setLeagueName(l.name))
-      .catch(() => undefined);
-    const stop = watchMembers(
-      code,
-      (list) => alive && setMembers(list),
-      (e) =>
-        alive &&
-        setError(
-          String((e as { code?: string })?.code ?? "").includes("permission-denied")
-            ? "You're not a member of this league any more (or your email isn't verified yet). Join again with its code."
-            : "Couldn't load this league. Check your connection; it will retry when you come back.",
-        ),
-    );
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [code]);
 
   const ranked = members ? rankLeague(members) : [];
 
@@ -312,17 +375,23 @@ function LeagueBoard({ code, uid, onLeave }: { code: string; uid: string; onLeav
           <button
             type="button"
             className="btn btn-sm btn-danger"
+            disabled={leaving}
             onClick={() => {
               if (!confirm("Leave this league? Your summary will be removed from its leaderboard.")) return;
-              void leaveLeague(code, uid).finally(onLeave);
+              setLeaving(true);
+              void leaveLeague(code)
+                .catch(() => undefined)
+                .finally(onLeave);
             }}
           >
             <LogOut size={14} /> Leave
           </button>
         </div>
       </div>
-      {error ? <span className="form-error">{error}</span> : null}
-      {!members && !error ? <Loading label="Loading leaderboard…" /> : null}
+      {missing && !board ? (
+        <span className="form-error">You&apos;re not on this league&apos;s leaderboard any more. Join again with the code {code}, or tap Leave to remove it.</span>
+      ) : null}
+      {!members && !missing && loading ? <Loading label="Loading leaderboard…" /> : null}
       {members && members.length === 1 ? (
         <span className="small muted">Just you so far. Tap Invite to send friends the link, or share the code {code}.</span>
       ) : null}
@@ -343,7 +412,7 @@ function LeagueBoard({ code, uid, onLeave }: { code: string; uid: string; onLeav
                   <td>{m.rank <= 3 ? <Medal size={16} aria-label={`Rank ${m.rank}`} className={`medal medal-${m.rank}`} /> : m.rank}</td>
                   <td>
                     {m.displayName}
-                    {m.uid === uid ? <span className="pill pill-primary pill-compact" style={{ marginLeft: 8 }}>You</span> : null}
+                    {m.uid === board?.youId ? <span className="pill pill-primary pill-compact" style={{ marginLeft: 8 }}>You</span> : null}
                     {m.updatedAt ? <span className="small dim" style={{ display: "block" }}>updated {updatedAgo(m.updatedAt, now)}</span> : null}
                   </td>
                   <td>

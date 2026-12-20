@@ -12,6 +12,7 @@
 //   POST /support/chat    Help chat fallback: short answers grounded in the support FAQ (needs an AI key)
 //   POST /push/subscribe  optional background price alerts: save a Web Push subscription + active alerts
 //   POST /push/unsubscribe
+//   /leagues, /leagues/*  friend leagues for signed-in accounts (create/join by code, leaderboards) — see leagues.ts
 //   /auth/* and /account/*  accounts (email + password, passkeys) and per-account cloud save — see accounts.ts
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
 import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
@@ -24,6 +25,7 @@ import { ipBucket, kvCounter, MemoryRateLimiter } from "./ratelimit";
 import { deleteRecord, pushConfigured, runAlertCron, saveRecord, validateSubscribe } from "./push";
 import { parseQuery, searchSymbols } from "./search";
 import { handleAccountRoute } from "./accounts";
+import { handleLeagueRoute } from "./leagues";
 import { emailConfigured } from "./mailer";
 import { handleBillingRoute, stripeConfigured } from "./billing";
 import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
@@ -84,6 +86,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           emailVerification: emailConfigured(env),
           supportChat: Boolean(resolveProvider(env)),
           billing: stripeConfigured(env),
+          leagues: Boolean(env.SENTIA_KV),
         },
         200,
         { ...cors, "Cache-Control": "no-store" },
@@ -229,6 +232,9 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
 
     const billing = await handleBillingRoute({ request, env, path, cors, ip, now, f });
     if (billing) return billing;
+
+    const leagues = await handleLeagueRoute({ request, env, path, cors, now, url });
+    if (leagues) return leagues;
 
     const account = await handleAccountRoute({ request, env, path, cors, ip, now, url, f });
     if (account) return account;

@@ -10,6 +10,7 @@
 import { coachHistoryKey } from "./coach-history";
 import { fromCloudPayload, isRemoteNewer, toCloudPayload } from "./cloud-sync";
 import { AccountError, accountApi } from "./sentia-accounts";
+import { resetTradeLogCache, tradeLogDeviceKeys } from "./trade-log";
 import type { AppState } from "./types";
 
 /** Wait this long after the last change before saving (coalesces bursts of edits). */
@@ -177,10 +178,11 @@ export function clearPendingIfSaved(storage: KV | null, uid: string, saved: AppS
 
 /** Everything of this account's kept on the device (removed at sign-out; the cloud copy stays). */
 export function accountDeviceKeys(uid: string): string[] {
-  return [pendingKey(uid), coachHistoryKey(`cloud:${uid}`)];
+  return [pendingKey(uid), coachHistoryKey(`cloud:${uid}`), ...tradeLogDeviceKeys(uid)];
 }
 
 export function forgetAccountOnDevice(uid: string, stores: (KV | null)[]): void {
+  resetTradeLogCache(uid);
   for (const store of stores) {
     for (const key of accountDeviceKeys(uid)) {
       try {
@@ -194,10 +196,18 @@ export function forgetAccountOnDevice(uid: string, stores: (KV | null)[]): void 
 
 // ---- server calls ---------------------------------------------------------------------------
 
-/** Thrown by save() when another device saved newer progress: the store switches to `remote`. */
+/**
+ * Thrown by save() when the account's copy should replace this device's: the store switches to `remote`.
+ *  - "newer":     another device saved newer progress (this copy went to the backup slot)
+ *  - "merged":    the server added trades from its trade log that this device didn't have
+ *  - "protected": this device's copy was a different account history (e.g. a demo); the server kept the account
+ */
 export class RemoteNewerError extends Error {
-  constructor(readonly remote: AppState) {
-    super("Newer progress was saved from another device.");
+  constructor(
+    readonly remote: AppState,
+    readonly reason: "newer" | "merged" | "protected" = "newer",
+  ) {
+    super(reason === "merged" ? "Trades saved on another device were added." : "Newer progress was saved from another device.");
     this.name = "RemoteNewerError";
   }
 }
@@ -256,13 +266,22 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
   if (body.length > ACCOUNT_STATE_MAX_BYTES) throw new AccountError("Your saved data is too large to sync (max 1 MB). It's still kept on this device.", 413);
   const keepalive = Boolean(opts.keepalive && body.length < KEEPALIVE_MAX_BYTES);
   try {
-    const res = await accountApi<{ revision: number }>("/account/state", { body: { payload, baseRevision: knownRevision(uid) }, token, keepalive });
+    const res = await accountApi<{ revision: number; merged?: boolean; payload?: unknown }>("/account/state", { body: { payload, baseRevision: knownRevision(uid) }, token, keepalive });
     revisions.set(uid, res.revision);
+    adoptMerged(res, state);
   } catch (error) {
+    if (error instanceof RemoteNewerError) throw error;
     if (!(error instanceof AccountError) || error.status !== 409) throw error;
-    const conflict = (error.body as { conflict?: { revision: number; payload: unknown } } | null)?.conflict;
+    const body = error.body as { conflict?: { revision: number; payload: unknown }; protected?: boolean } | null;
+    const conflict = body?.conflict;
     if (!conflict) throw error;
     const remote = fromCloudPayload(conflict.payload);
+    if (remote && body?.protected) {
+      // This device held a different account history (a demo, an older copy): the server kept the
+      // account and already put this copy in the backup slot. Show the account.
+      revisions.set(uid, conflict.revision);
+      throw new RemoteNewerError(remote, "protected");
+    }
     if (!remote) {
       // Saved by a newer version of Sentia: never overwrite what this version can't read.
       throw new AccountError("Your account was saved by a newer version of Sentia. Reload the page to update; changes here are kept on this device.", 409);
@@ -280,7 +299,32 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
     }
     // Ours is newer: keep theirs in the backup slot first, then save ours on top of their revision.
     await accountApi("/account/backup", { body: { payload: conflict.payload, reason: "replaced-by-newer-device" }, token });
-    const res = await accountApi<{ revision: number }>("/account/state", { body: { payload, baseRevision: conflict.revision, force: true }, token });
+    let res: { revision: number; merged?: boolean; payload?: unknown };
+    try {
+      res = await accountApi<{ revision: number; merged?: boolean; payload?: unknown }>("/account/state", { body: { payload, baseRevision: conflict.revision, force: true }, token });
+    } catch (retryError) {
+      const kept = protectedCopy(retryError);
+      if (!kept) throw retryError;
+      revisions.set(uid, kept.revision);
+      throw new RemoteNewerError(kept.state, "protected");
+    }
     revisions.set(uid, res.revision);
+    adoptMerged(res, state);
   }
+}
+
+/** A 409 where the server kept the account over this device's different copy. */
+function protectedCopy(error: unknown): { revision: number; state: AppState } | null {
+  if (!(error instanceof AccountError) || error.status !== 409) return null;
+  const body = error.body as { conflict?: { revision: number; payload: unknown }; protected?: boolean } | null;
+  if (!body?.protected || !body.conflict) return null;
+  const state = fromCloudPayload(body.conflict.payload);
+  return state ? { revision: body.conflict.revision, state } : null;
+}
+
+/** The server merged logged trades this copy lacked: switch to its copy (already saved). */
+function adoptMerged(res: { merged?: boolean; payload?: unknown }, sent: AppState) {
+  if (!res.merged) return;
+  const merged = fromCloudPayload(res.payload);
+  if (merged && merged.updatedAt !== sent.updatedAt) throw new RemoteNewerError(merged, "merged");
 }

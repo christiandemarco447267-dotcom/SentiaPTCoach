@@ -55,8 +55,9 @@ id = "dfbbbd6b3d264379aaf66977286b98e2"
 
 # Optional background price alerts: un-comment to check stored alerts every 15 minutes.
 # Does nothing until the VAPID keys are set (see README.md → "Background price alerts").
+# The daily one (07:17 UTC) backs up every account's copy + trade log, 14 days kept (src/backups.ts).
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/15 * * * *", "17 7 * * *"]
 
 # Public address. Deploying attaches this hostname when the sentiacoach.com zone
 # is on the same Cloudflare account (wrangler creates the DNS record).

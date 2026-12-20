@@ -3,6 +3,8 @@
 //
 //   acct:state:<uid>   → StateRecord JSON  (revision increases by 1 on every save)
 //   acct:backup:<uid>  → BackupRecord JSON (the copy that lost a conflict; restorable in Settings)
+//   acct:log:<uid>     → the account's trade log (trade-log.ts): every trade / order / setup as its
+//                        own record, checked against each save so a wrong copy can't wipe trades.
 //
 // Writes are compare-and-set on `revision` so a device can't silently overwrite newer data
 // saved by another device: a stale save gets 409 + the current copy and the app decides.
@@ -51,8 +53,16 @@ export type SaveResult =
  * Save if `baseRevision` matches what's stored (0 = "I believe there's no copy yet").
  * `force` overwrites a mismatched copy but first moves it to the backup slot, so nothing is lost.
  */
-export async function saveState(kv: KVNamespace, uid: string, payload: StatePayload, baseRevision: number, force: boolean, now: number): Promise<SaveResult> {
-  const existing = await readState(kv, uid);
+export async function saveState(
+  kv: KVNamespace,
+  uid: string,
+  payload: StatePayload,
+  baseRevision: number,
+  force: boolean,
+  now: number,
+  known?: { existing: StateRecord | null },
+): Promise<SaveResult> {
+  const existing = known ? known.existing : await readState(kv, uid);
   const currentRevision = existing?.revision ?? 0;
   if (existing && currentRevision !== baseRevision) {
     if (!force) return { ok: false, conflict: existing };
@@ -72,4 +82,5 @@ export async function writeBackup(kv: KVNamespace, uid: string, payload: StatePa
 export async function deleteAccountState(kv: KVNamespace, uid: string): Promise<void> {
   await kv.delete(stateKey(uid));
   await kv.delete(backupKey(uid));
+  await kv.delete(`acct:log:${uid}`);
 }

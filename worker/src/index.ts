@@ -17,6 +17,7 @@
 //   /leagues, /leagues/*  friend leagues for signed-in accounts (create/join by code, leaderboards) — see leagues.ts
 //   /auth/* and /account/*  accounts (email + password, passkeys) and per-account cloud save — see accounts.ts
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
+//   cron 17 7 * * *       daily account backups, 14 days kept (backups.ts; restore: scripts/restore-backup.mjs)
 import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
 import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";
@@ -29,6 +30,7 @@ import { deleteRecord, pushConfigured, runAlertCron, saveRecord, validateSubscri
 import { parseQuery, searchSymbols } from "./search";
 import { handleAccountRoute } from "./accounts";
 import { handleLeagueRoute } from "./leagues";
+import { BACKUP_CRON, runDailyBackup } from "./backups";
 import { emailConfigured } from "./mailer";
 import { handleBillingRoute, stripeConfigured } from "./billing";
 import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
@@ -290,7 +292,11 @@ export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return handle(request, env, ctx);
   },
-  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+  scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    if (controller.cron === BACKUP_CRON) {
+      if (env.SENTIA_KV) ctx.waitUntil(runDailyBackup(env.SENTIA_KV).then((r) => console.log("daily backup", JSON.stringify(r))));
+      return;
+    }
     ctx.waitUntil(scheduled(env).then(() => undefined));
   },
 } satisfies ExportedHandler<Env>;

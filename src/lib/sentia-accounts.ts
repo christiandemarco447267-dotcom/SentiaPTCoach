@@ -295,6 +295,7 @@ export function startSentiaSession(): void {
   const saved = readStoredSession(browserStores());
   set({ status: "ready", session: saved });
   if (!saved) return;
+  markKnownAccount(browserStores().local);
   void accountApi<{ account: PublicAccount }>("/auth/me", { token: saved.token })
     .then(({ account }) => {
       if (snapshot.session?.token !== saved.token) return;
@@ -319,9 +320,56 @@ export function startSentiaSession(): void {
 
 type SessionResponse = { token: string; expiresAt: number; remember: boolean; account: PublicAccount };
 
+/**
+ * Set once this device has signed in to a Sentia account. While signed out, such a device is asked
+ * to sign in (with demo mode one tap away) instead of silently opening a fresh demo that looks
+ * like the account was wiped and asks for setup again.
+ */
+export const KNOWN_ACCOUNT_KEY = "sentia.knownAccount";
+
+export function markKnownAccount(store: Pick<Storage, "setItem"> | null): void {
+  try {
+    store?.setItem(KNOWN_ACCOUNT_KEY, "1");
+  } catch {
+    // storage blocked: the device just won't get the sign-in prompt
+  }
+}
+
+export function hasKnownAccount(store: Pick<Storage, "getItem" | "key" | "length"> | null = deviceLocal()): boolean {
+  try {
+    if (!store) return false;
+    if (store.getItem(KNOWN_ACCOUNT_KEY) === "1") return true;
+    // Devices that signed in before this marker existed: a passkey made or offered here.
+    if (store.getItem("sentia.passkey-offered")) return true;
+    for (let i = 0; i < store.length; i += 1) {
+      if (store.key(i)?.startsWith("sentia.passkey-device.")) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function deviceLocal(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetKnownAccount(store: Pick<Storage, "removeItem"> | null = deviceLocal()): void {
+  try {
+    store?.removeItem(KNOWN_ACCOUNT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function adopt(res: SessionResponse): PublicAccount {
   const session: StoredSession = { token: res.token, expiresAt: res.expiresAt, remember: res.remember, account: res.account };
   writeStoredSession(browserStores(), session);
+  markKnownAccount(browserStores().local);
   set({ status: "ready", session });
   return res.account;
 }
@@ -423,6 +471,7 @@ export async function endSentiaSession(): Promise<void> {
 export async function deleteSentiaAccount(password: string): Promise<void> {
   await accountApi("/auth/delete", { body: { password }, token: currentToken() });
   clearStoredSession(browserStores());
+  forgetKnownAccount();
   set({ status: "ready", session: null });
 }
 

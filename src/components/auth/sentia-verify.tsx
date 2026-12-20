@@ -347,7 +347,8 @@ export function SentiaForgotPassword() {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [remember, setRemember] = useState(false);
+  // Remembered by default: a phone that forgets the session on close makes the account look lost.
+  const [remember, setRemember] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -479,7 +480,8 @@ export function SentiaResetLinkPage() {
   const [phase, setPhase] = useState<"loading" | "ready" | "invalid" | "done">("loading");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [remember, setRemember] = useState(false);
+  // Remembered by default: a phone that forgets the session on close makes the account look lost.
+  const [remember, setRemember] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

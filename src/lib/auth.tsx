@@ -90,6 +90,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isSentia) startSentiaSession();
   }, [isSentia]);
 
+  // Signing in ends an earlier "use demo mode" choice, so a later sign-out asks to sign in again.
+  const sentiaSignedIn = isSentia && Boolean(sentia.session);
+  useEffect(() => {
+    if (sentiaSignedIn && readGuest()) writeGuest(false);
+  }, [sentiaSignedIn]);
+
   useEffect(() => {
     if (!isFirebaseConfigured) return;
     let unsubscribe: (() => void) | undefined;

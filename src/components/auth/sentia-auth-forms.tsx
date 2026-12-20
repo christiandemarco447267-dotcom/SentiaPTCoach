@@ -195,7 +195,8 @@ export function SentiaSignInForm() {
   const { offerFor, finish, go } = useAfterSignIn(passkeyReady);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(false);
+  // Remembered by default: a phone that forgets the session on close makes the account look lost.
+  const [remember, setRemember] = useState(true);
   const rememberRef = useRef(remember);
   useEffect(() => {
     rememberRef.current = remember;

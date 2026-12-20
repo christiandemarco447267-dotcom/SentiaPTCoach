@@ -32,6 +32,26 @@ export function isMeaningfulGuest(state: AppState | null): boolean {
   return new Date(state.updatedAt).getTime() - new Date(state.createdAt).getTime() > 1000;
 }
 
+/** Starter-portfolio writes (seeded demo deposit/buys), mirrored from storage.ts to keep this module light. */
+const STARTER_NOTES = new Set(["Starting balance", "Opening position"]);
+
+/** A trade or cash move the user made (not one written by the seeded starter portfolio). */
+function isOwnTx(tx: AppState["transactions"][number]): boolean {
+  return !((tx.type === "buy" || tx.type === "deposit") && STARTER_NOTES.has(tx.note ?? ""));
+}
+
+/** Does this copy hold anything the user did: their profile setup or their own trades? */
+export function hasOwnProgress(state: AppState | null): boolean {
+  if (!state) return false;
+  if (state.profileSetupAt || state.onboardedAt) return true;
+  return state.transactions.some(isOwnTx);
+}
+
+/** Does this copy hold trades the user placed (worth keeping as a backup)? */
+export function hasOwnTrades(state: AppState | null): boolean {
+  return Boolean(state?.transactions.some((tx) => (tx.type === "buy" || tx.type === "sell") && isOwnTx(tx)));
+}
+
 export type InitialDecision = {
   state: AppState | null;
   /** Where the starting state came from. */
@@ -78,6 +98,13 @@ export function decideInitialState(input: { cloud: AppState | null; pending: App
 
   if (guest) {
     if (!base) return { state: guest, source: "guest", push: true, backup: null, carriedGuest: true };
+    // An account that already holds the user's own progress (set up, or traded) is never replaced
+    // by this device's demo workspace, however recent: a signed-out phone opens the demo, which
+    // asks for setup again, so a "newer" demo is the normal case, not newer progress (Dec 20 bug).
+    // The demo stays on the device as demo data; only a demo with real trades goes to the backup slot.
+    if (hasOwnProgress(base)) {
+      return { state: base, source, push, backup: backup ?? (hasOwnTrades(guest) ? guest : null), carriedGuest: false };
+    }
     if (isRemoteNewer(guest, base)) return { state: guest, source: "guest", push: true, backup: base, carriedGuest: true };
     // The account is newer: keep it, and keep the guest copy as the backup too.
     return { state: base, source, push, backup: backup ?? guest, carriedGuest: false };

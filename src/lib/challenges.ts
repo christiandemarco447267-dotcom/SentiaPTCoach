@@ -262,7 +262,10 @@ export function trackDips(state: AppState, quotes: Quote[], now: number = Date.n
   for (const h of state.holdings) {
     const q = prices.get(normalizeSymbol(h.symbol));
     if (!q || !(q.price > 0) || !(h.avgCost > 0)) continue;
-    const pct = ((q.price - h.avgCost) / h.avgCost) * 100;
+    // Rounded like the stored dipPct, so an unchanged price is never "a deeper dip" again: the
+    // unrounded value compared below its own rounding made every price tick rewrite the state,
+    // which re-ran the tick in a loop (React error #185, a save storm) for any holding in a dip.
+    const pct = Math.max(-100, round2(((q.price - h.avgCost) / h.avgCost) * 100));
     const watch = dips.find((d) => d.holdingId === h.id);
     if (watch) {
       if (q.price >= h.avgCost) {
@@ -270,11 +273,11 @@ export function trackDips(state: AppState, quotes: Quote[], now: number = Date.n
         changed = true;
         if (!hasBadge) earned = true;
       } else if (pct < watch.dipPct) {
-        dips = dips.map((d) => (d === watch ? { ...d, dipPct: Math.max(-100, round2(pct)) } : d));
+        dips = dips.map((d) => (d === watch ? { ...d, dipPct: pct } : d));
         changed = true;
       }
     } else if (pct <= DIP_THRESHOLD_PCT && dips.length < LIMITS.maxHoldings) {
-      dips = [...dips, { holdingId: h.id, symbol: normalizeSymbol(h.symbol), dipAt: new Date(now).toISOString(), dipPct: Math.max(-100, round2(pct)) }];
+      dips = [...dips, { holdingId: h.id, symbol: normalizeSymbol(h.symbol), dipAt: new Date(now).toISOString(), dipPct: pct }];
       changed = true;
     }
   }

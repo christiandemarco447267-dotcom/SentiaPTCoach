@@ -15,6 +15,9 @@ export type HoldingValue = {
   costBasis: number;
   gain: number;
   gainPercent: number;
+  /** Change since the previous close (the last session's move while the market is closed); 0 without a quote. */
+  dayChange: number;
+  dayChangePercent: number;
   thesisId?: string;
 };
 
@@ -25,6 +28,9 @@ export type PortfolioSummary = {
   costBasis: number;
   gain: number;
   gainPercent: number;
+  /** Day change of the open positions in dollars and vs. their value at the previous close. */
+  dayChange: number;
+  dayChangePercent: number;
   holdings: HoldingValue[];
 };
 
@@ -65,6 +71,11 @@ export function summarizePortfolio(state: AppState, quotes: Quote[]): PortfolioS
     const costBasis = holding.avgCost * holding.shares;
     const gain = marketValue - costBasis;
     const gainPercent = costBasis > 0 ? (gain / costBasis) * 100 : 0;
+    // Day move from the quote's previous close: this is what keeps changing day to day, even for a
+    // position bought at the current price (whose gain vs. cost is still 0) or on a weekend.
+    const prevClose = quote && quote.previousClose > 0 ? quote.previousClose : price;
+    const dayChange = quote ? (price - prevClose) * holding.shares : 0;
+    const dayChangePercent = quote ? (Number.isFinite(quote.changePercent) ? quote.changePercent : prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0) : 0;
     return {
       id: holding.id,
       symbol: holding.symbol,
@@ -77,6 +88,8 @@ export function summarizePortfolio(state: AppState, quotes: Quote[]): PortfolioS
       costBasis,
       gain,
       gainPercent,
+      dayChange,
+      dayChangePercent,
       thesisId: holding.thesisId,
     };
   });
@@ -88,6 +101,9 @@ export function summarizePortfolio(state: AppState, quotes: Quote[]): PortfolioS
   const gain = investments - costBasis;
   const total = state.cash + investments;
   const gainPercent = costBasis > 0 ? (gain / costBasis) * 100 : 0;
+  const dayChange = holdings.reduce((sum, h) => sum + h.dayChange, 0);
+  const prevValue = holdings.reduce((sum, h) => sum + (h.hasQuote ? h.marketValue - h.dayChange : 0), 0);
+  const dayChangePercent = prevValue > 0 ? (dayChange / prevValue) * 100 : 0;
 
   return {
     cash: state.cash,
@@ -96,6 +112,8 @@ export function summarizePortfolio(state: AppState, quotes: Quote[]): PortfolioS
     costBasis,
     gain,
     gainPercent,
+    dayChange,
+    dayChangePercent,
     holdings,
   };
 }

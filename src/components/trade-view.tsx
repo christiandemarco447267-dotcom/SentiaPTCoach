@@ -12,7 +12,7 @@ import { formatCurrency, formatNumber, formatRelativeDay, formatPercent, inSente
 import { track } from "@/lib/analytics";
 import { playTradeFx } from "@/lib/trade-fx";
 import { TRADE_SIDE_EVENT } from "@/lib/shortcuts";
-import { formatAsOfET } from "@/lib/live-quotes";
+import { formatAsOfET, noLivePriceMessage } from "@/lib/live-quotes";
 import { demoQuote, nameForSymbol, priceSourceOf } from "@/lib/market";
 import { resolveMarketFill } from "@/lib/market-fill";
 import { orderCondition, orderLabel } from "@/lib/orders";
@@ -195,7 +195,7 @@ export function TradeView() {
     // A ticker with no real price that we don't know and don't hold is most likely a typo.
     const knownSymbol = Boolean(held) || SYMBOL_DIRECTORY.some((entry) => entry.symbol === normalized);
     if (liveFeed && !liveQuote && !knownSymbol) {
-      setError(`We couldn't find a real price for ${normalized}. Check the ticker and try again.`);
+      setError(noLivePriceMessage(normalized));
       return;
     }
 
@@ -233,6 +233,10 @@ export function TradeView() {
       return;
     }
 
+    if (liveMarket && market.cached) {
+      setError("Prices are refreshing. A market order fills at the live price, so try again in a moment (or place a limit order).");
+      return;
+    }
     if (liveMarket && !liveQuote) {
       setError(`No live price for ${normalized} right now, so a market order can't fill. Try again shortly or place a limit order.`);
       return;
@@ -389,8 +393,10 @@ export function TradeView() {
               {normalized ? (
                 <span id="symbol-name" className="small dim row wrap gap-sm">
                   {nameForSymbol(normalized)}
-                  {isValidSymbol(normalized) ? <QuoteBadge quote={quote} showTime /> : null}
-                  {liveFeed && isValidSymbol(normalized) && !liveQuote ? <span className="loss">No real price yet</span> : null}
+                  {isValidSymbol(normalized) && !(liveFeed && !liveQuote) ? <QuoteBadge quote={quote} showTime /> : null}
+                  {liveFeed && isValidSymbol(normalized) && !liveQuote ? (
+                    <span className="loss">{market.missing?.includes(normalized) ? "No live price (delisted or OTC?)" : "No real price yet"}</span>
+                  ) : null}
                 </span>
               ) : null}
             </div>

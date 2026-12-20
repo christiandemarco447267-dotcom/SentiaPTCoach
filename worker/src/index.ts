@@ -1,6 +1,8 @@
 // Sentia pilot API (Cloudflare Worker).
 //   GET  /health          which features are configured (no secrets revealed)
-//   GET  /quote?symbols=  real quotes (Finnhub → Yahoo fallback)
+//   GET  /quote?symbols=  real quotes (Finnhub → Yahoo fallback), shared across users via the Cache API
+//   POST /client-error    app crash/error reports (anonymous); emails an alert once per error per hour
+//   GET  /admin/errors    owner only: rolling summary of recent app errors
 //   POST /feedback        store a feedback message (+ optional webhook)
 //   GET  /feedback/list   owner only (Authorization: Bearer ADMIN_TOKEN)
 //   POST /event           anonymous usage counts (aggregate per day)
@@ -20,7 +22,8 @@ import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";
 import { readStats, recordBatch, tallyBatch } from "./events";
 import { clientIp, corsHeaders, errorJson, isAdmin, isAllowedOrigin, json, readJson } from "./http";
-import { getQuotes, parseSymbols } from "./quote";
+import { cacheApiBoardStore, getQuotes, parseSymbols, type QuoteBoardStore } from "./quote";
+import { handleClientErrorRoute } from "./client-errors";
 import { ipBucket, kvCounter, MemoryRateLimiter } from "./ratelimit";
 import { deleteRecord, pushConfigured, runAlertCron, saveRecord, validateSubscribe } from "./push";
 import { parseQuery, searchSymbols } from "./search";
@@ -49,6 +52,12 @@ export function resetSupportLimiter() {
 }
 
 type Ctx = Pick<ExecutionContext, "waitUntil">;
+
+// Tests can swap in a fake shared quote board (production uses the Cache API).
+let boardStore: QuoteBoardStore | undefined;
+export function setQuoteBoardStoreForTests(store: QuoteBoardStore | undefined) {
+  boardStore = store;
+}
 
 /** Who is asking the coach: a signed-in account (its plan) or a guest (free, counted per network). */
 async function coachIdentity(request: Request, env: Env, now: number): Promise<{ uid: string | null; plan: PlanId }> {
@@ -98,15 +107,26 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       if (!limit.ok) return errorJson(429, "Too many requests.", { ...cors, "Retry-After": String(limit.retryAfterSeconds) });
       const parsed = parseSymbols(url.searchParams.get("symbols"), env);
       if ("error" in parsed) return errorJson(400, parsed.error, cors);
-      const body = await getQuotes(parsed.symbols, env, f, now);
-      return json(body, 200, { ...cors, "Cache-Control": "no-store" });
+      const { cache, ...body } = await getQuotes(parsed.symbols, env, f, now, {
+        board: boardStore ?? cacheApiBoardStore(url.origin),
+        defer: (p) => ctx.waitUntil(p),
+      });
+      return json(body, 200, {
+        ...cors,
+        "Cache-Control": "no-store",
+        "X-Quote-Cache": `memory=${cache.memory};shared=${cache.shared};fetched=${cache.fetched};stale=${cache.stale}`,
+        "Access-Control-Expose-Headers": "X-Quote-Cache",
+      });
     }
 
     if (path === "/search" && request.method === "GET") {
       if (!searchLimiter.check(ip, now).ok) return errorJson(429, "Too many requests.", cors);
       const parsed = parseQuery(url.searchParams.get("q"));
       if ("error" in parsed) return errorJson(400, parsed.error, cors);
-      const results = await searchSymbols(parsed.q, env, f, now);
+      const results = await searchSymbols(parsed.q, env, f, now, async (symbols) => {
+        const r = await getQuotes(symbols, env, f, now, { board: boardStore ?? cacheApiBoardStore(url.origin), defer: (p) => ctx.waitUntil(p) });
+        return new Set(r.quotes.map((q) => q.symbol));
+      });
       if (results === null) return errorJson(503, "Ticker search needs a market-data key on the server.", cors);
       return json({ results }, 200, { ...cors, "Cache-Control": "no-store" });
     }
@@ -229,6 +249,9 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       if (!answer || !answer.answered) return json(fallback, 200, { ...cors, "Cache-Control": "no-store" });
       return json({ answered: true, answer: answer.answer, supportEmail: SUPPORT_EMAIL }, 200, { ...cors, "Cache-Control": "no-store" });
     }
+
+    const clientError = await handleClientErrorRoute({ request, env, path, cors, ip, now, url, ctx, f });
+    if (clientError) return clientError;
 
     const billing = await handleBillingRoute({ request, env, path, cors, ip, now, f });
     if (billing) return billing;

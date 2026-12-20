@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { assetPath } from "@/lib/asset";
+import { installErrorReporting } from "@/lib/error-report";
 import { decideBackAction, isExternalHref, isNativeBuild, isNativeRuntime } from "@/lib/platform";
 
 /**
@@ -10,10 +11,12 @@ import { decideBackAction, isExternalHref, isNativeBuild, isNativeRuntime } from
  * - Capacitor app (Android / iOS): dark status bar, keyboard behaviour, Android back button,
  *   external links (GitHub, mailto, sources) in the system browser / mail app, splash hide,
  *   and starting on the app instead of the marketing page.
+ * Also turns on crash/error reports to the Sentia API (lib/error-report.ts).
  * Renders nothing. Every native call is wrapped so a missing plugin can never break the page.
  */
 export function NativeBridge() {
   useEffect(() => {
+    installErrorReporting();
     if (isNativeRuntime()) {
       document.documentElement.classList.add("is-native");
       const cleanup = setupNative();

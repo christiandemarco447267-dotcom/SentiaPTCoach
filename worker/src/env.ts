@@ -49,6 +49,8 @@ export interface Env {
   APPLE_BUNDLE_ID?: string;
   /** Sender for account emails, e.g. "Sentia <no-reply@sentiacoach.com>" (the domain must be verified in Resend). */
   EMAIL_FROM?: string;
+  /** Where app error alerts are emailed (default christian@sentiacoach.com). */
+  ERROR_ALERT_TO?: string;
   /** Public site address used in email links when the request doesn't come from a known website. */
   SITE_URL?: string;
 }

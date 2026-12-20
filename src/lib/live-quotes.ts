@@ -123,3 +123,71 @@ export function quoteBadge(q: Pick<Quote, "source" | "asOf" | "provider"> | unde
     when,
   };
 }
+
+// ---- last-known prices on this device ---------------------------------------------------------
+// Opening the app shows the prices from the last visit at once (labelled delayed, with their time),
+// then the live refresh replaces them. Orders, alerts and snapshots never run on these saved prices.
+
+export const QUOTE_CACHE_KEY = "sentia.lastQuotes.v1";
+/** Saved prices older than this are not shown (a long weekend plus a holiday). */
+export const QUOTE_CACHE_MAX_AGE_MS = 4 * 86_400_000;
+const QUOTE_CACHE_MAX_SYMBOLS = 150;
+
+type CachedQuotes = { v: 1; savedAt: number; marketState: WorkerMarketState; asOf: string; quotes: Quote[] };
+
+function storageOrNull(): Storage | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember the newest real prices (merged with older saved ones, newest first). */
+export function saveQuoteCache(snapshot: LiveSnapshot, now: number = Date.now(), storage: Storage | null = storageOrNull()): void {
+  if (!storage || snapshot.quotes.length === 0) return;
+  try {
+    const prev = readQuoteCacheRaw(storage);
+    const fresh = new Set(snapshot.quotes.map((q) => q.symbol));
+    const quotes = [...snapshot.quotes.filter((q) => q.source !== "demo"), ...(prev?.quotes ?? []).filter((q) => !fresh.has(q.symbol))].slice(0, QUOTE_CACHE_MAX_SYMBOLS);
+    const body: CachedQuotes = { v: 1, savedAt: now, marketState: snapshot.marketState, asOf: snapshot.asOf, quotes };
+    storage.setItem(QUOTE_CACHE_KEY, JSON.stringify(body));
+  } catch {
+    // storage full or blocked: the app simply waits for the live refresh
+  }
+}
+
+function readQuoteCacheRaw(storage: Storage): CachedQuotes | null {
+  try {
+    const raw = storage.getItem(QUOTE_CACHE_KEY);
+    if (!raw) return null;
+    const body = JSON.parse(raw) as CachedQuotes;
+    return body && body.v === 1 && Array.isArray(body.quotes) && typeof body.savedAt === "number" ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saved real prices for instant display, every one labelled delayed. Null when none or too old. */
+export function loadQuoteCache(now: number = Date.now(), storage: Storage | null = storageOrNull()): LiveSnapshot | null {
+  if (!storage) return null;
+  const body = readQuoteCacheRaw(storage);
+  if (!body || now - body.savedAt > QUOTE_CACHE_MAX_AGE_MS || now < body.savedAt - 60_000) return null;
+  // Re-validate exactly like an API answer, then mark every price as not live.
+  const parsed = parseQuoteResponse(
+    {
+      quotes: body.quotes.map((q) => ({ symbol: q.symbol, price: q.price, previousClose: q.previousClose, change: q.change, changePercent: q.changePercent, timestamp: q.asOf, source: q.provider, delayed: true })),
+      marketState: body.marketState,
+      asOf: body.asOf,
+    },
+    [],
+  );
+  if (!parsed || parsed.quotes.length === 0) return null;
+  return parsed;
+}
+
+/** Shown when the live price service has no data for a ticker (delisted, OTC-only, or a typo). */
+export function noLivePriceMessage(symbol: string): string {
+  return `No live price for ${symbol}. It may be delisted or only trade over-the-counter, which Sentia doesn't cover. Try a stock listed on NYSE or Nasdaq.`;
+}
+

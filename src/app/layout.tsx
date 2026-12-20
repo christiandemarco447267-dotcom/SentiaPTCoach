@@ -34,8 +34,9 @@ export const viewport: Viewport = {
   // Dark by default; Settings → Appearance can switch to light (applied before paint by THEME_INIT_SCRIPT).
   colorScheme: "dark light",
   // Pinch-zoom stays allowed (accessibility). Inputs use 16px text on touch screens so iOS
-  // doesn't auto-zoom on focus (globals.css), and the keyboard resizes the visual viewport only.
-  interactiveWidget: "resizes-visual",
+  // doesn't auto-zoom on focus (globals.css). The on-screen keyboard resizes the visual viewport
+  // only; that is the browsers' default, so no `interactive-widget` key is set: Safari doesn't
+  // know it and logs a console error for it on every page.
 };
 
 // iOS "Add to Home Screen" launch images: [device width, height in CSS px, pixel ratio, file WxH].

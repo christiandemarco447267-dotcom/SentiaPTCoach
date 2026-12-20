@@ -59,3 +59,4 @@ google-services.json
 GoogleService-Info.plist
 android/app/release/
 .eslintcache
+/e2e-shots/

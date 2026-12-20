@@ -1,6 +1,7 @@
 // Friend leagues: invite codes, the small public member summary and leaderboard
 // ranking (pure; unit-tested). Firestore I/O lives in league-store.ts.
 import { z } from "@/lib/zod";
+import { lazyParser, lazySchema } from "./lazy-schema";
 import { LEAGUE_CODE_REGEX } from "./types";
 
 /** No 0/O/1/I to keep codes easy to read aloud. */
@@ -21,15 +22,20 @@ export function normalizeLeagueCode(raw: string): string | null {
   return LEAGUE_CODE_REGEX.test(code) ? code : null;
 }
 
-export const LeagueNameSchema = z.string().trim().min(1).max(40);
+// Schemas are built on first use (see lazy-schema.ts).
+const leagueNameSchema = lazySchema(() => z.string().trim().min(1).max(40));
+export const LeagueNameSchema = lazyParser(leagueNameSchema);
 
 /** What each member publishes to the league — nothing else from the account leaves the device. */
-export const MemberSummarySchema = z.object({
-  displayName: z.string().trim().min(1).max(30),
-  disciplineScore: z.number().int().min(0).max(100),
-  monthlyReturnPct: z.number().min(-100).max(1000).nullable(),
-});
-export type MemberSummary = z.infer<typeof MemberSummarySchema>;
+const memberSummarySchema = lazySchema(() =>
+  z.object({
+    displayName: z.string().trim().min(1).max(30),
+    disciplineScore: z.number().int().min(0).max(100),
+    monthlyReturnPct: z.number().min(-100).max(1000).nullable(),
+  }),
+);
+export const MemberSummarySchema = lazyParser(memberSummarySchema);
+export type MemberSummary = z.infer<ReturnType<typeof memberSummarySchema>>;
 
 export type LeagueMember = MemberSummary & { uid: string; updatedAt?: number };
 

@@ -42,3 +42,49 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  safari:
+    name: iPhone Safari (WebKit) smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site (same as the Pages deploy)
+        run: npm run build:pages
+
+      - name: Install Playwright with WebKit and Chromium
+        # Test-only tool: installed here without touching package.json / the lockfile.
+        run: |
+          npm install --no-save playwright@1.64.1
+          npx playwright install --with-deps webkit chromium
+
+      - name: iPhone Safari (WebKit)
+        env:
+          SHOTS: e2e-shots
+        run: node e2e/safari-smoke.mjs
+
+      - name: Same checks in Chromium (for comparison)
+        env:
+          BROWSER: chromium
+          SHOTS: e2e-shots
+        run: node e2e/safari-smoke.mjs
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safari-smoke-screenshots
+          path: e2e-shots
+          if-no-files-found: ignore
+          retention-days: 14

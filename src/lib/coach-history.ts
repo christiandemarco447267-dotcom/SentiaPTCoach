@@ -13,6 +13,7 @@
 // Everything here is pure and takes an injected storage object, so it is unit-testable
 // without a browser.
 import { z } from "@/lib/zod";
+import { lazyParser, lazySchema } from "./lazy-schema";
 
 export const COACH_HISTORY_PREFIX = "sentia.coach.history.v1:";
 /** Oldest messages are dropped beyond this many (keeps storage small and the log readable). */
@@ -25,33 +26,42 @@ export type HistoryStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">
 
 // Only in-app links are restored (they render as <Link href>). Anything else in
 // stored data, e.g. an edited "javascript:" URL, is dropped.
-const InternalHref = z.string().regex(/^\/[A-Za-z0-9/_\-?=&#.]*$/).max(200);
+// Schemas are built on first use (see lazy-schema.ts), not when the module loads.
+const storedMessageSchema = lazySchema(() => {
+  const InternalHref = z.string().regex(/^\/[A-Za-z0-9/_\-?=&#.]*$/).max(200);
 
-const StoredReplySchema = z.object({
-  intent: z.string().max(40),
-  text: z.string().max(COACH_HISTORY_MAX_TEXT),
-  bullets: z.array(z.string().max(500)).max(10).optional(),
-  links: z.array(z.object({ href: InternalHref, label: z.string().max(80) })).max(5).optional(),
+  const StoredReplySchema = z.object({
+    intent: z.string().max(40),
+    text: z.string().max(COACH_HISTORY_MAX_TEXT),
+    bullets: z.array(z.string().max(500)).max(10).optional(),
+    links: z.array(z.object({ href: InternalHref, label: z.string().max(80) })).max(5).optional(),
+  });
+
+  return z.object({
+    id: z.number().int().nonnegative(),
+    role: z.enum(["user", "coach"]),
+    text: z.string().max(COACH_HISTORY_MAX_TEXT),
+    mode: z.enum(["ai", "builtin"]).optional(),
+    note: z.string().max(300).optional(),
+    reply: StoredReplySchema.optional(),
+    /** When the message was added (ms since epoch). Optional for forward compatibility. */
+    at: z.number().int().nonnegative().optional(),
+  });
 });
 
-export const StoredMessageSchema = z.object({
-  id: z.number().int().nonnegative(),
-  role: z.enum(["user", "coach"]),
-  text: z.string().max(COACH_HISTORY_MAX_TEXT),
-  mode: z.enum(["ai", "builtin"]).optional(),
-  note: z.string().max(300).optional(),
-  reply: StoredReplySchema.optional(),
-  /** When the message was added (ms since epoch). Optional for forward compatibility. */
-  at: z.number().int().nonnegative().optional(),
-});
+export const StoredMessageSchema = lazyParser(storedMessageSchema);
 
-export type StoredMessage = z.infer<typeof StoredMessageSchema>;
+export type StoredMessage = z.infer<ReturnType<typeof storedMessageSchema>>;
 
-const StoredHistorySchema = z.object({
-  v: z.literal(1),
-  updatedAt: z.number().int().nonnegative(),
-  messages: z.array(z.unknown()),
-});
+const StoredHistorySchema = lazyParser(
+  lazySchema(() =>
+    z.object({
+      v: z.literal(1),
+      updatedAt: z.number().int().nonnegative(),
+      messages: z.array(z.unknown()),
+    }),
+  ),
+);
 
 /** A message as the chat UI holds it (may be mid-stream). */
 export type LiveMessage = StoredMessage & { streaming?: boolean };

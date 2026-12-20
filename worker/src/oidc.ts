@@ -65,6 +65,7 @@ export type IdTokenClaims = {
   exp: number;
   iat?: number;
   nonce?: string;
+  azp?: string;
   email?: string;
   email_verified?: boolean | string;
   is_private_email?: boolean | string;
@@ -125,6 +126,10 @@ export async function verifyIdToken(
   if (!cfg.issuers.includes(claims.iss)) return null;
   const auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!auds.some((a) => opts.audiences.includes(a))) return null;
+  // OIDC Core 3.1.3.7: a token issued to several audiences must name the party it was issued to
+  // (azp), and that has to be one of ours. A single-audience token may carry another azp (Google's
+  // native Android / iOS sign-in with the web client as server id), so azp isn't required to match then.
+  if (auds.length > 1 && (typeof claims.azp !== "string" || !opts.audiences.includes(claims.azp))) return null;
   if (typeof claims.exp !== "number" || claims.exp + CLOCK_SKEW_S < nowS) return null;
   if (typeof claims.iat === "number" && claims.iat - CLOCK_SKEW_S > nowS) return null;
   if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255) return null;

@@ -83,7 +83,7 @@ Then follow **PILOT_SETUP.md** (in the main folder) to connect the website to it
 
 ## Settings you can change (`wrangler.toml` → `[vars]`)
 
-Accounts add three optional ones: `GOOGLE_CLIENT_ID`, `APPLE_SERVICES_ID` and `APPLE_BUNDLE_ID` (see "Accounts" below and UPLOAD_STEPS.md).
+Accounts add three optional ones: `GOOGLE_CLIENT_ID`, `APPLE_SERVICES_ID` and `APPLE_BUNDLE_ID` (see "Accounts" below). They are **not** in `wrangler.toml`: set them in the Cloudflare dashboard (Worker → Settings → Variables) or with `npx wrangler secret put NAME`, so a deploy (which uses `keep_vars = true`) never blanks them. `GOOGLE_CLIENT_ID` may hold several comma-separated client ids (e.g. web + a future native app).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -155,7 +155,7 @@ accounts keep working but **new email + password sign-ups are paused** (no unver
 | `POST /auth/password/forgot`, `/check`, `/reset` | Password reset by email (same code + link, same limits). Always the same answer whether or not the account exists. A reset ends every existing session and confirms the email. |
 | `POST /auth/signout`, `GET /auth/me`, `POST /auth/delete` | Sessions are random bearer tokens; only their SHA-256 is stored. "Remember me" = 30 days, otherwise 12 hours. Delete removes the account, its cloud save and its backup copy. |
 | `POST /auth/passkey/*` | Face ID / Touch ID / fingerprint / Windows Hello (WebAuthn passkeys, via `@simplewebauthn/server`). Passkeys are tied to the site's domain: `sentiacoach.com` (works on `www.` too), the `github.io` site, or `localhost`. |
-| `GET /auth/providers`, `POST /auth/oauth/nonce`, `POST /auth/oauth/verify` | "Continue with Google / Apple". The ID token's signature is checked against Google's / Apple's published keys (cached for an hour), plus issuer, audience, expiry and a one-time nonce. Off until `GOOGLE_CLIENT_ID` / `APPLE_SERVICES_ID` are set in `[vars]`. |
+| `GET /auth/providers`, `POST /auth/oauth/nonce`, `POST /auth/oauth/verify` | "Continue with Google / Apple". The ID token's signature is checked against Google's / Apple's published keys (cached for an hour), plus issuer, audience, expiry and a one-time nonce. Off until `GOOGLE_CLIENT_ID` / `APPLE_SERVICES_ID` are set as Worker variables (Cloudflare dashboard or `wrangler secret put`; not in `wrangler.toml`, so deploys never blank them). |
 | `GET/POST /account/state`, `GET/POST /account/backup` | Each account's saved progress (max 1 MB). Saves carry a revision number, so one device can't overwrite newer progress from another without the older copy being kept in the backup slot. |
 
 Older accounts (created before email verification existed) count as verified, so nobody is locked out. Unconfirmed sign-ups

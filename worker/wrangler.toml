@@ -29,11 +29,12 @@ COACH_MODEL_ELITE = ""
 # STRIPE_PRICE_BASE, STRIPE_PRICE_ELITE  (npx wrangler secret put NAME). See BILLING_SETUP.md.
 # Optional: restrict /quote to these tickers (comma-separated). Empty = any well-formed US ticker.
 SYMBOL_ALLOWLIST = ""
-# Accounts ("Continue with Google / Apple"). Leave empty to hide that option; email + password
-# and Face ID / Touch ID sign-in work without them. Setup: UPLOAD_STEPS.md / README.md → "Accounts".
-GOOGLE_CLIENT_ID = ""
-APPLE_SERVICES_ID = ""
-APPLE_BUNDLE_ID = ""
+# Accounts ("Continue with Google / Apple"): GOOGLE_CLIENT_ID, APPLE_SERVICES_ID, APPLE_BUNDLE_ID.
+# Deliberately NOT listed here. Set them in the Cloudflare dashboard (Worker → Settings → Variables,
+# plain text is fine: they are public client ids) or with `npx wrangler secret put NAME`.
+# With keep_vars = true a deploy keeps dashboard values, but any name listed in [vars] would
+# overwrite them, so a blank entry here would switch the sign-in option back off on every deploy.
+# Unset = that option is hidden; email + password and Face ID / Touch ID work without them.
 # Account emails (verify your email, reset your password) are sent with Resend (https://resend.com).
 # Also needs the RESEND_API_KEY secret:  npx wrangler secret put RESEND_API_KEY
 # Without that secret, new email + password sign-ups are paused (no bypass) and /health shows

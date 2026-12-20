@@ -1,8 +1,15 @@
 // /search?q= — ticker lookup for the app's autocomplete, via Finnhub's symbol search.
 // Needs FINNHUB_API_KEY (503 otherwise, and the app quietly stays on its local list).
 // Results are US-listed stocks/ETFs only, cached in memory for 10 minutes per query.
+// With a price check, a suggestion is only offered when Sentia can price it (delisted and
+// OTC-only tickers have no data from Finnhub or Yahoo, so they are dropped).
 import type { Env } from "./env";
-import { finnhubAllowed } from "./quote";
+import { finnhubAllowed, isKnownUnpriceable } from "./quote";
+
+/** Checks which symbols have a real price right now (uses the shared quote cache). */
+export type PriceCheck = (symbols: string[]) => Promise<Set<string>>;
+/** Suggestions are checked against the quote service; only this many are offered. */
+export const MAX_VERIFIED_RESULTS = 6;
 
 export type SearchResult = { symbol: string; name: string };
 
@@ -44,7 +51,13 @@ export function clearSearchCache() {
   cache.clear();
 }
 
-export async function searchSymbols(q: string, env: Env, f: typeof fetch = fetch, now: number = Date.now()): Promise<SearchResult[] | null> {
+export async function searchSymbols(
+  q: string,
+  env: Env,
+  f: typeof fetch = fetch,
+  now: number = Date.now(),
+  priceCheck?: PriceCheck,
+): Promise<SearchResult[] | null> {
   if (!env.FINNHUB_API_KEY) return null;
   const key = q.toLowerCase();
   const hit = cache.get(key);
@@ -55,7 +68,19 @@ export async function searchSymbols(q: string, env: Env, f: typeof fetch = fetch
     signal: AbortSignal.timeout(4000),
   });
   if (!res.ok) return [];
-  const results = cleanResults(await res.json());
+  let results = cleanResults(await res.json()).filter((r) => !isKnownUnpriceable(r.symbol, now));
+  if (priceCheck && results.length) {
+    const candidates = results.slice(0, MAX_VERIFIED_RESULTS);
+    let priced: Set<string> | null = null;
+    try {
+      priced = await priceCheck(candidates.map((r) => r.symbol));
+    } catch {
+      priced = null;
+    }
+    // If the check itself failed (outage), offer nothing rather than unpriceable guesses; don't cache that.
+    if (!priced) return [];
+    results = candidates.filter((r) => priced.has(r.symbol));
+  }
   if (cache.size > 1000) cache.clear();
   cache.set(key, { results, expires: now + TTL_MS });
   return results;

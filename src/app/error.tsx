@@ -3,10 +3,12 @@
 import { useEffect } from "react";
 import { RotateCcw } from "lucide-react";
 import { StatusScreen } from "@/components/status-screen";
+import { reportError } from "@/lib/error-report";
 
 export default function Error({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error(error);
+    reportError("boundary", error);
   }, [error]);
 
   return (

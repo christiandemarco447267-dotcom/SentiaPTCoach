@@ -196,7 +196,11 @@ describe("ticker search", () => {
   });
 
   it("GET /search returns results, or 503 without a market-data key", async () => {
-    const { f } = mockFetch([["finnhub.io/api/v1/search", () => jsonRes({ result: [{ symbol: "MSFT", displaySymbol: "MSFT", description: "MICROSOFT CORP", type: "Common Stock" }] })]]);
+    const { f } = mockFetch([
+      ["finnhub.io/api/v1/search", () => jsonRes({ result: [{ symbol: "MSFT", displaySymbol: "MSFT", description: "MICROSOFT CORP", type: "Common Stock" }] })],
+      ["market-status", () => jsonRes({ isOpen: false })],
+      ["finnhub.io/api/v1/quote", () => jsonRes({ c: 400, d: 1, dp: 0.25, pc: 399, t: 1_766_000_000 })],
+    ]);
     const ok = await handle(new Request("https://api.test/search?q=micro", { headers: { Origin: PAGES } }), makeEnv({ FINNHUB_API_KEY: "k" }), ctx, f);
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ results: [{ symbol: "MSFT", name: "MICROSOFT CORP" }] });

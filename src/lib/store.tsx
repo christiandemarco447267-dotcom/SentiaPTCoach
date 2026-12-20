@@ -15,8 +15,9 @@ import {
 import { BENCHMARK_SYMBOL, DEMO_UNIVERSE, demoSnapshot } from "./market";
 import { apiConfigured, probeSentiaCoachApi, usingSentiaCoachApi } from "./api-config";
 import { track } from "./analytics";
+import { setErrorReportAccount } from "./error-report";
 import { feedChangeNotice, type Feed } from "./feed-notice";
-import { fetchLiveQuotes, type WorkerMarketState } from "./live-quotes";
+import { fetchLiveQuotes, loadQuoteCache, saveQuoteCache, type LiveSnapshot, type WorkerMarketState } from "./live-quotes";
 import { snapshotFeed } from "./benchmark";
 import * as alertOps from "./alerts";
 import * as orderOps from "./orders";
@@ -532,6 +533,7 @@ function activate(next: StorageMode, force = false) {
   generation += 1;
   const gen = generation;
   mode = next;
+  setErrorReportAccount(next.kind === "cloud" ? next.uid : null);
 
   if (next.kind === "guest") {
     current = loadGuestState(readStoredRaw());
@@ -706,7 +708,30 @@ export type MarketState = {
   session?: WorkerMarketState;
   /** Symbols the live service couldn't price (shown without a price, never with a simulated one). */
   missing?: string[];
+  /**
+   * True while the screen shows last-known real prices (saved on this device, or the last live answer
+   * when a refresh failed). They are labelled delayed, and orders, alerts and snapshots wait for live prices.
+   */
+  cached?: boolean;
 };
+
+// Newest live answer this session, kept so a failed refresh shows it (labelled delayed) instead of demo prices.
+let lastLive: { snapshot: LiveSnapshot; at: number } | null = null;
+// Set when the built-in API's /health check fails: stop showing saved prices and use demo ones.
+let apiProbeFailed = false;
+/** A failed refresh keeps showing the last live prices this long before falling back further. */
+const LAST_LIVE_GRACE_MS = 10 * 60_000;
+
+function cachedMarket(snapshot: LiveSnapshot): MarketState {
+  return {
+    status: snapshot.marketState === "open" ? "open" : "closed",
+    quotes: snapshot.quotes.map((q) => (q.source === "live" ? { ...q, source: "delayed" as const } : q)),
+    updatedAt: snapshot.asOf,
+    feed: "live",
+    session: snapshot.marketState,
+    cached: true,
+  };
+}
 
 // What the user last saw, so a change of price source can be announced (module-level: survives re-renders).
 let lastFeed: { feed: Feed; quotes: Quote[] } | null = null;
@@ -881,7 +906,9 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
     // on the server; symbols it can't price stay unpriced rather than simulated.
     if (apiConfigured()) {
       fetchLiveQuotes(allSymbols)
-        .then((live) =>
+        .then((live) => {
+          lastLive = { snapshot: live, at: Date.now() };
+          saveQuoteCache(live);
           publish({
             status: live.marketState === "open" ? "open" : "closed",
             quotes: live.quotes,
@@ -889,14 +916,30 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
             feed: "live",
             session: live.marketState,
             missing: live.missing,
-          }),
-        )
-        .catch(() => simulate(usingSentiaCoachApi() ? "not-configured" : "unreachable"));
+          });
+        })
+        .catch(() => {
+          // A blip shouldn't swap real prices for simulated ones: keep the last real prices
+          // (labelled delayed, trading paused) while they are recent, then fall back as before.
+          if (lastLive && Date.now() - lastLive.at < LAST_LIVE_GRACE_MS) {
+            const snapshot = lastLive.snapshot;
+            startTransition(() => setMarket(cachedMarket(snapshot)));
+            return;
+          }
+          simulate(usingSentiaCoachApi() ? "not-configured" : "unreachable");
+        });
       return;
     }
 
-    // Static export without an API: simulated prices, clearly labelled.
+    // Static export without an API: simulated prices, clearly labelled. While the built-in API
+    // is still being checked (/health), show the last real prices saved on this device instead of
+    // flashing demo prices first; if the check fails, fall back to demo as before.
     if (IS_STATIC_EXPORT) {
+      const saved = usingSentiaCoachApi() && !apiProbeFailed ? (lastLive?.snapshot ?? loadQuoteCache()) : null;
+      if (saved) {
+        startTransition(() => setMarket(cachedMarket(saved)));
+        return;
+      }
       simulate("not-configured");
       return;
     }
@@ -933,9 +976,35 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   useEffect(() => {
     if (!hasState) return;
     refreshMarket();
-    const id = setInterval(refreshMarket, MARKET_REFRESH_MS);
-    return () => clearInterval(id);
+    // No polling while the app is in the background; refresh as soon as it comes back.
+    const id = setInterval(() => {
+      if (document.visibilityState !== "hidden") refreshMarket();
+    }, MARKET_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshMarket();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [hasState, refreshMarket]);
+
+  // Instant prices on open: show the last real prices saved on this device (labelled delayed)
+  // until the first live answer replaces them. Never runs once any answer has arrived.
+  useEffect(() => {
+    if (!hasState) return;
+    let cancel = false;
+    void Promise.resolve().then(() => {
+      if (cancel) return;
+      const saved = lastLive?.snapshot ?? loadQuoteCache();
+      if (!saved) return;
+      startTransition(() => setMarket((m) => (m.status === "loading" ? cachedMarket(saved) : m)));
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [hasState]);
 
   // The built-in host (api.sentiacoach.com) stays on demo prices until /health
   // answers. A miss does not pause orders. An explicit API URL is already configured.
@@ -943,7 +1012,9 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
     if (!hasState || apiConfigured()) return;
     let cancel = false;
     void probeSentiaCoachApi().then((ok) => {
-      if (!cancel && ok) refreshMarket();
+      if (cancel) return;
+      if (!ok) apiProbeFailed = true;
+      refreshMarket();
     });
     return () => {
       cancel = true;
@@ -955,7 +1026,8 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   // writes the module store, so a re-run with the same quotes is a no-op.
   // While a configured live service is unreachable we show demo prices, but orders,
   // alerts and performance snapshots pause so nothing executes on simulated prices.
-  const tickPaused = market.demoReason === "unreachable";
+  // The same holds for last-known (saved) prices shown while a live answer is on its way.
+  const tickPaused = market.demoReason === "unreachable" || market.cached === true;
   useEffect(() => {
     if (!state || market.quotes.length === 0 || tickPaused) return;
     applyMarketTick(market.quotes);

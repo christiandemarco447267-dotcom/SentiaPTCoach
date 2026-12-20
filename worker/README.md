@@ -204,6 +204,31 @@ limits are reached: 8 questions/min and 40/day per visitor, 1,000/day in total, 
 
 Free / Base ($4.99) / Elite ($14.99). Step-by-step setup: **BILLING_SETUP.md** in the repo root. Needs four secrets (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASE`, `STRIPE_PRICE_ELITE`); until all four are set every `/billing/*` route answers 503 and the site shows "Paid plans launching soon". The plan is written onto the account only by a Stripe webhook whose signature checks out, and `/auth/me` returns it as `account.plan`.
 
+## Shared prices (`/quote`)
+
+Quotes are fetched once and shared by everyone: each Worker instance keeps them in memory, and a
+"quote board" in the Cloudflare Cache API (on `api.sentiacoach.com`; a no-op on workers.dev) lets
+every instance in a data center reuse them. Fresh for 15 s while the market is open, 1 min pre/after
+hours, 10 min when closed. No KV writes. After a Finnhub 429 the Worker backs off for a minute and
+uses Yahoo, then the last-known price (labelled delayed); it never invents one. Tickers neither
+source can price (delisted, OTC-only) are remembered for 6 h and left out of `/search` suggestions.
+The `X-Quote-Cache` response header shows `memory/shared/fetched/stale` counts.
+
+## App error alerts (`/client-error`, `/admin/errors`)
+
+The app reports crashes (uncaught errors, unhandled promise rejections, error-boundary screens) to
+`POST /client-error`: scrubbed message + stack, page path, app version, browser family, and at most a
+hashed anonymous account id. The Worker emails `christian@sentiacoach.com` (override with the
+`ERROR_ALERT_TO` var) through Resend (`RESEND_API_KEY`) at most once per error per hour and at most
+25 alerts a day; a message starting with "SENTIA TEST" gets a TEST subject. Counts are kept in memory
+and folded into one KV summary (2 KV writes per alert, plus at most one flush per instance per 10 min).
+
+Read the rolling summary (last 7 days, 40 errors max):
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://api.sentiacoach.com/admin/errors
+```
+
 ## Reading feedback and stats
 
 ```bash

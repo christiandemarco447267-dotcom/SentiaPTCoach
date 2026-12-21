@@ -19,7 +19,7 @@
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
 //   cron 17 7 * * *       daily account backups, 14 days kept (backups.ts; restore: scripts/restore-backup.mjs)
 //   /account/recap, /recap/unsubscribe, /admin/recap/*  opt-in weekly trade recap email — see recap.ts
-//   cron 0 13-16 * * 6,0  weekly recap batch (Sat + Sun 8–11 AM ET, capped for Resend's free plan)
+//   cron 0 13-16 * * SAT,SUN  weekly recap batch (Sat + Sun 8–11 AM ET, capped for Resend's free plan)
 import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
 import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";
@@ -33,7 +33,7 @@ import { parseQuery, searchSymbols } from "./search";
 import { handleAccountRoute } from "./accounts";
 import { handleLeagueRoute } from "./leagues";
 import { BACKUP_CRON, runDailyBackup } from "./backups";
-import { handleRecapRoute, RECAP_CRON, runRecapBatch } from "./recap";
+import { handleRecapRoute, isRecapCron, runRecapBatch } from "./recap";
 import { emailConfigured } from "./mailer";
 import { handleBillingRoute, stripeConfigured } from "./billing";
 import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
@@ -303,7 +303,7 @@ export default {
       if (env.SENTIA_KV) ctx.waitUntil(runDailyBackup(env.SENTIA_KV).then((r) => console.log("daily backup", JSON.stringify(r))));
       return;
     }
-    if (controller.cron === RECAP_CRON) {
+    if (isRecapCron(controller.cron)) {
       ctx.waitUntil(runRecapBatch(env).then(() => undefined));
       return;
     }

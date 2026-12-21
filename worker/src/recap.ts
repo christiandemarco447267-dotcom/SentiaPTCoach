@@ -5,7 +5,8 @@
 //   GET  /recap/unsubscribe?u=&t=  one-click unsubscribe from the email body (signed link, no sign-in)
 //   POST /recap/unsubscribe?u=&t=  RFC 8058 one-click (List-Unsubscribe-Post) from mail apps
 //   GET  /admin/recap/preview?email=…[&format=html]   owner only: dry run for one account, sends nothing
-//   POST /admin/recap/test  { email }                 owner only: sends ONE recap to that account's own address
+//   POST /admin/recap/test  { email, to? }            owner only: sends ONE recap of that account to its own address
+//                                                     (or to: "owner" → the owner inbox, ERROR_ALERT_TO / christian@sentiacoach.com)
 //   POST /admin/recap/run   { dry: true }             owner only: what the next batch would do (dry only)
 //   GET  /admin/recap/status                          owner only: this week's progress + recent run log
 //   cron RECAP_CRON                                   the weekly batch (Saturday + Sunday mornings ET)
@@ -34,8 +35,13 @@ import { errorJson, isAdmin, json, readJson } from "./http";
 import { emailConfigured, emailFrom, RESEND_ENDPOINT, SUPPORT_EMAIL, type OutgoingEmail } from "./mailer";
 import { kvCounter, MemoryRateLimiter } from "./ratelimit";
 
-/** 13:00–16:00 UTC on Saturday and Sunday = 8–11 AM Eastern (9 AM–noon in summer). One cron trigger, 8 runs a week. */
-export const RECAP_CRON = "0 13-16 * * 6,0";
+/**
+ * 13:00–16:00 UTC on Saturday and Sunday = 8–11 AM Eastern (9 AM–noon in summer). One cron trigger, 8 runs a week.
+ * Cloudflare's day-of-week field is 1–7 or SUN–SAT (it rejects "0"), so the days are named.
+ */
+export const RECAP_CRON = "0 13-16 * * SAT,SUN";
+/** Matches the recap trigger however Cloudflare echoes it back (case / spacing). */
+export const isRecapCron = (cron: string) => cron.replace(/\s+/g, " ").trim().toUpperCase() === RECAP_CRON;
 export const RECAP_PER_RUN = 15;
 export const RECAP_PER_DAY = 60;
 export const RECAP_PER_MONTH = 1500;
@@ -44,6 +50,8 @@ export const RECAP_INACTIVE_MS = 45 * 86_400_000;
 export const RESEND_BATCH_ENDPOINT = `${RESEND_ENDPOINT}/batch`;
 export const SITE = "https://sentiacoach.com";
 export const API_BASE = "https://api.sentiacoach.com";
+/** Owner inbox for admin test recaps (same default as the app error alerts). */
+export const OWNER_EMAIL = "christian@sentiacoach.com";
 
 const DAY = 86_400_000;
 const subKey = (uid: string) => `recap:u:${uid}`;
@@ -589,7 +597,7 @@ export async function handleRecapRoute(args: RouteArgs): Promise<Response | null
   }
 
   if (path === "/admin/recap/test" && method === "POST") {
-    const body = (await readJson(request, 500)) as { email?: unknown } | null;
+    const body = (await readJson(request, 500)) as { email?: unknown; to?: unknown } | null;
     const user = await accountFor(body?.email);
     if (!user) return errorJson(404, "No account with that email.", cors);
     if (!emailConfigured(env)) return errorJson(503, "Email isn't configured.", cors);
@@ -599,9 +607,11 @@ export async function handleRecapRoute(args: RouteArgs): Promise<Response | null
     const recap = buildRecap(rec?.payload?.state, rec?.payload?.extras, user, now);
     const link = await unsubscribeUrl(env, user.id);
     if (!link) return errorJson(503, "No signing key for unsubscribe links.", cors);
-    // Always goes to the account's own address, never anywhere else.
-    const sent = await sendBatch(env, [recapEmail(user.email, recap, link)], `recap-test-${user.id}-${now}`, args.f);
-    return json({ sent: sent === 1, to: user.email, subject: recapEmail(user.email, recap, link).subject }, sent ? 200 : 502, noStore);
+    // Goes to the account's own address, or (to: "owner") to the owner's alert inbox, never anywhere else.
+    const to = body?.to === "owner" ? (env.ERROR_ALERT_TO?.trim() || OWNER_EMAIL) : user.email;
+    const email = recapEmail(to, recap, link);
+    const sent = await sendBatch(env, [{ ...email, subject: `[Test] ${email.subject}` }], `recap-test-${user.id}-${now}`, args.f);
+    return json({ sent: sent === 1, to, subject: `[Test] ${email.subject}` }, sent ? 200 : 502, noStore);
   }
 
   if (path === "/admin/recap/run" && method === "POST") {

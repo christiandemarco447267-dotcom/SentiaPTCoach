@@ -195,7 +195,7 @@ doesn't come from a known website; requests from the github.io site get links ba
 ## Weekly recap email (`/account/recap`, `/recap/unsubscribe`, `/admin/recap/*`)
 
 Opt-in only (Dec 21, 2026): members turn on **Settings → Weekly recap email** (off by default; needs a
-confirmed email). The cron `0 13-16 * * 6,0` (Saturday + Sunday, 8–11 AM Eastern) sends each subscriber one
+confirmed email). The cron `0 13-16 * * SAT,SUN` (Saturday + Sunday, 8–11 AM Eastern) sends each subscriber one
 short email from `EMAIL_FROM` via Resend: the week's trades, portfolio value, week % vs SPY, Discipline Score
 change (from the daily scores the app saves in `payload.extras.discipline`) and one habit tip from their mood
 tags / plans / reviews, plus the not-investment-advice line. Every email has a signed one-click unsubscribe
@@ -208,7 +208,7 @@ Limits (Resend free: 100/day, 3,000/month shared with every other Sentia email):
 (`recap:wk:<Saturday>` progress + `recap:mo:<YYYY-MM>` count).
 
 Owner tools (Bearer `ADMIN_TOKEN`): `GET /admin/recap/preview?email=…[&format=html]` (dry run, sends nothing),
-`POST /admin/recap/test {"email":…}` (one recap to that account's own address, 5/day), `POST /admin/recap/run
+`POST /admin/recap/test {"email":…}` (one recap to that account's own address, or `"to":"owner"` for the owner inbox; 5/day), `POST /admin/recap/run
 {"dry":true}` (what the next batch would send), `GET /admin/recap/status` (this week's progress + run log).
 
 ## Help chat (`POST /support/chat`)

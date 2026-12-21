@@ -6,6 +6,7 @@ import { getUser, putUser } from "../src/auth";
 import {
   buildRecap,
   disciplineTrend,
+  isRecapCron,
   RECAP_CRON,
   RECAP_PER_DAY,
   RECAP_PER_RUN,
@@ -160,7 +161,9 @@ describe("recap numbers", () => {
   it("weeks are keyed by their Saturday; the cron runs Sat + Sun mornings ET", () => {
     expect(recapWeekId(NOW)).toBe("2026-12-26");
     expect(recapWeekId(NOW + DAY)).toBe("2026-12-26");
-    expect(RECAP_CRON).toBe("0 13-16 * * 6,0");
+    expect(RECAP_CRON).toBe("0 13-16 * * SAT,SUN");
+    expect(isRecapCron("0 13-16 * * sat,sun")).toBe(true);
+    expect(isRecapCron("17 7 * * *")).toBe(false);
   });
 });
 
@@ -311,7 +314,13 @@ describe("admin", () => {
     const sent = await call("/admin/recap/test", { admin: true, origin: null, body: { email: "christian@example.com" } }, mail.f);
     expect(sent.status).toBe(200);
     expect(sent.body.to).toBe("christian@example.com");
-    expect(mail.all().map((e: any) => e.to)).toEqual([["christian@example.com"]]);
+    const owner = await call("/admin/recap/test", { admin: true, origin: null, body: { email: "christian@example.com", to: "owner" } }, mail.f);
+    expect(owner.body.to).toBe("christian@sentiacoach.com");
+    // Any other "to" is ignored: it still goes to the account's own address.
+    const other = await call("/admin/recap/test", { admin: true, origin: null, body: { email: "christian@example.com", to: "someone@else.com" } }, mail.f);
+    expect(other.body.to).toBe("christian@example.com");
+    expect(mail.all().map((e: any) => e.to[0])).toEqual(["christian@example.com", "christian@sentiacoach.com", "christian@example.com"]);
+    expect(mail.all()[1].subject).toMatch(/^\[Test\] Your Sentia week/);
     expect((await call("/admin/recap/test", { admin: true, origin: null, body: { email: "nobody@example.com" } }, mail.f)).status).toBe(404);
     expect((await call("/admin/recap/run", { admin: true, origin: null, body: { dry: false } })).status).toBe(400);
     expect((await call("/admin/recap/run", { admin: true, origin: null, body: { dry: true } })).body.dry).toBe(true);

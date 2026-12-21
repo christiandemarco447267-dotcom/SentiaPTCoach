@@ -59,7 +59,7 @@ id = "dfbbbd6b3d264379aaf66977286b98e2"
 # The weekly one (13:00–16:00 UTC Sat + Sun = 8–11 AM ET) sends the opt-in weekly recap email in small
 # capped batches (src/recap.ts). Workers Free allows 5 cron triggers per account; this uses 3.
 [triggers]
-crons = ["*/15 * * * *", "17 7 * * *", "0 13-16 * * 6,0"]
+crons = ["*/15 * * * *", "17 7 * * *", "0 13-16 * * SAT,SUN"]
 
 # Public address. Deploying attaches this hostname when the sentiacoach.com zone
 # is on the same Cloudflare account (wrangler creates the DNS record).

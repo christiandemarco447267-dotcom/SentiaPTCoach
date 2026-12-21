@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-01",
+  "updated": "2026-12-21",
   "supportEmail": "support@sentiacoach.com",
   "faqs": [
     {
@@ -242,7 +242,7 @@
     {
       "id": "leagues",
       "q": "What are Leagues?",
-      "a": "Friend leagues let you compare Discipline Scores (30-day return breaks ties) with friends by sharing a six-character code or invite link. Only your display name, Discipline Score and 30-day return are shared; your holdings and trades stay private. Leagues are part of Elite: open Leagues while signed in to your Sentia account to create one or join with a code. There are no prizes or real money.",
+      "a": "Friend leagues let you compare Discipline Scores (30-day return breaks ties) with friends by sharing a six-character code or invite link. Only your display name, Discipline Score and 30-day return are shared; your holdings and trades stay private. Anyone with a Sentia account (Free, Base or Elite) can join a friend's league with its invite code or link and see the leaderboard; creating a league is part of Elite. Open Leagues while signed in to join or create one. Leagues hold up to 50 members. There are no prizes or real money.",
       "keywords": [
         "league",
         "leagues",
@@ -253,6 +253,20 @@
         "class",
         "classroom",
         "group"
+      ]
+    },
+    {
+      "id": "weekly-recap",
+      "q": "What is the weekly recap email?",
+      "a": "It's an optional short email on Saturday mornings with your paper-trading week: trades, portfolio value, your week vs the S&P 500, your Discipline Score change and one coaching tip. It's off until you turn on Weekly recap email in Settings (needs a confirmed email). Every recap has a one-click unsubscribe link. It's practice data only, not investment advice.",
+      "keywords": [
+        "recap",
+        "weekly",
+        "email",
+        "summary",
+        "newsletter",
+        "unsubscribe",
+        "digest"
       ]
     },
     {
@@ -301,7 +315,7 @@
     {
       "id": "plans",
       "q": "What do the paid plans cost, and what do I get?",
-      "a": "Sentia is free to use. Base ($4.99/month) adds unlimited AI coach chats (fair use), the full trade journal with CSV export, the full weekly report card, and challenges. Elite ($14.99/month) adds a smarter AI coach, Time Machine, price alerts and advanced analytics and friend Leagues. Compare them on the Pricing page. No plan involves real-money trading.",
+      "a": "Sentia is free to use. Base ($4.99/month) adds unlimited AI coach chats (fair use), the full trade journal with CSV export, the full weekly report card, and challenges. Elite ($14.99/month) adds a smarter AI coach, Time Machine, price alerts, advanced analytics and creating friend Leagues (friends on any plan can join a league for free). Compare them on the Pricing page. No plan involves real-money trading.",
       "keywords": [
         "plan",
         "plans",

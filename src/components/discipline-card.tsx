@@ -6,15 +6,22 @@ import { ArrowRight, ShieldCheck } from "lucide-react";
 import { DISCIPLINE_NAME, disciplineChangeWhy, disciplineColor, disciplineScore, disciplineSnapshot, milestoneFor, weakestPart, type DisciplineScore, type DisciplineSnapshot } from "@/lib/discipline";
 import { celebrateNow, useApp } from "@/lib/store";
 import { Panel } from "./ui";
+import { recordDisciplineForSession } from "@/lib/weekly-recap";
 
 /** Discipline Score for the current account (null until the store is ready). */
 export function useDiscipline(): DisciplineScore | null {
   const { state, summary } = useApp();
-  return useMemo(() => {
+  const result = useMemo(() => {
     if (!state || !summary) return null;
     // eslint-disable-next-line react-hooks/purity -- the 30-day bias window is relative to "now" by design
     return disciplineScore(state, summary, Date.now());
   }, [state, summary]);
+  // Keep one score per day for the signed-in account (used by the opt-in weekly recap email).
+  const score = result?.score ?? null;
+  useEffect(() => {
+    if (score !== null) recordDisciplineForSession(score);
+  }, [score]);
+  return result;
 }
 
 const scoreColor = disciplineColor;

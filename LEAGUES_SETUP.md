@@ -12,8 +12,11 @@ Who can use them:
 | Visitor | What they see on /app/leagues |
 | --- | --- |
 | Signed out | "Friend leagues need a Sentia account" with Sign in / Create an account (an invite link keeps its code through sign-in). |
-| Signed in, Free or Base | The Elite upgrade page (Leagues are an Elite feature). |
+| Signed in, Free or Base | Join with a code or invite link, see and leave the leagues they're in. "Create a league" shows an Elite lock with an upgrade button. |
 | Signed in, Elite | Create a league, join with a code, leaderboards. |
+
+Since Dec 21, 2026 **creating** a league needs Elite, but **joining** one is free on every plan, so an Elite
+member can invite friends who don't pay. The 50-member cap and the abuse limits below still apply.
 
 Only a tiny summary is shared with league members: display name, Discipline Score and 30-day return.
 Holdings, trades and balances never leave the user's own account. Members are shown to each other by
@@ -26,7 +29,7 @@ All routes need a signed-in session (`Authorization: Bearer <token>`).
 | Route | Body | Notes |
 | --- | --- | --- |
 | `POST /leagues/create` | `{ name, summary }` | Elite only. Name 1–40 chars. Max 10 creates per account per day. |
-| `POST /leagues/join` | `{ code, summary }` | Elite only for new members. Max 50 members per league. |
+| `POST /leagues/join` | `{ code, summary }` | Any signed-in account (Free, Base, Elite). Max 50 members per league; max 20 *new* joins per account per day (re-joins don't count). |
 | `GET /leagues?codes=A,B` | | Leaderboards for up to 10 leagues. Leagues you're not in come back in `missing` (no peeking). |
 | `POST /leagues/publish` | `{ codes, summary }` | Updates your row only when it changed (at most every 5 minutes per league) plus a once-a-day refresh. |
 | `POST /leagues/leave` | `{ code }` | Always allowed (also after a plan ends). |

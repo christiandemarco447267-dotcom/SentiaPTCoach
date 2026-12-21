@@ -24,7 +24,7 @@ import { buildMemberSummary, normalizeLeagueCode, rankLeague, type MemberSummary
 import { useApp } from "@/lib/store";
 import { LIMITS } from "@/lib/validation";
 import { usePlan } from "@/lib/use-plan";
-import { LockedPage } from "./plan-gate";
+import { LockTag, UpgradeButton } from "./plan-gate";
 import { useDiscipline } from "./discipline-card";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
 
@@ -72,7 +72,9 @@ function LockedState({ configured, joinCode }: { configured: boolean; joinCode: 
               Sign in
             </Link>
           </div>
-          <span className="small dim">Leagues are part of Elite. Accounts need a verified email, and your paper portfolio comes with you when you sign up.</span>
+          <span className="small dim">
+            Joining a friend&apos;s league is free on every plan; creating your own is part of Elite. Accounts need a verified email, and your paper portfolio comes with you when you sign up.
+          </span>
         </div>
       ) : (
         <span className="small dim">
@@ -84,12 +86,6 @@ function LockedState({ configured, joinCode }: { configured: boolean; joinCode: 
   );
 }
 
-const LOCKED_PAGE = {
-  title: "Friend leagues",
-  subtitle: "Compete with friends on discipline and returns using play money.",
-  points: ["Private leagues with an invite code", "Leaderboards that score process as well as returns", "Everyone trades play money, so it's all practice"],
-};
-
 export function LeaguesView() {
   const { provider, account, signedIn, loading } = useAuth();
   // Leagues run on the Sentia API with the same Sentia account (Firebase builds don't offer them).
@@ -99,18 +95,18 @@ export function LeaguesView() {
   const params = useSearchParams();
   const joinCode = normalizeLeagueCode(params.get("join") ?? "");
   if (!ready || !state || loading || plan.loading) return <Loading />;
-  // Elite-only: signed-in members on another plan see what Leagues are and how to get them.
-  if (configured && signedIn && account && !plan.can("leagues")) return <LockedPage feature="leagues" {...LOCKED_PAGE} />;
+  // Any signed-in account can join a league by invite and see its leaderboard (Dec 21, 2026);
+  // creating a league stays an Elite feature (plan.can("leagues")).
   return (
     <div className="stack gap-lg animate-in">
       <PageHeader title="Friend leagues" subtitle="Compete on process, not just profit. Ranked by Discipline Score." />
-      {configured && signedIn && account ? <Leagues joinCode={joinCode} /> : <LockedState configured={configured} joinCode={joinCode} />}
+      {configured && signedIn && account ? <Leagues joinCode={joinCode} canCreate={plan.can("leagues")} /> : <LockedState configured={configured} joinCode={joinCode} />}
       <p className="disclaimer">Paper-trading results only. Leaderboards are for fun and learning, not investment advice.</p>
     </div>
   );
 }
 
-function Leagues({ joinCode }: { joinCode: string | null }) {
+function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: boolean }) {
   const { state, actions } = useApp();
   const discipline = useDiscipline();
   const [name, setName] = useState("");
@@ -256,32 +252,52 @@ function Leagues({ joinCode }: { joinCode: string | null }) {
     });
   };
 
+  const createForm = (
+    <form className="stack gap-sm" onSubmit={create}>
+      <label htmlFor="league-name">
+        <strong>Create a league</strong>
+      </label>
+      <div className="row gap-sm">
+        <input id="league-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Weekend Warriors" />
+        <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()}>
+          Create
+        </button>
+      </div>
+    </form>
+  );
+  const joinForm = (
+    <form className="stack gap-sm" onSubmit={join}>
+      <label htmlFor="league-code">
+        <strong>Join with a code</strong>
+      </label>
+      <div className="row gap-sm">
+        <input id="league-code" className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={8} placeholder="K7Q2MX" autoComplete="off" />
+        <button type="submit" className={canCreate ? "btn" : "btn btn-primary"} disabled={busy || !code.trim()}>
+          Join
+        </button>
+      </div>
+    </form>
+  );
+
   return (
     <>
       <Panel className="stack gap-md">
         <div className="grid grid-2">
-          <form className="stack gap-sm" onSubmit={create}>
-            <label htmlFor="league-name">
-              <strong>Create a league</strong>
-            </label>
-            <div className="row gap-sm">
-              <input id="league-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Weekend Warriors" />
-              <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()}>
-                Create
-              </button>
+          {canCreate ? createForm : null}
+          {joinForm}
+          {canCreate ? null : (
+            <div className="stack gap-sm" data-locked="leagues">
+              <span className="row gap-sm wrap">
+                <strong>Create a league</strong> <LockTag feature="leagues" />
+              </span>
+              <span className="small muted">
+                Starting your own league is part of Elite. Joining one with a friend&apos;s invite code or link is free on every plan.
+              </span>
+              <span>
+                <UpgradeButton feature="leagues" small />
+              </span>
             </div>
-          </form>
-          <form className="stack gap-sm" onSubmit={join}>
-            <label htmlFor="league-code">
-              <strong>Join with a code</strong>
-            </label>
-            <div className="row gap-sm">
-              <input id="league-code" className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={8} placeholder="K7Q2MX" autoComplete="off" />
-              <button type="submit" className="btn" disabled={busy || !code.trim()}>
-                Join
-              </button>
-            </div>
-          </form>
+          )}
         </div>
         {message ? (
           <span className={message.tone === "ok" ? "form-ok" : "form-error"} role="status">
@@ -297,7 +313,10 @@ function Leagues({ joinCode }: { joinCode: string | null }) {
 
       {loadError ? <span className="form-error">{loadError}</span> : null}
       {codes.length === 0 ? (
-        <EmptyState title="You're not in a league yet" hint="Create one and share the code, or join a friend's." />
+        <EmptyState
+          title="You're not in a league yet"
+          hint={canCreate ? "Create one and share the code, or join a friend's." : "Got an invite? Enter the code above. Joining is free; a friend on Elite can start one and send you the link."}
+        />
       ) : (
         codes.map((c) => (
           <LeagueBoard

@@ -1,7 +1,10 @@
 // Friend leagues on Sentia accounts (replaces the old Firestore leagues).
 //
 //   POST /leagues/create   (Bearer, Elite) { name, summary }          → 201 { league }
-//   POST /leagues/join     (Bearer, Elite) { code, summary }          → { league }
+//   POST /leagues/join     (Bearer, any plan) { code, summary }       → { league }
+//
+// Plans (Dec 21, 2026): creating a league needs Elite; joining one by invite code/link is open to
+// every signed-in account (Free and Base too), so an Elite member can invite friends for free.
 //   GET  /leagues?codes=A,B (Bearer)                                   → { leagues: [league], missing: [code] }
 //   POST /leagues/publish  (Bearer) { codes: [..], summary }           → { updated, unchanged, throttled, missing } (code lists)
 //   POST /leagues/leave    (Bearer) { code }                           → { ok }
@@ -36,6 +39,8 @@ export const MAX_MEMBERS = 50;
 /** Matches LIMITS.maxLeagues in the app. */
 export const MAX_LEAGUES_PER_ACCOUNT = 10;
 export const CREATES_PER_DAY = 10;
+/** New leagues an account can join per day (abuse guard now that joining is free; rejoins don't count). */
+export const JOINS_PER_DAY = 20;
 /** A changed summary is written at most this often per league (the app also waits between pushes). */
 export const PUBLISH_MIN_INTERVAL_MS = 5 * 60 * 1000;
 /** An unchanged summary is re-stamped once a day so "updated x ago" stays honest. */
@@ -176,7 +181,7 @@ export async function savedLeagueCodes(kv: KVNamespace, uid: string): Promise<st
 
 type RouteArgs = { request: Request; env: Env; path: string; cors: Record<string, string>; now: number; url: URL };
 
-const NOT_ELITE = "Leagues are part of Elite. Upgrade on the Pricing page to create or join one.";
+const NOT_ELITE = "Creating a league is part of Elite. Anyone with a Sentia account can join a friend's league with its code.";
 
 /** Handles /leagues and /leagues/*; returns null for any other path. */
 export async function handleLeagueRoute(args: RouteArgs): Promise<Response | null> {
@@ -240,8 +245,10 @@ export async function handleLeagueRoute(args: RouteArgs): Promise<Response | nul
     if (!rec) return errorJson(404, "No league found with that code.", cors);
     const existing = rec.members[uid];
     if (!existing) {
-      if (!elite) return json({ error: NOT_ELITE, upgrade: true }, 403, cors);
+      // Any plan can join by code. Guard against code-guessing / spam joins with a per-account daily cap.
       if (Object.keys(rec.members).length >= MAX_MEMBERS) return errorJson(409, `This league is full (${MAX_MEMBERS} members).`, cors);
+      const daily = await kvCounter(kv, `rl:lgjoin:${new Date(now).toISOString().slice(0, 10)}:${uid}`, JOINS_PER_DAY, 86_400);
+      if (!daily.ok) return errorJson(429, `You can join up to ${JOINS_PER_DAY} new leagues a day.`, cors);
     }
     if (!existing || !sameSummary(existing, summary)) {
       rec.members[uid] = { ...summary, joinedAt: existing?.joinedAt ?? now, updatedAt: now };

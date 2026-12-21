@@ -6,6 +6,7 @@ import { getUser, putUser } from "../src/auth";
 import {
   generateCode,
   HEARTBEAT_MS,
+  JOINS_PER_DAY,
   LEAGUE_CODE_RE,
   MAX_MEMBERS,
   normalizeCode,
@@ -125,7 +126,7 @@ describe("/leagues routes", () => {
     expect([...kv.store.keys()].filter((k) => k.startsWith("lg:"))).toEqual([`lg:${code}`]);
   });
 
-  it("joining needs a real code; creating and joining need Elite; members can always leave", async () => {
+  it("joining needs a real code; creating needs Elite, joining is free; members can always leave", async () => {
     const a = await account(env, "ana@example.com");
     const free = await account(env, "fred@example.com", "free");
     expect((await call(env, "/leagues/join", { token: a.token, body: { code: "K7Q2MX", summary: SUMMARY } })).status).toBe(404);
@@ -134,11 +135,24 @@ describe("/leagues routes", () => {
     expect(notElite.status).toBe(403);
     expect(notElite.body.upgrade).toBe(true);
     const code = (await call(env, "/leagues/create", { token: a.token, body: { name: "Mine", summary: SUMMARY } })).body.league.code;
-    expect((await call(env, "/leagues/join", { token: free.token, body: { code, summary: SUMMARY } })).status).toBe(403);
+    // Dec 21, 2026: friends on Free (and Base) join by invite and see the leaderboard.
+    const joined = await call(env, "/leagues/join", { token: free.token, body: { code, summary: { ...SUMMARY, displayName: "Fred" } } });
+    expect(joined.status).toBe(200);
+    expect(joined.body.league.members).toHaveLength(2);
+    const base = await account(env, "bea@example.com", "base");
+    expect((await call(env, "/leagues/join", { token: base.token, body: { code, summary: SUMMARY } })).status).toBe(200);
+    const board = await call(env, `/leagues?codes=${code}`, { token: free.token });
+    expect(board.status).toBe(200);
+    expect(board.body.leagues[0].members.map((m: any) => m.displayName).sort()).toEqual(["Christian", "Christian", "Fred"]);
+    expect(board.body.leagues[0].members.filter((m: any) => m.you)).toHaveLength(1);
+    // Free members publish their own row like anyone else.
+    const pub = await call(env, "/leagues/publish", { token: free.token, body: { codes: [code], summary: { ...SUMMARY, displayName: "Fred", disciplineScore: 80 } } }, NOW + PUBLISH_MIN_INTERVAL_MS + 1);
+    expect(pub.body.updated).toEqual([code]);
+    expect((await call(env, "/leagues/leave", { token: free.token, body: { code } })).status).toBe(200);
 
     const left = await call(env, "/leagues/leave", { token: a.token, body: { code } });
     expect(left.status).toBe(200);
-    expect((await readLeague(kv as unknown as KVNamespace, code))?.members).toEqual({});
+    expect(Object.keys((await readLeague(kv as unknown as KVNamespace, code))!.members)).toEqual([base.uid]);
   });
 
   it("publishes only real changes (free-plan KV write budget)", async () => {
@@ -164,6 +178,25 @@ describe("/leagues routes", () => {
 
     expect((await call(env, "/leagues/publish", { token: a.token, body: { codes: [], summary: better } })).status).toBe(400);
     expect((await call(env, "/leagues/publish", { token: a.token, body: { codes: [code], summary: { ...better, disciplineScore: 500 } } })).status).toBe(400);
+  });
+
+  it("caps new joins per account per day (free joins can't be abused)", async () => {
+    const a = await account(env, "ana@example.com");
+    const free = await account(env, "fay@example.com", "free");
+    const codes: string[] = [];
+    for (let i = 0; i < JOINS_PER_DAY + 1; i += 1) {
+      const code = generateCode();
+      await kv.put(`lg:${code}`, JSON.stringify({ v: 1, name: `L${i}`, createdBy: a.uid, createdAt: NOW, members: { [a.uid]: { ...SUMMARY, joinedAt: NOW, updatedAt: NOW } } }));
+      codes.push(code);
+    }
+    for (let i = 0; i < JOINS_PER_DAY; i += 1) {
+      resetLeagueLimiters();
+      expect((await call(env, "/leagues/join", { token: free.token, body: { code: codes[i], summary: SUMMARY } })).status).toBe(200);
+    }
+    resetLeagueLimiters();
+    expect((await call(env, "/leagues/join", { token: free.token, body: { code: codes[JOINS_PER_DAY], summary: SUMMARY } })).status).toBe(429);
+    // Re-joining a league you're already in doesn't count against the cap.
+    expect((await call(env, "/leagues/join", { token: free.token, body: { code: codes[0], summary: SUMMARY } })).status).toBe(200);
   });
 
   it("caps league size and daily creates", async () => {

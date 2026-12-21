@@ -181,9 +181,12 @@ test("Elite / Base pages are wrapped in PageGate with an upgrade path", () => {
     assert.match(src, /<PageGate/, page);
     assert.match(src, new RegExp(`feature="${feature}"`), page);
   }
-  // Leagues gate inside the view: signed out → sign-in prompt, signed in without Elite → the Elite page.
+  // Leagues gate inside the view: signed out → sign-in prompt; any signed-in plan can join by invite;
+  // only Elite gets the Create form (Dec 21, 2026).
   const leagues = read("src", "components", "leagues-view.tsx");
-  assert.match(leagues, /!plan\.can\("leagues"\)\) return <LockedPage feature="leagues"/);
+  assert.match(leagues, /canCreate=\{plan\.can\("leagues"\)\}/);
+  assert.match(leagues, /\{canCreate \? createForm : null\}/);
+  assert.match(leagues, /<UpgradeButton feature="leagues"/);
   const gate = read("src", "components", "plan-gate.tsx");
   assert.match(gate, /export function UpgradeCard/);
   assert.match(gate, /href=\{pricingHref\(feature\)\}/);

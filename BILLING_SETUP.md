@@ -112,3 +112,16 @@ Then publish the website as usual (push to `main`; the GitHub Pages workflow bui
 - **Managed Payments (Stripe as reseller, "Sold through Link" on checkout):** new Stripe accounts have it on by default. It needs (a) a product tax code on each product (Base and Elite use `txcd_10103000`, SaaS personal use, set in test mode on Dec 1, 2026) and (b) Stripe API version `2025-03-31.basil` or newer, which the Worker now sends. If you'd rather be the merchant of record yourself (you handle sales tax), turn Managed Payments off in Stripe → Settings → Managed Payments; checkout works either way. Decide before going live, and make the live products match.
 - **Checkout says "Couldn't start checkout right now":** run `npx wrangler tail` in `worker/` and try again; the Worker logs Stripe's own error message (never the key).
 - **Customer Portal:** plan switching lists Base and Elite with quantity changes turned off (set Dec 1, 2026 in test mode). Repeat this for the live-mode portal.
+
+## Invite-a-friend referrals (Dec 21, 2026)
+
+Friends who open `https://sentiacoach.com/invite/?c=CODE` get $5 off their first Elite month; the person who invited them gets $5 off their next bill once that first payment goes through (code: `worker/src/referrals.ts`, terms: /subscriptions#referrals).
+
+Mechanism: two Stripe **coupons** (works with Managed Payments; tested in test mode Dec 21, 2026). Customer-balance credits are not used.
+
+Live setup (one time, in the Stripe dashboard or API, live mode):
+1. Coupon id `SENTIA_REF_FRIEND_5`: $5.00 USD off, duration **once**, name "Referral: $5 off your first Elite month", applies to the **Elite** product only.
+2. Coupon id `SENTIA_REF_REWARD_5`: $5.00 USD off, duration **once**, name "Referral reward: $5 off your next bill" (all products).
+3. Webhook endpoint `https://api.sentiacoach.com/billing/webhook`: also send `invoice.paid`, `charge.refunded`, `charge.dispute.created`.
+
+Until both coupons exist the app shows "Invites are coming soon" and Checkout never adds a discount. Rules enforced by the Worker: new subscribers only (no Stripe customer on the account, no subscription under the email), no self-referral (same account / email incl. +tags and Gmail dots / Stripe customer / card fingerprint), one reward per friend, at most 12 rewards per referrer in 365 days, one reward coupon per bill (extra rewards wait), and a refund or dispute of the friend's payment within 14 days removes an unused reward.

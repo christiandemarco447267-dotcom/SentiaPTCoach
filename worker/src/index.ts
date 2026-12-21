@@ -14,6 +14,7 @@
 //   POST /support/chat    Help chat fallback: short answers grounded in the support FAQ (needs an AI key)
 //   POST /push/subscribe  optional background price alerts: save a Web Push subscription + active alerts
 //   POST /push/unsubscribe
+//   GET /referrals/me, POST /referrals/claim  invite a friend: $5 off their first Elite month, $5 off yours — see referrals.ts
 //   /leagues, /leagues/*  friend leagues for signed-in accounts (create/join by code, leaderboards) — see leagues.ts
 //   /auth/* and /account/*  accounts (email + password, passkeys) and per-account cloud save — see accounts.ts
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
@@ -35,7 +36,8 @@ import { handleLeagueRoute } from "./leagues";
 import { BACKUP_CRON, runDailyBackup } from "./backups";
 import { handleRecapRoute, isRecapCron, runRecapBatch } from "./recap";
 import { emailConfigured } from "./mailer";
-import { handleBillingRoute, stripeConfigured } from "./billing";
+import { handleBillingRoute, stripeCaller, stripeConfigured } from "./billing";
+import { handleReferralRoute } from "./referrals";
 import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
 import { authenticate } from "./auth";
 import { effectivePlan, type PlanId } from "./plans";
@@ -101,6 +103,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           supportChat: Boolean(resolveProvider(env)),
           billing: stripeConfigured(env),
           leagues: Boolean(env.SENTIA_KV),
+          referrals: Boolean(env.SENTIA_KV) && stripeConfigured(env),
         },
         200,
         { ...cors, "Cache-Control": "no-store" },
@@ -260,6 +263,9 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
 
     const billing = await handleBillingRoute({ request, env, path, cors, ip, now, f });
     if (billing) return billing;
+
+    const referrals = await handleReferralRoute({ request, env, path, cors, ip, now, stripeReady: stripeConfigured(env), stripe: stripeCaller(env, f) });
+    if (referrals) return referrals;
 
     const leagues = await handleLeagueRoute({ request, env, path, cors, now, url });
     if (leagues) return leagues;

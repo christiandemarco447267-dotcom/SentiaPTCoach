@@ -24,6 +24,7 @@ import { useReauth } from "./auth/use-reauth";
 import { CsvExport, HabitSettings, NotificationSettings, ThemeSettings } from "./settings-extras";
 import { PlanBillingPanel } from "./plan-billing";
 import { RecapEmailSettings } from "./recap-email-settings";
+import { ReferralPanel } from "./referral-panel";
 import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
 
 // Firebase account settings load only for a signed-in Firebase account, so the Settings page
@@ -182,6 +183,7 @@ export function SettingsView() {
       </Panel>
 
       <PlanBillingPanel />
+      <ReferralPanel />
       <ThemeSettings />
       <HabitSettings />
       <PlanGate feature="priceAlerts" fallback={<UpgradeCard feature="priceAlerts" title="Price alerts & phone notifications" compact />}>

@@ -203,8 +203,32 @@ export default function SubscriptionsPage() {
         </p>
       </section>
 
+      <section className="stack gap-sm" id="referrals">
+        <h2>12. Invite-a-friend program</h2>
+        <ul className="muted">
+          <li>
+            Signed-in members can share a personal invite link or code. A friend who opens it, creates a Sentia account and subscribes to Elite gets $5 off
+            their first month (Elite $14.99 becomes $9.99, plus any tax). After that, Elite renews at the normal price until cancelled.
+          </li>
+          <li>
+            The friend must be a new subscriber: no earlier Sentia subscription on their account or email. One invite per friend, and the discount can&apos;t be
+            combined with other promotion codes.
+          </li>
+          <li>
+            When the friend&apos;s first Elite payment goes through, the member who invited them gets $5 off their next Sentia bill (applied automatically to
+            the next renewal; one $5 credit per bill). Members without a paid plan keep the credit until they subscribe. Credits have no cash value and
+            can&apos;t be transferred, and a member can earn up to 12 credits in any 12 months.
+          </li>
+          <li>
+            No self-referrals: invites to your own accounts, emails or payment cards don&apos;t count. If the friend&apos;s payment is refunded or disputed within
+            14 days, an unused credit is removed. We may end or change the program, or cancel credits obtained by abuse, at any time; credits already applied
+            to a bill stay applied.
+          </li>
+        </ul>
+      </section>
+
       <section className="stack gap-sm">
-        <h2>12. Contact</h2>
+        <h2>13. Contact</h2>
         <p className="muted">
           Billing questions, cancellation help or refund requests: <a href={supportMailto("Billing question")}>{SUPPORT_EMAIL}</a>. Sentia is operated by
           Christian DeMarco, Silver Spring, Maryland, USA.

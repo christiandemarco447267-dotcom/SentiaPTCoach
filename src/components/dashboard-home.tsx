@@ -50,10 +50,37 @@ export function DashboardHome() {
   const { ready, state, summary, market, refreshMarket, actions } = useApp();
   const { account } = useAuth();
   const [nameInput, setNameInput] = useState(account?.name?.trim() ?? "");
-  if (!ready || !state || !summary) return <Loading />;
+  const loaded = ready && state && summary;
+  const firstName = loaded ? state.profileName.split(" ")[0] : "";
+  // The header is drawn in the prerendered HTML too (before any script runs), so it only shows
+  // what is the same for everyone until the workspace loads: the greeting depends on this
+  // device's clock and the name on its saved profile, so both fill in once it has.
+  const header = (
+    <div className="row between wrap gap-md">
+      <div className="stack gap-sm">
+        <span className="eyebrow">{loaded ? greeting() : "\u00a0"}</span>
+        <h1 style={{ fontSize: "2rem" }}>{firstName ? `Welcome back, ${firstName}` : "Your investing workspace"}</h1>
+      </div>
+      {loaded ? (
+        <div className="row wrap gap-sm">
+          <span className={`pill ${market.status === "error" ? "" : "pill-primary"}`}>{marketLabel(market.status)}</span>
+          <button className="btn btn-sm" onClick={refreshMarket}>
+            <RefreshCw size={15} /> Refresh
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+  if (!loaded) {
+    return (
+      <div className="stack gap-lg animate-in">
+        {header}
+        <Loading header={false} />
+      </div>
+    );
+  }
 
   const realized = realizedPnl(state);
-  const firstName = state.profileName.split(" ")[0];
 
   const saveName = (event: React.FormEvent) => {
     event.preventDefault();
@@ -62,18 +89,7 @@ export function DashboardHome() {
 
   return (
     <div className="stack gap-lg animate-in">
-      <div className="row between wrap gap-md">
-        <div className="stack gap-sm">
-          <span className="eyebrow">{greeting()}</span>
-          <h1 style={{ fontSize: "2rem" }}>{firstName ? `Welcome back, ${firstName}` : "Your investing workspace"}</h1>
-        </div>
-        <div className="row wrap gap-sm">
-          <span className={`pill ${market.status === "error" ? "" : "pill-primary"}`}>{marketLabel(market.status)}</span>
-          <button className="btn btn-sm" onClick={refreshMarket}>
-            <RefreshCw size={15} /> Refresh
-          </button>
-        </div>
-      </div>
+      {header}
 
       {!firstName ? (
         <Panel className="row between wrap gap-md">

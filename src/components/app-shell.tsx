@@ -42,7 +42,7 @@ import { initialsOf, avatarInk } from "@/lib/profile";
 import { assessState } from "@/lib/experience";
 import { isFirebaseConfigured } from "@/lib/firebase-config";
 import { NAV_SECTIONS, visibleNav } from "@/lib/nav";
-import { DemoPricesBadge, Loading, ToastHost } from "./ui";
+import { DemoPricesBadge, ToastHost } from "./ui";
 import { FeedbackButton } from "./feedback-sheet";
 import { NavLegalLinks } from "./site-footer";
 import { FoldWatcher } from "./fold-watcher";
@@ -445,8 +445,20 @@ function CloudLoadError() {
 function ShellBody({ children }: { children: React.ReactNode }) {
   const { state, sync } = useApp();
   if (!state && sync.mode === "cloud" && sync.status === "error") return <CloudLoadError />;
-  if (!state && sync.mode === "cloud") return <Loading label="Loading your account…" />;
-  return <>{children}</>;
+  // While the account loads, the page keeps its header and loading placeholder (pages wait for
+  // the workspace themselves), so the header drawn from the prerendered HTML never blinks out.
+  // The status line sits in a fixed slot so the page below it is never remounted.
+  const loadingAccount = !state && sync.mode === "cloud";
+  return (
+    <>
+      {loadingAccount ? (
+        <span className="sr-only" role="status">
+          Loading your account…
+        </span>
+      ) : null}
+      {children}
+    </>
+  );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {

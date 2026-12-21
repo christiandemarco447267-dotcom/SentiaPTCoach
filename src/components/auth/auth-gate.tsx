@@ -18,7 +18,7 @@ const RESEND_COOLDOWN_S = 60;
  * Sentia (Worker) accounts: signed in → the account's cloud save; otherwise this device.
  * Without any accounts configured the app stays guest-only, exactly as before.
  */
-export function AuthGate({ children }: { children: (mode: StorageMode) => React.ReactNode }) {
+export function AuthGate({ children }: { children: (mode: StorageMode | null) => React.ReactNode }) {
   const { configured, provider, loading: checking, user, account, emailVerified, guest } = useAuth();
   // When the account check finishes, the workspace behind it is built in an interruptible
   // background render (the loading card stays up until it is ready) rather than one long task.
@@ -29,13 +29,11 @@ export function AuthGate({ children }: { children: (mode: StorageMode) => React.
   if (provider === "sentia") {
     // Sentia accounts are optional: the app opens straight into the on-device workspace, and a
     // signed-in account switches it to the account's auto-saved progress.
-    if (loading) {
-      return (
-        <AuthCard title="Loading…">
-          <Loading label="Checking your account…" />
-        </AuthCard>
-      );
-    }
+    // While the account check runs (the prerendered HTML, then the first moments after the
+    // scripts load) the workspace frame and the page's own header are drawn with no storage
+    // mode yet (null = nothing loads). The same tree then switches to the account or this
+    // device, so the header already on screen stays put instead of being drawn again.
+    if (loading) return <>{children(null)}</>;
     if (account) return <>{children({ kind: "cloud", uid: account.id, backend: "sentia" })}</>;
     // This device has used an account: ask to sign in rather than opening a blank demo that asks for
     // setup again and looks like the account's progress is gone. Demo mode stays one tap away.

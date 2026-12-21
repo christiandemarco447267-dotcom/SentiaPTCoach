@@ -9,9 +9,10 @@ import { priceSourceOf, sparklineForSymbol } from "@/lib/market";
 import type { Quote } from "@/lib/types";
 import { useApp } from "@/lib/store";
 
-export function Loading({ label }: { label?: string }) {
+export function Loading({ label, header = true }: { label?: string; header?: boolean }) {
   // Without a label this is the workspace placeholder: a page-shaped shimmer so nothing jumps when data arrives.
-  if (!label) return <PageSkeleton />;
+  // header={false}: the page already shows its real title (prerendered), so only the body shimmers.
+  if (!label) return <PageSkeleton header={header} />;
   return (
     <div className="loading-block" role="status" aria-live="polite">
       <span className="spinner" aria-hidden="true" />
@@ -63,14 +64,16 @@ export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 /** Whole-page placeholder shown while the workspace hydrates from storage. */
-export function PageSkeleton() {
+export function PageSkeleton({ header = true }: { header?: boolean }) {
   return (
     <div className="stack gap-lg" role="status" aria-live="polite">
       <span className="sr-only">Loading your workspace…</span>
-      <div className="stack gap-sm">
-        <Skeleton className="skeleton-text" style={{ width: 120 }} />
-        <Skeleton style={{ width: "min(320px, 80%)", height: 32 }} />
-      </div>
+      {header ? (
+        <div className="stack gap-sm">
+          <Skeleton className="skeleton-text" style={{ width: 120 }} />
+          <Skeleton style={{ width: "min(320px, 80%)", height: 32 }} />
+        </div>
+      ) : null}
       <div className="panel stack gap-md">
         <Skeleton className="skeleton-text" style={{ width: 140 }} />
         <Skeleton style={{ width: "min(240px, 70%)", height: 40 }} />

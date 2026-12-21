@@ -865,7 +865,11 @@ export function requestSymbols(state: AppState | null, limit: number = MAX_REQUE
   ).slice(0, limit);
 }
 
-export function AppProvider({ mode: storageMode, children }: { mode: StorageMode; children: React.ReactNode }) {
+/**
+ * `mode` null = the account check is still running (and in the prerendered HTML): nothing is
+ * activated, so pages draw their header and loading placeholder until a real mode arrives.
+ */
+export function AppProvider({ mode: storageMode, children }: { mode: StorageMode | null; children: React.ReactNode }) {
   const liveState = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   // The first time a workspace appears (page load, sign-in), React builds the whole screen for it
   // in an interruptible background render instead of one long blocking task, so a phone stays
@@ -878,9 +882,10 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   const [manualTourOpen, setManualTourOpen] = useState(false);
   const [manualProfileOpen, setManualProfileOpen] = useState(false);
 
-  const modeKey = storageMode.kind === "cloud" ? `cloud:${storageMode.uid}` : "guest";
-  const backend: CloudBackend = storageMode.kind === "cloud" ? (storageMode.backend ?? "firebase") : "firebase";
+  const modeKey = storageMode === null ? null : storageMode.kind === "cloud" ? `cloud:${storageMode.uid}` : "guest";
+  const backend: CloudBackend = storageMode?.kind === "cloud" ? (storageMode.backend ?? "firebase") : "firebase";
   useEffect(() => {
+    if (modeKey === null) return;
     activate(modeKey === "guest" ? { kind: "guest" } : { kind: "cloud", uid: modeKey.slice("cloud:".length), backend });
   }, [modeKey, backend]);
 
@@ -1058,10 +1063,12 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
 
   // The coach chat is per storage scope; Start fresh / Reset clear the current scope's chat
   // so the coach never cites positions that no longer exist.
-  const scopeRef = useRef(modeKey);
+  // Where this workspace's own extras (coach history) live; "pending" before a mode arrives.
+  const scope = modeKey ?? "pending";
+  const scopeRef = useRef(scope);
   useEffect(() => {
-    scopeRef.current = modeKey;
-  }, [modeKey]);
+    scopeRef.current = scope;
+  }, [scope]);
 
   const actions = useMemo<AppApi["actions"]>(
     () => ({
@@ -1133,7 +1140,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
     refreshMarket: () => void refreshMarket(),
     toasts: toastList,
     dismissToast,
-    storageScope: modeKey,
+    storageScope: scope,
     actions,
   };
 

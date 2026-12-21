@@ -18,6 +18,8 @@
 //   /auth/* and /account/*  accounts (email + password, passkeys) and per-account cloud save — see accounts.ts
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
 //   cron 17 7 * * *       daily account backups, 14 days kept (backups.ts; restore: scripts/restore-backup.mjs)
+//   /account/recap, /recap/unsubscribe, /admin/recap/*  opt-in weekly trade recap email — see recap.ts
+//   cron 0 13-16 * * 6,0  weekly recap batch (Sat + Sun 8–11 AM ET, capped for Resend's free plan)
 import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
 import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";
@@ -31,6 +33,7 @@ import { parseQuery, searchSymbols } from "./search";
 import { handleAccountRoute } from "./accounts";
 import { handleLeagueRoute } from "./leagues";
 import { BACKUP_CRON, runDailyBackup } from "./backups";
+import { handleRecapRoute, RECAP_CRON, runRecapBatch } from "./recap";
 import { emailConfigured } from "./mailer";
 import { handleBillingRoute, stripeConfigured } from "./billing";
 import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
@@ -261,6 +264,9 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
     const leagues = await handleLeagueRoute({ request, env, path, cors, now, url });
     if (leagues) return leagues;
 
+    const recap = await handleRecapRoute({ request, env, path, cors, now, url, f });
+    if (recap) return recap;
+
     const account = await handleAccountRoute({ request, env, path, cors, ip, now, url, f });
     if (account) return account;
 
@@ -295,6 +301,10 @@ export default {
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     if (controller.cron === BACKUP_CRON) {
       if (env.SENTIA_KV) ctx.waitUntil(runDailyBackup(env.SENTIA_KV).then((r) => console.log("daily backup", JSON.stringify(r))));
+      return;
+    }
+    if (controller.cron === RECAP_CRON) {
+      ctx.waitUntil(runRecapBatch(env).then(() => undefined));
       return;
     }
     ctx.waitUntil(scheduled(env).then(() => undefined));

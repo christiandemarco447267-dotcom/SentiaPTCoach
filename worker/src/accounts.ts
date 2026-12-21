@@ -60,6 +60,7 @@ import { deleteAccountState, readBackup, readState, saveState, STATE_MAX_BYTES, 
 import { absorbSnapshot, appendRecords, cleanRecord, judgeSnapshot, mergeLogIntoState, readLog, RECORDS_PER_REQUEST, seedLogFromState, writeLog, type LogDoc, type LogRecord } from "./trade-log";
 import { errorJson, json, readJson } from "./http";
 import { cancelSubscriptionForDeletedAccount } from "./billing";
+import { dropRecapSubscription } from "./recap";
 import { leaveAllLeagues, savedLeagueCodes } from "./leagues";
 import { emailConfigured, passwordResetEmail, sendEmail, verificationEmail } from "./mailer";
 import {
@@ -456,6 +457,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     // Remove this account's row from every friend league it was in (codes come from its cloud copy).
     await leaveAllLeagues(kv, user.id, await savedLeagueCodes(kv, user.id)).catch(() => undefined);
     await deleteAccountState(kv, user.id);
+    await dropRecapSubscription(kv, user.id).catch(() => undefined);
     await deleteUserRecords(kv, user, token);
     return json({ ok: true }, 200, cors);
   }

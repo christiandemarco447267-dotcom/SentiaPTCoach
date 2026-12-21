@@ -35,6 +35,7 @@ export const PLANS: Record<PlanId, Plan> = {
       `AI coach: ${FREE_COACH_PER_DAY} chats a day`,
       `Trade journal: your latest ${FREE_JOURNAL_LIMIT} entries`,
       "Weekly report card summary",
+      "Join friends' leagues by invite",
     ],
   },
   base: {
@@ -64,7 +65,7 @@ export const PLANS: Record<PlanId, Plan> = {
       "Smarter AI coach with longer, deeper answers",
       "Time Machine: replay real market history",
       "Price alerts and push notifications",
-      "Leagues with friends",
+      "Create leagues for friends (they join free)",
       "Advanced analytics: benchmark, risk and stress tests",
       "Elite badge",
     ],
@@ -100,7 +101,12 @@ export const FEATURES: Record<FeatureId, Feature> = {
   coachElite: { id: "coachElite", label: "Smarter AI coach", plan: "elite", blurb: "A stronger model with longer, deeper answers and priority access." },
   timeMachine: { id: "timeMachine", label: "Time Machine", plan: "elite", blurb: "Replay real market history (the 2008 crisis, the COVID crash, the 2021 run-up) with play money." },
   priceAlerts: { id: "priceAlerts", label: "Price alerts", plan: "elite", blurb: "Get notified when a ticker on your watchlist crosses your price." },
-  leagues: { id: "leagues", label: "Leagues", plan: "elite", blurb: "Private leaderboards with friends, scored on process as well as returns." },
+  leagues: {
+    id: "leagues",
+    label: "Create leagues",
+    plan: "elite",
+    blurb: "Start private leaderboards with friends, scored on process as well as returns. Friends on any plan join free with your invite.",
+  },
   advancedAnalytics: { id: "advancedAnalytics", label: "Advanced analytics", plan: "elite", blurb: "Benchmark comparison against the S&P 500, plus risk and stress tests for your portfolio." },
   eliteBadge: { id: "eliteBadge", label: "Elite badge", plan: "elite", blurb: "Show you're an Elite member." },
 };
@@ -153,7 +159,7 @@ export const COMPARISON: { group: string; rows: CompareRow[] }[] = [
       { label: "Discipline Score and insights", free: true, base: true, elite: true },
       { label: "Challenges and badges", free: false, base: true, elite: true },
       { label: "Time Machine (historical replays)", free: false, base: false, elite: true },
-      { label: "Leagues with friends", free: false, base: false, elite: true },
+      { label: "Leagues with friends", free: "Join by invite", base: "Join by invite", elite: "Create + join" },
     ],
   },
   {
@@ -185,6 +191,7 @@ export const PRICING_FAQ: { q: string; a: string }[] = [
   { q: "How do payments work?", a: "Plans renew monthly in US dollars until you cancel. Payments are handled securely by Stripe; Sentia never sees your full card number." },
   { q: "Is \"unlimited\" really unlimited?", a: "For anyone using Sentia normally, yes. To prevent abuse, AI coach chats on Base and Elite have a daily fair-use limit of 200 per account; the built-in coach keeps working and the count resets every day." },
   { q: "What about the iPhone and Android apps?", a: "In-app purchases aren't available in the store apps yet. If you subscribe on sentiacoach.com, sign in with the same account in the app to use your plan there." },
+  { q: "Do my friends need Elite to join my league?", a: "No. Creating a league is part of Elite, but anyone with a free Sentia account can join it with your invite code or link and see its leaderboard. Leagues hold up to 50 members." },
   { q: "Do I need an account?", a: "You can practice as a guest for free. To subscribe, sign in with a confirmed email so your plan follows you to every device." },
 ];
 

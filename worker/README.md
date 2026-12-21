@@ -192,6 +192,25 @@ Nov 26, 2026 on resend.com/pricing): **3,000 emails a month, at most 100 a day**
 `support@sentiacoach.com`. `SITE_URL` (default `https://sentiacoach.com`) is where email buttons point when a request
 doesn't come from a known website; requests from the github.io site get links back to the github.io site.
 
+## Weekly recap email (`/account/recap`, `/recap/unsubscribe`, `/admin/recap/*`)
+
+Opt-in only (Dec 21, 2026): members turn on **Settings → Weekly recap email** (off by default; needs a
+confirmed email). The cron `0 13-16 * * 6,0` (Saturday + Sunday, 8–11 AM Eastern) sends each subscriber one
+short email from `EMAIL_FROM` via Resend: the week's trades, portfolio value, week % vs SPY, Discipline Score
+change (from the daily scores the app saves in `payload.extras.discipline`) and one habit tip from their mood
+tags / plans / reviews, plus the not-investment-advice line. Every email has a signed one-click unsubscribe
+link and `List-Unsubscribe` / `List-Unsubscribe-Post` headers (RFC 8058). Links are signed with
+`RECAP_SECRET` if set, else a key derived from `ADMIN_TOKEN` (rotating either invalidates old links).
+
+Limits (Resend free: 100/day, 3,000/month shared with every other Sentia email): at most 15 per cron run
+(one Resend batch call), 60 a day, 1,500 a month. Accounts that don't fit wait for the next run; inactive
+(45+ days), unverified and deleted accounts are skipped. KV: toggle = 1 write; each run ≤ 2 writes
+(`recap:wk:<Saturday>` progress + `recap:mo:<YYYY-MM>` count).
+
+Owner tools (Bearer `ADMIN_TOKEN`): `GET /admin/recap/preview?email=…[&format=html]` (dry run, sends nothing),
+`POST /admin/recap/test {"email":…}` (one recap to that account's own address, 5/day), `POST /admin/recap/run
+{"dry":true}` (what the next batch would send), `GET /admin/recap/status` (this week's progress + run log).
+
 ## Help chat (`POST /support/chat`)
 
 The website's floating **Help** button answers from the FAQ on the device first. Questions the FAQ can't match are sent

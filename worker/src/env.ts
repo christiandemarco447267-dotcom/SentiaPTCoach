@@ -25,6 +25,8 @@ export interface Env {
   /** Stripe price ids (price_…) of the monthly Base ($4.99) and Elite ($14.99) prices. */
   STRIPE_PRICE_BASE?: string;
   STRIPE_PRICE_ELITE?: string;
+  /** Optional key for signing weekly-recap unsubscribe links (default: derived from ADMIN_TOKEN). */
+  RECAP_SECRET?: string;
 
   // ---- plain vars (wrangler.toml [vars]) ----
   ALLOWED_ORIGINS?: string;

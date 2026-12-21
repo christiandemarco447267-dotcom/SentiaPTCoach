@@ -56,8 +56,10 @@ id = "dfbbbd6b3d264379aaf66977286b98e2"
 # Optional background price alerts: un-comment to check stored alerts every 15 minutes.
 # Does nothing until the VAPID keys are set (see README.md → "Background price alerts").
 # The daily one (07:17 UTC) backs up every account's copy + trade log, 14 days kept (src/backups.ts).
+# The weekly one (13:00–16:00 UTC Sat + Sun = 8–11 AM ET) sends the opt-in weekly recap email in small
+# capped batches (src/recap.ts). Workers Free allows 5 cron triggers per account; this uses 3.
 [triggers]
-crons = ["*/15 * * * *", "17 7 * * *"]
+crons = ["*/15 * * * *", "17 7 * * *", "0 13-16 * * 6,0"]
 
 # Public address. Deploying attaches this hostname when the sentiacoach.com zone
 # is on the same Cloudflare account (wrangler creates the DNS record).

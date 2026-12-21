@@ -12,6 +12,7 @@ import { fromCloudPayload, isRemoteNewer, toCloudPayload } from "./cloud-sync";
 import { AccountError, accountApi } from "./sentia-accounts";
 import { resetTradeLogCache, tradeLogDeviceKeys } from "./trade-log";
 import type { AppState } from "./types";
+import { disciplineDaysKey, mergeDisciplineDays, readDisciplineDays } from "./weekly-recap";
 
 /** Wait this long after the last change before saving (coalesces bursts of edits). */
 export const ACCOUNT_SAVE_DEBOUNCE_MS = 2500;
@@ -116,7 +117,7 @@ export function decideInitialState(input: { cloud: AppState | null; pending: App
 
 // ---- payload (state + coach conversation) ----------------------------------------------------
 
-export type AccountPayload = ReturnType<typeof toCloudPayload> & { extras?: { coachHistory?: unknown } };
+export type AccountPayload = ReturnType<typeof toCloudPayload> & { extras?: { coachHistory?: unknown; discipline?: { days: unknown } } };
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -128,12 +129,17 @@ export function buildPayload(state: AppState, uid: string, storage: KV | null): 
   } catch {
     // unreadable history isn't worth failing a save over
   }
+  // Daily Discipline Scores for the opt-in weekly recap email ("change vs last week"); tiny (≤21 entries).
+  const days = readDisciplineDays(storage, uid);
+  if (days.length) payload.extras = { ...payload.extras, discipline: { days } };
   return payload;
 }
 
 /** Restore the coach conversation from the account (only when this device has none for it). */
 export function applyExtras(payload: unknown, uid: string, storage: KV | null): void {
-  const history = (payload as { extras?: { coachHistory?: unknown } } | null)?.extras?.coachHistory;
+  const extras = (payload as { extras?: { coachHistory?: unknown; discipline?: { days?: unknown } } } | null)?.extras;
+  if (extras?.discipline?.days !== undefined) mergeDisciplineDays(storage, uid, extras.discipline.days);
+  const history = extras?.coachHistory;
   if (!storage || history === undefined) return;
   const key = coachHistoryKey(`cloud:${uid}`);
   try {
@@ -178,7 +184,7 @@ export function clearPendingIfSaved(storage: KV | null, uid: string, saved: AppS
 
 /** Everything of this account's kept on the device (removed at sign-out; the cloud copy stays). */
 export function accountDeviceKeys(uid: string): string[] {
-  return [pendingKey(uid), coachHistoryKey(`cloud:${uid}`), ...tradeLogDeviceKeys(uid)];
+  return [pendingKey(uid), coachHistoryKey(`cloud:${uid}`), disciplineDaysKey(uid), ...tradeLogDeviceKeys(uid)];
 }
 
 export function forgetAccountOnDevice(uid: string, stores: (KV | null)[]): void {

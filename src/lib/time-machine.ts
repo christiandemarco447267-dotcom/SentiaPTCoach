@@ -8,6 +8,7 @@ import { round2 } from "./portfolio";
 import { commit, newId, nowIso } from "./storage";
 import type { AppState, ReplayResult, ReplaySession, ReplayTrade } from "./types";
 import { LIMITS, normalizeSymbol } from "./validation";
+import { provideReplayOps } from "./replay-ops";
 
 export const REPLAY_START_CASH = 10_000;
 /** "Step 1 week" = five trading days. */
@@ -348,3 +349,6 @@ export function reportCard(session: ReplaySession, scenario: ScenarioData): Repo
     feedback,
   };
 }
+
+// Loading this module (the Time Machine page) hands its state changes to the store.
+provideReplayOps({ startReplay, replayTrade, stepReplay, endReplay });

@@ -9,7 +9,6 @@ import { localDayKey } from "./market";
 import { round2 } from "./portfolio";
 import { assessState, type ExperienceTier } from "./experience";
 import type { AppState, PerfSnapshot, ReportTrade, Transaction, WeeklyReport } from "./types";
-import { LIMITS } from "./validation";
 import { formatPercent, inSentence } from "./format";
 
 const DAY = 86_400_000;
@@ -199,10 +198,9 @@ export function dueReportWeek(state: AppState, now: number): string | null {
 }
 
 /** Add (or replace) a report, newest first, keeping the last 52. */
-export function upsertReport(reports: WeeklyReport[], report: WeeklyReport): WeeklyReport[] {
-  const rest = reports.filter((r) => r.week !== report.week);
-  return [report, ...rest].sort((a, b) => (a.week < b.week ? 1 : -1)).slice(0, LIMITS.maxReports);
-}
+// Saving a report lives with the other state changes (storage.ts), so the store doesn't load this
+// whole module; re-exported here for the report card page and tests.
+export { upsertReport } from "./storage";
 
 /** Compact text the AI coach gets (alongside the account summary) to write the tip. */
 export function reportPrompt(r: Pick<WeeklyReport, "grade" | "score" | "returnPct" | "spyReturnPct" | "trades" | "notes">): string {

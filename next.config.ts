@@ -16,6 +16,14 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
   },
   poweredByHeader: false,
+  // Next's built-in client polyfills cover browsers older than Sentia's minimum (iOS / Safari 16):
+  // swap them for a file that fills only what Safari 16 lacks (see src/polyfills/).
+  turbopack: {
+    resolveAlias: {
+      "next/dist/build/polyfills/polyfill-module": "./src/polyfills/next-polyfill-module.js",
+      "../build/polyfills/polyfill-module": "./src/polyfills/next-polyfill-module.js",
+    },
+  },
   // Exposed to the client for feedback context ("which version did this happen on?").
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
   reactStrictMode: true,

@@ -14,6 +14,7 @@ import {
   type Mood,
   type Settings,
   type TradePlan,
+  type WeeklyReport,
 } from "./types";
 import { LIMITS } from "./validation";
 import { cleanPicks } from "./multi-pick";
@@ -660,4 +661,10 @@ export function importStateJson(raw: string): AppState {
   const migrated = migrateUnknown(parsed);
   if (!migrated) throw new Error("This file is not a valid Sentia backup.");
   return migrated;
+}
+
+/** Add or replace a week's report card (newest first, capped). */
+export function upsertReport(reports: WeeklyReport[], report: WeeklyReport): WeeklyReport[] {
+  const rest = reports.filter((r) => r.week !== report.week);
+  return [report, ...rest].sort((a, b) => (a.week < b.week ? 1 : -1)).slice(0, LIMITS.maxReports);
 }

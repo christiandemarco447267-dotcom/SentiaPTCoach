@@ -1,13 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Clock3, Lightbulb, NotebookPen, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Share2, X } from "lucide-react";
 import { previewTradeBiases } from "@/lib/biases";
 import { MOOD_INFO } from "@/lib/moods";
 import { MOODS, type Mood } from "@/lib/types";
-import { ShareTradeButton } from "./share-card";
 import { formatCurrency, formatNumber, formatRelativeDay, formatPercent, inSentence } from "@/lib/format";
 import { track } from "@/lib/analytics";
 import { playTradeFx } from "@/lib/trade-fx";
@@ -24,10 +24,40 @@ import type { PendingOrder, TradePlan } from "@/lib/types";
 import { EmptyState, Loading, Panel, QuoteBadge, StarButton } from "./ui";
 import { SymbolSearch } from "./symbol-search";
 import { SYMBOL_DIRECTORY } from "@/lib/symbols";
-import { PositionSizer } from "./position-sizer";
-import { PreTradeChecklist, TradeReviewDialog, type ChecklistDraft } from "./trade-journal-dialogs";
+import type { ChecklistDraft } from "./trade-journal-dialogs";
+import { usePageSettled } from "@/lib/after-idle";
 import { usePlan } from "@/lib/use-plan";
 import { LockTag } from "./plan-gate";
+
+// Parts of the trade screen nobody needs for its first paint load right after it: the position
+// sizer (collapsed until opened), the share-card button on closed trades, and the checklist /
+// review dialogs. Each placeholder draws exactly what the closed part looks like, so nothing moves.
+const PositionSizer = dynamic(() => import("./position-sizer").then((m) => m.PositionSizer), {
+  ssr: false,
+  loading: () => (
+    <div className="panel stack gap-md sizer">
+      <button type="button" className="sizer-toggle row between" aria-expanded={false} disabled>
+        <span className="row gap-sm">
+          <Calculator size={18} /> <strong>Position sizer</strong>
+        </span>
+        <span className="row gap-sm small muted">
+          How many shares?
+          <ChevronDown size={16} />
+        </span>
+      </button>
+    </div>
+  ),
+});
+const ShareTradeButton = dynamic(() => import("./share-card").then((m) => m.ShareTradeButton), {
+  ssr: false,
+  loading: () => (
+    <button type="button" className="btn btn-sm btn-icon" disabled aria-label="Share card" title="Share card">
+      <Share2 size={14} />
+    </button>
+  ),
+});
+const PreTradeChecklist = dynamic(() => import("./trade-journal-dialogs").then((m) => m.PreTradeChecklist), { ssr: false });
+const TradeReviewDialog = dynamic(() => import("./trade-journal-dialogs").then((m) => m.TradeReviewDialog), { ssr: false });
 
 type Mode = "buy" | "sell";
 type OrderKind = "market" | "limit" | "stop";
@@ -69,6 +99,8 @@ export function TradeView() {
   const { ready, state, quotes, market, actions, summary } = useApp();
   const { can } = usePlan();
   const searchParams = useSearchParams();
+  // The checklist / review dialogs load once the page has settled (or the moment one is needed).
+  const settled = usePageSettled();
   const initialSymbol = searchParams.get("symbol") ?? "";
 
   const [mode, setMode] = useState<Mode>(searchParams.get("side") === "sell" ? "sell" : "buy");
@@ -660,26 +692,30 @@ export function TradeView() {
         ) : null}
       </Panel>
 
-      <PreTradeChecklist
-        draft={checklist}
-        onConfirm={(plan) => completeBuy(plan)}
-        onSkip={() => completeBuy(undefined)}
-        onCancel={() => setChecklist(null)}
-      />
-      <TradeReviewDialog
-        tx={reviewTx}
-        onClose={closeReview}
-        onSave={(rating, lesson) => {
-          if (!reviewTx) return;
-          try {
-            actions.reviewTrade(reviewTx.id, { rating, lesson });
-            setNotice("Review saved to your trade journal.");
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Couldn't save the review.");
-          }
-          closeReview();
-        }}
-      />
+      {settled || checklist || reviewTx ? (
+        <>
+          <PreTradeChecklist
+            draft={checklist}
+            onConfirm={(plan) => completeBuy(plan)}
+            onSkip={() => completeBuy(undefined)}
+            onCancel={() => setChecklist(null)}
+          />
+          <TradeReviewDialog
+            tx={reviewTx}
+            onClose={closeReview}
+            onSave={(rating, lesson) => {
+              if (!reviewTx) return;
+              try {
+                actions.reviewTrade(reviewTx.id, { rating, lesson });
+                setNotice("Review saved to your trade journal.");
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Couldn't save the review.");
+              }
+              closeReview();
+            }}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

@@ -21,10 +21,10 @@ import { fetchLiveQuotes, loadQuoteCache, saveQuoteCache, type LiveSnapshot, typ
 import { snapshotFeed } from "./benchmark";
 import * as alertOps from "./alerts";
 import * as orderOps from "./orders";
-import * as replayOps from "./time-machine";
+import { replayOps } from "./replay-ops";
+import type { ReplayTradeInput } from "./time-machine";
 import * as stressOps from "./stress-test";
-import * as challengeOps from "./challenges";
-import { upsertReport } from "./report-card";
+import { awardBadges, trackDips } from "./dip-watch";
 import { showSystemNotification } from "./notify";
 import { assetPath } from "./asset";
 import { celebrate } from "./celebrate";
@@ -109,8 +109,52 @@ let carriedGuest = false;
 let exiting = false;
 const listeners = new Set<() => void>();
 
+// What the screen draws from: the workspace and its sync status, as one snapshot per change.
+// A change the visitor made (a trade, an edit, reset, import) or one that clears the workspace
+// (sign-out, switching accounts) is "urgent" and is drawn at once. Background changes (the first
+// load, a price tick recording a snapshot, sync status, an account copy arriving) are drawn in an
+// interruptible background render, so a phone never sits in one long blocking task for them.
+export type StoreView = { state: AppState | null; sync: SyncState; rev: number; urgentRev: number };
+let rev = 0;
+let urgentRev = 0;
+let urgentNext = false;
+const SERVER_VIEW: StoreView = { state: null, sync: { mode: null, status: "local" }, rev: 0, urgentRev: 0 };
+let view: StoreView = SERVER_VIEW;
+
+/** The next emit is something the visitor just did: draw it at once. */
+function markUrgent() {
+  urgentNext = true;
+}
+
 function emit() {
+  rev += 1;
+  if (urgentNext || current === null) urgentRev = rev;
+  urgentNext = false;
+  view = { state: current, sync, rev, urgentRev };
   for (const listener of listeners) listener();
+}
+
+function getView(): StoreView {
+  // A change written without an emit (one always follows) is still picked up, as a background one.
+  if (view.state !== current || view.sync !== sync) {
+    rev += 1;
+    if (current === null) urgentRev = rev;
+    view = { state: current, sync, rev, urgentRev };
+  }
+  return view;
+}
+
+function getServerView(): StoreView {
+  return SERVER_VIEW;
+}
+
+/**
+ * Which snapshot to draw: the live one when the newest change is urgent or the background copy
+ * is older than the newest urgent change (never step back to older data), else the background one.
+ */
+export function pickView(live: StoreView, deferred: StoreView): StoreView {
+  if (live.rev === live.urgentRev || deferred.rev < live.urgentRev) return live;
+  return deferred;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -118,17 +162,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function getSnapshot(): AppState | null {
-  return current;
-}
-
-function getServerSnapshot(): AppState | null {
-  return null;
-}
-
-function getSyncSnapshot(): SyncState {
-  return sync;
-}
 
 // ---- Toasts (order fills, price alerts) ------------------------------------
 
@@ -215,9 +248,12 @@ function announceTick(result: TickResult) {
 
 /** Toast + confetti for a newly recorded badge. */
 export function announceBadge(id: string) {
-  const def = challengeOps.challengeForBadge(id);
-  if (!def) return;
-  celebrateNow(`Badge earned: ${def.badge}`, `${def.title}. See it on the Challenges page.`, "badge");
+  // The challenge catalogue loads on demand (rare), so pages don't carry it up front.
+  void import("./challenges").then(({ challengeForBadge }) => {
+    const def = challengeForBadge(id);
+    if (!def) return;
+    celebrateNow(`Badge earned: ${def.badge}`, `${def.title}. See it on the Challenges page.`, "badge");
+  });
 }
 
 /** Run the fill engine, alerts and snapshotting against the newest quotes. */
@@ -226,7 +262,7 @@ function applyMarketTick(quotes: Quote[]) {
   const now = Date.now();
   const result = processMarketTick(current, quotes, now);
   // "Hold through a dip" challenge tracking rides on the same price update.
-  const dips = challengeOps.trackDips(result.changed ? result.state : current, quotes, now);
+  const dips = trackDips(result.changed ? result.state : current, quotes, now);
   if (!result.changed && dips.state === current) return;
   const parsed = AppStateSchema.safeParse(dips.state);
   if (!parsed.success) return; // never persist an invalid state; try again next tick
@@ -237,10 +273,6 @@ function applyMarketTick(quotes: Quote[]) {
   celebrateThesisWins(prev, parsed.data);
 }
 
-const SERVER_SYNC: SyncState = { mode: null, status: "local" };
-function getServerSyncSnapshot(): SyncState {
-  return SERVER_SYNC;
-}
 
 function setSync(next: Omit<SyncState, "mode">) {
   sync = { mode: mode?.kind ?? null, ...next };
@@ -668,6 +700,7 @@ export function requestAccountSave(): void {
 export async function restoreAccountBackup(backup: AppState): Promise<void> {
   if (mode?.kind !== "cloud" || mode.backend !== "sentia" || !current) throw new Error("Sign in to restore a backup.");
   await saveBackup(current, mode.uid, currentToken(), "swapped-out", browserLocal());
+  markUrgent();
   setCurrent({ ...backup, updatedAt: new Date().toISOString() });
 }
 
@@ -694,6 +727,7 @@ function mutate(fn: (state: AppState) => AppState) {
     throw new Error("That action was canceled because it would exceed allowed limits.");
   }
   const prev = current;
+  markUrgent();
   setCurrent(parsed.data);
   celebrateThesisWins(prev, parsed.data);
 }
@@ -702,7 +736,7 @@ function mutate(fn: (state: AppState) => AppState) {
 function stepReplay(by: number | "end"): ReplayResult | null {
   let finished: ReplayResult | null = null;
   mutate((s) => {
-    const r = replayOps.stepReplay(s, by);
+    const r = replayOps().stepReplay(s, by);
     finished = r.finished;
     return r.state;
   });
@@ -824,7 +858,7 @@ export type AppApi = {
     setStressTest: (thesisId: string, input: stressOps.StressTestInput) => void;
     clearStressTest: (thesisId: string) => void;
     startReplay: (scenarioId: string) => void;
-    replayTrade: (input: replayOps.ReplayTradeInput) => void;
+    replayTrade: (input: ReplayTradeInput) => void;
     stepReplay: (by: number | "end") => ReplayResult | null;
     endReplay: () => void;
     rememberLeague: (code: string) => void;
@@ -870,13 +904,13 @@ export function requestSymbols(state: AppState | null, limit: number = MAX_REQUE
  * activated, so pages draw their header and loading placeholder until a real mode arrives.
  */
 export function AppProvider({ mode: storageMode, children }: { mode: StorageMode | null; children: React.ReactNode }) {
-  const liveState = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  // The first time a workspace appears (page load, sign-in), React builds the whole screen for it
-  // in an interruptible background render instead of one long blocking task, so a phone stays
-  // responsive while it draws. Every later change (a trade, an edit, sign-out) applies at once.
-  const firstState = useDeferredValue(liveState);
-  const state = firstState === null ? null : liveState;
-  const syncState = useSyncExternalStore(subscribe, getSyncSnapshot, getServerSyncSnapshot);
+  // Changes the visitor makes draw at once; background ones (the first load of a workspace, price
+  // ticks, sync status) draw in an interruptible background render (see markUrgent / pickView).
+  const liveView = useSyncExternalStore(subscribe, getView, getServerView);
+  const deferredView = useDeferredValue(liveView);
+  const shown = pickView(liveView, deferredView);
+  const state = shown.state;
+  const syncState = shown.sync;
   const toastList = useSyncExternalStore(subscribe, getToastsSnapshot, getServerToastsSnapshot);
   const [market, setMarket] = useState<MarketState>({ status: "loading", quotes: [] });
   const [manualTourOpen, setManualTourOpen] = useState(false);
@@ -993,7 +1027,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
         });
       })
       .catch(() => simulate("not-configured"));
-  }, [symbolsKey, allSymbolsKey]);
+  }, [symbolsKey, allSymbolsKey, setMarket]);
 
   // Poll once state exists. Keyed on presence (not the state object) so ordinary
   // edits don't refetch quotes and restart the 15s timer; a new symbol to quote
@@ -1091,9 +1125,14 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       completeOnboarding: () => mutate((s) => mutations.completeOnboarding(s)),
       reset: () => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
+        markUrgent();
         setCurrent(noteReset(mutations.createInitialState(), "reset"));
       },
-      importJson: (raw) => setCurrent(noteReset(mutations.importStateJson(raw), "import")),
+      importJson: (raw) => {
+        const next = noteReset(mutations.importStateJson(raw), "import");
+        markUrgent();
+        setCurrent(next);
+      },
       exportJson: () => (current ? mutations.exportStateJson(current) : "{}"),
       updateSettings: (patch) => mutate((s) => mutations.updateSettings(s, patch)),
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),
@@ -1104,16 +1143,16 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       },
       setStressTest: (thesisId, input) => mutate((s) => stressOps.setStressTest(s, thesisId, input)),
       clearStressTest: (thesisId) => mutate((s) => stressOps.clearStressTest(s, thesisId)),
-      startReplay: (scenarioId) => mutate((s) => replayOps.startReplay(s, scenarioId)),
-      replayTrade: (input) => mutate((s) => replayOps.replayTrade(s, input)),
+      startReplay: (scenarioId) => mutate((s) => replayOps().startReplay(s, scenarioId)),
+      replayTrade: (input) => mutate((s) => replayOps().replayTrade(s, input)),
       stepReplay,
-      endReplay: () => mutate((s) => replayOps.endReplay(s)),
+      endReplay: () => mutate((s) => replayOps().endReplay(s)),
       rememberLeague: (code) => mutate((s) => mutations.rememberLeague(s, code)),
       forgetLeague: (code) => mutate((s) => mutations.forgetLeague(s, code)),
       reviewTrade: (txId, input) => mutate((s) => mutations.reviewTrade(s, txId, input)),
       setGoals: (goals) => mutate((s) => mutations.setPracticeGoals(s, goals)),
-      awardBadges: (ids) => mutate((s) => challengeOps.awardBadges(s, ids)),
-      saveReport: (report) => mutate((s) => mutations.commit({ ...s, reports: upsertReport(s.reports, report) })),
+      awardBadges: (ids) => mutate((s) => awardBadges(s, ids)),
+      saveReport: (report) => mutate((s) => mutations.commit({ ...s, reports: mutations.upsertReport(s.reports, report) })),
       setReportTip: (week, tip, source) =>
         mutate((s) =>
           s.reports.some((r) => r.week === week)
@@ -1124,25 +1163,30 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
     [],
   );
 
-  const value: AppApi = {
-    ready: Boolean(state),
-    state,
-    summary,
-    market,
-    quotes: market.quotes,
-    sync: syncState,
-    tourOpen,
-    openTour: () => setManualTourOpen(true),
-    closeTour: () => setManualTourOpen(false),
-    profileSetupOpen,
-    openProfileSetup: () => setManualProfileOpen(true),
-    closeProfileSetup: () => setManualProfileOpen(false),
-    refreshMarket: () => void refreshMarket(),
-    toasts: toastList,
-    dismissToast,
-    storageScope: scope,
-    actions,
-  };
+  // One context value per real change, so a render here that changes nothing (a background
+  // change still on its way) doesn't redraw every screen that reads the store.
+  const value = useMemo<AppApi>(
+    () => ({
+      ready: Boolean(state),
+      state,
+      summary,
+      market,
+      quotes: market.quotes,
+      sync: syncState,
+      tourOpen,
+      openTour: () => setManualTourOpen(true),
+      closeTour: () => setManualTourOpen(false),
+      profileSetupOpen,
+      openProfileSetup: () => setManualProfileOpen(true),
+      closeProfileSetup: () => setManualProfileOpen(false),
+      refreshMarket: () => void refreshMarket(),
+      toasts: toastList,
+      dismissToast,
+      storageScope: scope,
+      actions,
+    }),
+    [state, summary, market, syncState, tourOpen, profileSetupOpen, refreshMarket, toastList, scope, actions, setManualTourOpen, setManualProfileOpen],
+  );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

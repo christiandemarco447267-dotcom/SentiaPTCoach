@@ -126,7 +126,8 @@ describe("Stripe webhook → plan", () => {
     const kv = new FakeKV();
     const env = makeEnv({ ...STRIPE }, kv);
     const k = kv as unknown as KVNamespace;
-    expect((await applyStripeEvent(env, k, { type: "invoice.paid", data: { object: {} } })).reason).toBe("ignored-type");
+    expect((await applyStripeEvent(env, k, { type: "invoice.created", data: { object: {} } })).reason).toBe("ignored-type");
+    expect((await applyStripeEvent(env, k, { type: "invoice.paid", data: { object: {} } })).reason).toBe("no-account");
     expect((await applyStripeEvent(env, k, subEvent("e", "customer.subscription.updated", { customer: "cus_none", items: { data: [{ price: { id: "price_elite" } }] } }))).reason).toBe("no-account");
     const { uid } = await newAccount(env);
     expect((await applyStripeEvent(env, k, subEvent("e2", "customer.subscription.updated", { customer: "c", metadata: { uid }, status: "active", items: { data: [{ price: { id: "price_other" } }] } }))).reason).toBe("unknown-price");

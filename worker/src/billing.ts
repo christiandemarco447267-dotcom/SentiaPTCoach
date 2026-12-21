@@ -14,6 +14,10 @@
 //   billing:cust:<customerId>  → uid   (to find the account for subscription events)
 //   billing:evt:<eventId>      → "1"   (3-day TTL; Stripe retries, so each event is applied once)
 //   billing:renewal-sent:<subscriptionId>:<renewalUnix> → "1"  (45-day TTL; one renewal reminder per period)
+//
+// Referrals (referrals.ts): Checkout adds the friend coupon for an invited new Elite subscriber, and the
+// webhook's invoice.paid / charge.refunded / charge.dispute.created events grant or take back the
+// referrer's $5. Those three event types must be enabled on the Stripe webhook endpoint.
 
 import { authenticate, getUser, putUser, type UserRecord } from "./auth";
 import type { Env } from "./env";
@@ -21,6 +25,7 @@ import { errorJson, json, readJson } from "./http";
 import { MemoryRateLimiter } from "./ratelimit";
 import { effectivePlan, type BillingRecord, type PlanId } from "./plans";
 import { sendRenewalReminder } from "./renewal";
+import { friendDiscountFor, handleReferralEvent, type StripeCall } from "./referrals";
 
 const STRIPE_API = "https://api.stripe.com/v1";
 
@@ -159,6 +164,11 @@ function returnBase(raw: unknown, env: Env, origin: string | null): string {
   return fromEnv || "https://sentiacoach.com";
 }
 
+/** The Stripe REST helper bound to this env + fetch (used by referrals.ts). */
+export function stripeCaller(env: Env, f: typeof fetch): StripeCall {
+  return (method, path, body) => stripe(env, f, method, path, body);
+}
+
 // ---- applying webhook events --------------------------------------------------------------
 
 const custKey = (id: string) => `billing:cust:${id}`;
@@ -235,6 +245,11 @@ export async function applyStripeEvent(env: Env, kv: KVNamespace, event: StripeE
     return { applied, uid: user.id, plan: effectivePlan(user.billing, at) };
   }
 
+  if (event.type === "invoice.paid" || event.type === "charge.refunded" || event.type === "charge.dispute.created") {
+    const r = await handleReferralEvent(env, kv, event, stripeCaller(env, f), async (customerId) => (customerId ? kv.get(custKey(customerId)) : null), at || Date.now());
+    return { applied: r.handled, reason: r.reason };
+  }
+
   if (event.type === "invoice.upcoming") {
     // Renewal reminder email a few days before a Base / Elite plan renews (renewal.ts).
     const r = await sendRenewalReminder(env, kv, obj, (price) => planForPrice(env, price), f);
@@ -284,6 +299,8 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
     const result = await applyStripeEvent(env, kv, event, f);
     // A renewal email Resend didn't accept: answer 500 (event not marked) so Stripe retries it later.
     if (event.type === "invoice.upcoming" && result.reason === "send-failed") return errorJson(500, "Email not sent yet.", cors);
+    // A referral reward Stripe wouldn't take back yet: answer 500 so Stripe retries the event.
+    if (result.reason === "stripe-error") return errorJson(500, "Try again later.", cors);
     if (event.id) await kv.put(evtKey(event.id), "1", { expirationTtl: 3 * 86_400 });
     return json({ received: true, applied: result.applied }, 200, cors);
   }
@@ -313,14 +330,18 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
       return json({ error: "You already have a plan. Change it in Manage billing.", usePortal: true }, 409, noStore);
     }
     const realEmail = user.email.endsWith(".invalid") ? undefined : user.email;
+    // Invited friend on their first Elite checkout: $5 off the first month (a coupon can't be combined
+    // with the promotion-code box, so that box is hidden for these checkouts).
+    const friend = await friendDiscountFor(kv, user, plan, body?.ref, stripeCaller(env, f), now);
+    const meta = { uid: user.id, plan, ...(friend ? { ref: friend.referrerUid, ref_code: friend.code } : {}) };
     const sessionBody: Record<string, unknown> = {
       mode: "subscription",
       line_items: [{ price, quantity: 1 }],
       client_reference_id: user.id,
       ...(user.billing?.customerId ? { customer: user.billing.customerId } : realEmail ? { customer_email: realEmail } : {}),
-      metadata: { uid: user.id, plan },
-      subscription_data: { metadata: { uid: user.id, plan } },
-      allow_promotion_codes: "true",
+      metadata: meta,
+      subscription_data: { metadata: meta },
+      ...(friend ? { discounts: [{ coupon: friend.coupon }] } : { allow_promotion_codes: "true" }),
       custom_text: { submit: { message: RENEWAL_DISCLOSURE } },
       success_url: `${base}/app/settings/?billing=success#plan`,
       cancel_url: `${base}/pricing/?billing=cancelled`,
@@ -331,6 +352,11 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
       // The same disclosure is on our pricing page next to the button.
       const { custom_text: _omit, ...rest } = sessionBody;
       res = await stripe(env, f, "POST", "/checkout/sessions", rest);
+    }
+    if (!res.ok && friend) {
+      // The referral coupon was refused (e.g. missing in this Stripe mode): never block the purchase over it.
+      const { custom_text: _c, discounts: _d, ...rest } = sessionBody;
+      res = await stripe(env, f, "POST", "/checkout/sessions", { ...rest, metadata: { uid: user.id, plan }, subscription_data: { metadata: { uid: user.id, plan } }, allow_promotion_codes: "true" });
     }
     if (!res.ok || typeof res.data.url !== "string") return errorJson(502, "Couldn't start checkout right now. Please try again.", cors);
     return json({ url: res.data.url }, 200, noStore);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, Minus, Sparkles } from "lucide-react";
 import { COMPARISON, PLANS, PRICING_FAQ, type CompareCell, type PlanId } from "@/lib/plans";
+import { fetchReferral, pendingReferral } from "@/lib/referrals";
 import { BillingError, fetchBillingAvailability, isStripeUrl, LAUNCHING_SOON, openBillingPortal, startCheckout, type BillingAvailability } from "@/lib/billing-client";
 import { usePlan } from "@/lib/use-plan";
 import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
@@ -76,6 +77,8 @@ export function PricingView() {
   const [busy, setBusy] = useState<PlanId | "portal" | null>(null);
   const [message, setMessage] = useState("");
   const [notice, setNotice] = useState("");
+  // A friend's invite (saved from /invite on this device, or already on the account): $5 off the first Elite month.
+  const [invite, setInvite] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -88,6 +91,23 @@ export function PricingView() {
       clearTimeout(timer);
     };
   }, []);
+
+  useEffect(() => {
+    if (!purchasable) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      if (pendingReferral()) setInvite(true);
+    }, 0);
+    if (signedIn) {
+      void fetchReferral().then((r) => {
+        if (alive && r?.active && r.referredBy?.discountAvailable) setInvite(true);
+      });
+    }
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [signedIn, purchasable]);
 
   const go = async (run: () => Promise<string>, which: PlanId | "portal") => {
     setBusy(which);
@@ -116,6 +136,11 @@ export function PricingView() {
       {availability === "launching-soon" && purchasable ? (
         <p className="pricing-notice small" role="status">
           <strong>Paid plans launching soon.</strong> Everything in Free works today; nothing will be charged until plans open.
+        </p>
+      ) : null}
+      {invite && plan !== "elite" && availability === "available" ? (
+        <p className="pricing-notice small" role="status" data-testid="invite-notice">
+          <strong>Friend invite:</strong> $5 off your first month of Elite ($9.99, then $14.99/month). New subscribers only; applied at checkout.
         </p>
       ) : null}
       {notice && !message ? (

@@ -6,6 +6,7 @@ import { BASE_PATH } from "./asset";
 import { isNativeBuild } from "./platform";
 import { accountApi, AccountError, currentToken, updateAccount, type PublicAccount } from "./sentia-accounts";
 import type { PlanId } from "./plans";
+import { pendingReferral } from "./referrals";
 
 export const LAUNCHING_SOON = "Paid plans are launching soon. Nothing has been charged.";
 
@@ -64,7 +65,7 @@ export async function startCheckout(plan: Exclude<PlanId, "free">): Promise<stri
   const token = currentToken();
   if (!token) throw new BillingError("Sign in with a confirmed email to choose a plan.", "signed-out");
   try {
-    const { url } = await accountApi<{ url: string }>("/billing/checkout", { method: "POST", token, body: { plan, returnBase: returnBase() } });
+    const { url } = await accountApi<{ url: string }>("/billing/checkout", { method: "POST", token, body: { plan, returnBase: returnBase(), ref: pendingReferral() ?? undefined } });
     return url;
   } catch (error) {
     throw toBillingError(error);

@@ -25,10 +25,11 @@ export function StarterBanner() {
         </span>
         <div className="stack grow" style={{ gap: 2, minWidth: 220 }}>
           <strong>This is a sample starter portfolio</strong>
+          {/* Two short lines rather than one long paragraph. */}
           <span className="small muted">
-            Sentia started you with VTI, VXUS and BND plus example theses so every screen has something to show. Keep it, or start
-            fresh with {wording.phrase} and build your own.
+            Sentia started you with VTI, VXUS and BND plus example theses so every screen has something to show.
           </span>
+          <span className="small muted">Keep it, or start fresh with {wording.phrase} and build your own.</span>
         </div>
         <div className="row wrap gap-sm banner-actions">
           <button type="button" className="btn" onClick={() => actions.dismissStarter()}>

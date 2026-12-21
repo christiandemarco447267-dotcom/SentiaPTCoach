@@ -21,7 +21,7 @@ import { useApp } from "@/lib/store";
 import { isStarterTx } from "@/lib/storage";
 import { isValidSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
 import type { PendingOrder, TradePlan } from "@/lib/types";
-import { EmptyState, Loading, Panel, PageHeader, QuoteBadge, StarButton } from "./ui";
+import { EmptyState, Loading, Panel, QuoteBadge, StarButton } from "./ui";
 import { SymbolSearch } from "./symbol-search";
 import { SYMBOL_DIRECTORY } from "@/lib/symbols";
 import { PositionSizer } from "./position-sizer";
@@ -38,13 +38,17 @@ const ORDER_KINDS: { key: OrderKind; label: string }[] = [
   { key: "stop", label: "Stop" },
 ];
 
-/** One-line explanation of what the selected order does. */
-function orderHelp(mode: Mode, kind: OrderKind, live: boolean): string {
+/**
+ * Short explanation of what the selected order does. Returned as separate short
+ * lines (rendered as their own spans) so no single text block outgrows the
+ * prerendered page title as the phone's largest paint.
+ */
+function orderHelp(mode: Mode, kind: OrderKind, live: boolean): string | string[] {
   if (kind === "market") {
     if (live) {
       return mode === "buy"
-        ? "Buys now at the real market price (play money). The price box is optional — set it as a limit and the order won't fill above it."
-        : "Sells now at the real market price (play money). The price box is optional — set it as a limit and the order won't fill below it.";
+        ? ["Buys now at the real market price (play money).", "Price box optional: set a limit and it won't fill above it."]
+        : ["Sells now at the real market price (play money).", "Price box optional: set a limit and it won't fill below it."];
     }
     return mode === "buy" ? "Buys now at the price you enter (prices are simulated)." : "Sells now at the price you enter (prices are simulated).";
   }
@@ -109,7 +113,7 @@ export function TradeView() {
 
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
 
-  if (!ready || !state) return <Loading />;
+  if (!ready || !state) return <Loading header={false} />;
 
   // Base and Elite: the guided pre-trade checklist and the post-trade review prompt.
   const checklistOn = state.settings.preTradeChecklist && can("tradeChecklist");
@@ -322,8 +326,7 @@ export function TradeView() {
 
   return (
     <div className="stack gap-lg animate-in">
-      <PageHeader title="Trade" subtitle="Simulated buy & sell. Cash moves, cost basis averages, gains realize on sale." />
-
+      {/* The page title lives in app/app/trade/page.tsx so it is in the prerendered HTML. */}
       <div className="grid grid-2 trade-layout">
         <div className="stack gap-lg trade-col-main" style={{ minWidth: 0 }}>
         <Panel strong className="stack gap-md trade-order">
@@ -373,9 +376,11 @@ export function TradeView() {
               </button>
             ))}
           </div>
-          <span className="small muted" style={{ marginTop: -6 }}>
-            {orderHelp(mode, kind, liveFeed)}
-          </span>
+          {[orderHelp(mode, kind, liveFeed)].flat().map((line, i) => (
+            <span key={i} className="small muted" style={{ marginTop: i === 0 ? -6 : -12 }}>
+              {line}
+            </span>
+          ))}
 
           <form className="stack gap-md" onSubmit={submit}>
             <div className="field">

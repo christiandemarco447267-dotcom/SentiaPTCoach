@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { RotateCcw } from "lucide-react";
-import { StatusScreen } from "@/components/status-screen";
+import { ErrorScreen } from "@/components/error-screen";
 import { reportError } from "@/lib/error-report";
 
 export default function Error({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
@@ -12,7 +12,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
   }, [error]);
 
   return (
-    <StatusScreen
+    <ErrorScreen
       code="Error"
       title="Something went wrong"
       body="An unexpected error interrupted this page. Your saved data is stored in your browser and hasn’t been changed."

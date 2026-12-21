@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { RotateCcw } from "lucide-react";
-import { StatusScreen } from "@/components/status-screen";
+import { ErrorScreen } from "@/components/error-screen";
 import { reportError } from "@/lib/error-report";
 import { assetPath } from "@/lib/asset";
 import "./globals.css";
@@ -27,7 +27,7 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
     >
       <body className="antialiased">
         <title>Something went wrong · Sentia</title>
-        <StatusScreen
+        <ErrorScreen
           code="Error"
           title="Sentia hit a snag"
           body="The app couldn’t load. Your saved data is stored in your browser and hasn’t been changed. Try again, or head back home."

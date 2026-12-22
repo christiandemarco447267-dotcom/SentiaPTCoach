@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { BarChart3, Cloud, Compass, Download, PartyPopper, RotateCcw, ShieldCheck, Upload, UserRound } from "lucide-react";
@@ -19,32 +18,11 @@ import { SentiaAccountPanel } from "./auth/sentia-account-panel";
 import { AboutPanel, DeleteDataPanel } from "./delete-data";
 import { AppLegalFooter } from "./site-footer";
 import { HelpChatLauncher } from "./help-chat";
-import { REAUTH_NOTICE_KEY } from "@/lib/auth-helpers";
-import { useReauth } from "./auth/use-reauth";
 import { CsvExport, HabitSettings, NotificationSettings, ThemeSettings } from "./settings-extras";
 import { PlanBillingPanel } from "./plan-billing";
 import { RecapEmailSettings } from "./recap-email-settings";
 import { ReferralPanel } from "./referral-panel";
 import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
-
-// Firebase account settings load only for a signed-in Firebase account, so the Settings page
-// (prefetched from every app screen) doesn't pull the Firebase SDK in for guests.
-const AccountSecurity = dynamic(() => import("./auth/account-security").then((m) => m.AccountSecurity), {
-  ssr: false,
-  loading: () => <Loading />,
-});
-
-/** One-shot notice after returning from a re-auth email link. */
-function takeReauthNotice(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const seen = sessionStorage.getItem(REAUTH_NOTICE_KEY) === "1";
-    sessionStorage.removeItem(REAUTH_NOTICE_KEY);
-    return seen;
-  } catch {
-    return false;
-  }
-}
 
 const MAX_IMPORT_BYTES = 1_000_000;
 const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
@@ -53,12 +31,9 @@ export function SettingsView() {
   const { ready, state, actions, openTour, openProfileSetup, sync } = useApp();
   const hasApi = apiConfigured();
   const { configured, provider } = useAuth();
-  const reauth = useReauth();
   const cloud = sync.mode === "cloud";
   const fileRef = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(() =>
-    takeReauthNotice() ? { tone: "ok", text: "Identity confirmed. You can finish your security change for the next few minutes." } : null,
-  );
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   // null = not edited, so the field shows the saved name (state can arrive after the
   // first render on a direct load, or change via "Edit profile setup").
   const [nameDraft, setName] = useState<string | null>(null);
@@ -110,13 +85,8 @@ export function SettingsView() {
       ? "Reset your account's paper portfolio, ledger, and theses to the starting demo? This replaces what's saved in the cloud and cannot be undone."
       : "Reset your workspace to the starting demo state? This cannot be undone.";
     if (!confirm(prompt)) return;
-    const doReset = async () => {
-      actions.reset();
-      setMessage({ tone: "ok", text: "Workspace reset to the starting demo." });
-    };
-    // Wiping the cloud copy is a sensitive action: require a recent sign-in (password, SMS, or email link).
-    if (cloud && provider === "firebase") void reauth.run(doReset).catch(() => setMessage({ tone: "error", text: "Couldn't confirm your identity." }));
-    else void doReset();
+    actions.reset();
+    setMessage({ tone: "ok", text: "Workspace reset to the starting demo." });
   };
 
   return (
@@ -193,18 +163,16 @@ export function SettingsView() {
       <CelebrationSettings />
       <AnalyticsSettings />
 
-      {cloud ? provider === "sentia" ? <SentiaAccountPanel /> : <AccountSecurity /> : null}
+      {cloud && provider === "sentia" ? <SentiaAccountPanel /> : null}
 
       {configured && !cloud ? (
         <Panel className="row between wrap gap-sm">
           <div className="stack" style={{ gap: 2 }}>
             <span className="row gap-sm">
-              <Cloud size={18} /> <strong>{provider === "sentia" ? "Save your progress to an account" : <>You&apos;re in demo mode</>}</strong>
+              <Cloud size={18} /> <strong>Save your progress to an account</strong>
             </span>
             <span className="small muted">
-              {provider === "sentia"
-                ? "Everything is saved on this device only. Create a free account and your progress saves automatically to the cloud and follows you to any device — what you've done here comes with you."
-                : "Everything is saved in this browser only. Create an account to keep your paper portfolio in sync across devices — your current workspace comes with you."}
+              Everything is saved on this device only. Create a free account and your progress saves automatically to the cloud and follows you to any device — what you&apos;ve done here comes with you.
             </span>
           </div>
           <span className="row wrap gap-sm">
@@ -239,11 +207,6 @@ export function SettingsView() {
             <li>
               Your progress saves automatically to your Sentia account (stored by the Sentia API on Cloudflare). Only your signed-in
               sessions can read or write it; passwords are stored only as salted hashes.
-            </li>
-          ) : cloud ? (
-            <li>
-              Your paper account is saved to your Sentia account (Google Cloud Firestore). Only you can read or write it — access
-              is enforced by security rules tied to your verified sign-in.
             </li>
           ) : (
             <li>Portfolio, ledger, theses, and profile are stored only on this device (browser/app storage).</li>
@@ -316,7 +279,6 @@ export function SettingsView() {
           </span>
         ) : null}
       </div>
-      {reauth.dialog}
       <AppLegalFooter version={APP_VERSION} />
       <HelpChatLauncher className="help-launcher-app" />
     </div>

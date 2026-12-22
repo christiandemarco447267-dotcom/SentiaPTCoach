@@ -1,4 +1,4 @@
-// Framework-free helpers for the account flows (unit-tested; no Firebase imports).
+// Framework-free helpers for the account flows (unit-tested).
 
 /** Keep redirects on-site: only same-origin absolute paths are allowed. */
 export function safeNextPath(raw: string | null | undefined, fallback = "/app"): string {
@@ -6,30 +6,6 @@ export function safeNextPath(raw: string | null | undefined, fallback = "/app"):
   if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return fallback;
   if (/[\r\n]/.test(raw)) return fallback;
   return raw;
-}
-
-/** Sensitive actions require a sign-in (or re-auth) within this window. */
-export const RECENT_AUTH_MAX_AGE_MS = 5 * 60 * 1000;
-
-export function isRecentAuth(authTime: string | number | Date | null | undefined, now = Date.now(), maxAgeMs = RECENT_AUTH_MAX_AGE_MS): boolean {
-  if (authTime === null || authTime === undefined || authTime === "") return false;
-  const t = authTime instanceof Date ? authTime.getTime() : new Date(authTime).getTime();
-  if (!Number.isFinite(t)) return false;
-  return now - t >= -60_000 && now - t <= maxAgeMs; // tolerate small clock skew
-}
-
-/** E.164: + then 8–15 digits. Spaces, dashes, dots and parentheses are stripped first. */
-export function normalizePhoneNumber(raw: string): string | null {
-  const cleaned = raw.trim().replace(/[\s().-]/g, "");
-  const withPlus = cleaned.startsWith("+") ? cleaned : /^\d{10}$/.test(cleaned) ? `+1${cleaned}` : `+${cleaned}`;
-  return /^\+[1-9]\d{7,14}$/.test(withPlus) ? withPlus : null;
-}
-
-export function passwordProblem(password: string): string | null {
-  if (password.length < 8) return "Use at least 8 characters.";
-  if (password.length > 128) return "Use at most 128 characters.";
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Include at least one letter and one number.";
-  return null;
 }
 
 const MFA_NOT_ENABLED_HINTS = [/multi-?factor/i, /\bmfa\b/i, /sms/i, /phone/i];
@@ -83,7 +59,7 @@ const MESSAGES: Record<string, string> = {
   unavailable: "Can't reach the server right now. Your changes will sync when you're back online.",
 };
 
-/** Turn a Firebase (or any) error into a short, user-facing message. */
+/** Turn an error into a short, user-facing message (known auth/* codes get a specific one). */
 export function friendlyAuthError(error: unknown, fallback = "Something went wrong. Please try again."): string {
   const code = typeof error === "object" && error && "code" in error ? String((error as { code: unknown }).code) : undefined;
   const message = error instanceof Error ? error.message : "";
@@ -97,10 +73,3 @@ export function friendlyAuthError(error: unknown, fallback = "Something went wro
   if (code && MESSAGES[code]) return MESSAGES[code];
   return fallback;
 }
-
-export function errorCode(error: unknown): string | undefined {
-  return typeof error === "object" && error && "code" in error ? String((error as { code: unknown }).code) : undefined;
-}
-
-/** sessionStorage flag: "you re-confirmed by email link" notice shown once on Settings. */
-export const REAUTH_NOTICE_KEY = "sentia.reauthNotice";

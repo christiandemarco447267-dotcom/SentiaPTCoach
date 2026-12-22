@@ -6,14 +6,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "build:firebase": "node scripts/build-static.mjs",
+    "build:static": "node scripts/build-static.mjs",
     "build:pages": "node scripts/build-pages.mjs",
     "build:mobile": "node scripts/build-static.mjs --target=native && npx cap sync",
     "cap:sync": "npx cap sync",
     "cap:android": "npx cap open android",
     "cap:ios": "npx cap open ios",
     "assets:generate": "bash scripts/generate-app-assets.sh",
-    "deploy:firebase": "firebase deploy --only hosting,firestore:rules",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
@@ -33,7 +32,6 @@
     "@capacitor/status-bar": "^9.0.2",
     "@simplewebauthn/browser": "^14.0.0",
     "clsx": "^2.1.1",
-    "firebase": "^13.1.0",
     "lucide-react": "^1.25.0",
     "next": "16.4.6",
     "react": "19.2.4",
@@ -55,7 +53,6 @@
   "overrides": {
     "sharp": "^0.35.5",
     "source-map-js": "^1.2.2",
-    "@grpc/grpc-js": "^1.14.6",
     "@capacitor/cli": {
       "tar": "^8.0.2",
       "rimraf": "^6.1.4"

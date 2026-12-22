@@ -9,7 +9,7 @@ const read = (...parts: string[]) => readFileSync(join(process.cwd(), "src", ...
 
 test("account check draws the workspace frame (no storage mode) instead of a full-screen loading card", () => {
   const gate = read("components", "auth", "auth-gate.tsx");
-  const sentia = gate.slice(gate.indexOf('if (provider === "sentia")'), gate.indexOf("if (account)"));
+  const sentia = gate.slice(gate.indexOf("export function AuthGate"), gate.indexOf("if (account)"));
   assert.match(sentia, /if \(loading\) return <>\{children\(null\)\}<\/>;/);
 });
 

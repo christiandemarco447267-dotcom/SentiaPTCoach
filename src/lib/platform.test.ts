@@ -50,18 +50,3 @@ describe("platform: Android back button", () => {
     assert.equal(decideBackAction({ overlayOpen: false, canGoBack: false, path: "/privacy/" }), "go-home");
   });
 });
-
-describe("accounts in the app-store build", () => {
-  const full = { apiKey: "k", authDomain: "x.firebaseapp.com", projectId: "x", appId: "1:2:web:3" };
-  it("are off unless Firebase is configured", async () => {
-    const { accountsEnabledFor } = await import("./firebase");
-    assert.equal(accountsEnabledFor({}, { target: "web" }), false);
-    assert.equal(accountsEnabledFor(full, { target: "web" }), true);
-  });
-  it("stay off in the native build until native-compatible setup is opted into", async () => {
-    const { accountsEnabledFor } = await import("./firebase");
-    assert.equal(accountsEnabledFor(full, { target: "native" }), false);
-    assert.equal(accountsEnabledFor(full, { target: "native", nativeFirebase: "true" }), true);
-    assert.equal(accountsEnabledFor({}, { target: "native", nativeFirebase: "true" }), false);
-  });
-});

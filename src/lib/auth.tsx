@@ -1,8 +1,6 @@
 "use client";
 
-import type { User } from "firebase/auth";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { isFirebaseConfigured } from "./firebase-config";
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { ACCOUNT_PROVIDER, type AccountProvider } from "./account-provider";
 import {
   endSentiaSession,
@@ -14,9 +12,6 @@ import {
 } from "./sentia-accounts";
 import { forgetAccountOnDevice } from "./account-sync";
 
-// The Firebase SDK (~100 KB+ gzipped) loads on demand, only when accounts are configured,
-// so guest/demo visitors never download it.
-const loadAuthSdk = () => Promise.all([import("firebase/auth"), import("./firebase")]).then(([sdk, fb]) => ({ sdk, auth: fb.firebaseAuth() }));
 import { deactivateStore, flushCloudSave } from "./store";
 
 // ---- Guest (demo) mode flag ------------------------------------------------
@@ -55,33 +50,24 @@ function subscribeGuest(listener: () => void) {
 
 // ---- Auth context -----------------------------------------------------------
 
-type Snapshot = { user: User | null; emailVerified: boolean };
-
 export type AuthApi = {
-  /** Which accounts this build offers: Firebase, Sentia (the Worker), or none (guest-only). */
+  /** Which accounts this build offers: Sentia (the Worker) or none (guest-only). */
   provider: AccountProvider;
-  /** True when this build offers accounts of either kind. False = guest-only, as before. */
+  /** True when this build offers accounts. False = guest-only. */
   configured: boolean;
   loading: boolean;
-  /** The signed-in Firebase user (provider "firebase" only). */
-  user: User | null;
   /** The signed-in Sentia account (provider "sentia" only). */
   account: PublicAccount | null;
-  /** Signed in with either provider. */
   signedIn: boolean;
-  emailVerified: boolean;
   guest: boolean;
   continueAsGuest: () => void;
   leaveGuest: () => void;
-  /** Reload the user and refresh the ID token (picks up email verification). Returns emailVerified. */
-  refreshUser: () => Promise<boolean>;
   signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthApi | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(isFirebaseConfigured ? null : { user: null, emailVerified: false });
   const guest = useSyncExternalStore(subscribeGuest, readGuest, () => false);
   const sentia = useSyncExternalStore(subscribeSession, getSessionSnapshot, getServerSessionSnapshot);
   const isSentia = ACCOUNT_PROVIDER === "sentia";
@@ -95,42 +81,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (sentiaSignedIn && readGuest()) writeGuest(false);
   }, [sentiaSignedIn]);
-
-  useEffect(() => {
-    if (!isFirebaseConfigured) return;
-    let unsubscribe: (() => void) | undefined;
-    let cancelled = false;
-    void loadAuthSdk()
-      .then(({ sdk, auth }) => {
-        if (cancelled) return;
-        // onIdTokenChanged also fires after getIdToken(true), so a refreshed
-        // email_verified claim reaches the UI (onAuthStateChanged would not).
-        unsubscribe = sdk.onIdTokenChanged(auth, (user) => {
-          setSnapshot({ user, emailVerified: Boolean(user?.emailVerified) });
-          if (user) writeGuest(false);
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setSnapshot({ user: null, emailVerified: false });
-      });
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, []);
-
-  const refreshUser = useCallback(async () => {
-    if (!isFirebaseConfigured) return false;
-    const { auth } = await loadAuthSdk();
-    const user = auth.currentUser;
-    if (!user) return false;
-    await user.reload();
-    const fresh = auth.currentUser;
-    if (!fresh) return false;
-    await fresh.getIdToken(true);
-    setSnapshot({ user: fresh, emailVerified: fresh.emailVerified });
-    return fresh.emailVerified;
-  }, []);
 
   const signOut = useCallback(async () => {
     try {
@@ -157,31 +107,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     deactivateStore();
     writeGuest(false);
-    if (isFirebaseConfigured) {
-      const { sdk, auth } = await loadAuthSdk();
-      await sdk.signOut(auth);
-    }
   }, []);
 
   const value = useMemo<AuthApi>(
     () => ({
       provider: ACCOUNT_PROVIDER,
       configured: ACCOUNT_PROVIDER !== "none",
-      loading: isSentia ? sentia.status === "loading" : snapshot === null,
-      user: snapshot?.user ?? null,
+      loading: isSentia ? sentia.status === "loading" : false,
       account: isSentia ? (sentia.session?.account ?? null) : null,
-      signedIn: isSentia ? Boolean(sentia.session) : Boolean(snapshot?.user),
-      emailVerified: snapshot?.emailVerified ?? false,
+      signedIn: isSentia ? Boolean(sentia.session) : false,
       guest,
       continueAsGuest: () => writeGuest(true),
       leaveGuest: () => {
         deactivateStore();
         writeGuest(false);
       },
-      refreshUser,
       signOut,
     }),
-    [snapshot, guest, refreshUser, signOut, sentia, isSentia],
+    [guest, signOut, sentia, isSentia],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

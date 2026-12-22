@@ -1,4 +1,4 @@
-// Client for Sentia accounts served by the Cloudflare Worker (used when Firebase isn't configured).
+// Client for Sentia accounts served by the Cloudflare Worker (the Sentia API).
 //
 // Sessions are bearer tokens (the site is a static export on another origin, so no cookies):
 //   - "Remember me" checked   → 30-day session, kept in localStorage (survives closing the browser)

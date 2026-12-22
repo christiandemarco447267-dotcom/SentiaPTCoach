@@ -5,9 +5,8 @@
 // - Google Play: an in-app path plus a public web URL (/delete-account).
 //
 // This file holds the pure, testable part (which keys belong to Sentia and how to wipe them).
-// The Firebase part lives in cloud-store.ts (deleteCloudAccount).
+// Sentia accounts are deleted on the server first (sentia-accounts.ts → deleteSentiaAccount).
 
-import { cloudStatePath } from "./cloud-sync";
 import { LEGACY_STORAGE_KEYS } from "./storage";
 
 /** Every key Sentia (and its earlier names) writes to localStorage / sessionStorage starts with one of these. */
@@ -105,10 +104,4 @@ export const DELETE_CONFIRM_WORD = "DELETE";
 
 export function deleteConfirmationMatches(input: string): boolean {
   return input.trim().toUpperCase() === DELETE_CONFIRM_WORD;
-}
-
-/** The Firestore documents that make up a user's cloud data (see firestore.rules). */
-export function cloudDocumentsFor(uid: string, leagueCodes: readonly string[]): string[][] {
-  if (!uid) return [];
-  return [[...cloudStatePath(uid)], ...leagueCodes.map((code) => ["leagues", code, "members", uid])];
 }

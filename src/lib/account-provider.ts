@@ -1,23 +1,22 @@
 // Which kind of accounts this build offers. Decided at build time from env vars:
 //
-//   "firebase" — NEXT_PUBLIC_FIREBASE_* is set (and allowed for this target): the original
-//                Firebase Auth + Firestore path, unchanged.
-//   "sentia"   — no Firebase: accounts served by the Sentia API (the Cloudflare Worker at
+//   "sentia"   — accounts served by the Sentia API (the Cloudflare Worker at
 //                NEXT_PUBLIC_SENTIA_API_URL, or the built-in api.sentiacoach.com):
 //                email + password, Face ID / Touch ID passkeys, Google / Apple sign-in, and
 //                per-account cloud auto-save, all served by the Worker.
 //   "none"     — NEXT_PUBLIC_SENTIA_ACCOUNTS=off: guest-only, everything stays on the device.
 //
-// Framework-free (no React / Firebase imports) so the server-rendered landing page and the
+// (The original Firebase Auth + Firestore accounts were retired in Dec 2026; accounts, cloud save
+// and leagues all run on the Sentia API.)
+//
+// Framework-free (no React imports) so the server-rendered landing page and the
 // unit tests can use it.
 
-import { isFirebaseConfigured } from "./firebase-config";
 import { normalizeApiUrl, SENTIA_COACH_API_URL } from "./api-config";
 
-export type AccountProvider = "firebase" | "sentia" | "none";
+export type AccountProvider = "sentia" | "none";
 
-export function resolveAccountProvider(env: { firebase: boolean; apiUrl: string | undefined; sentiaAccounts?: string }): AccountProvider {
-  if (env.firebase) return "firebase";
+export function resolveAccountProvider(env: { apiUrl: string | undefined; sentiaAccounts?: string }): AccountProvider {
   // NEXT_PUBLIC_SENTIA_ACCOUNTS=off hides worker accounts.
   if (env.sentiaAccounts === "off" || env.sentiaAccounts === "false") return "none";
   // The app always has a Sentia API address: NEXT_PUBLIC_SENTIA_API_URL when set, otherwise the
@@ -27,7 +26,6 @@ export function resolveAccountProvider(env: { firebase: boolean; apiUrl: string 
 }
 
 export const ACCOUNT_PROVIDER: AccountProvider = resolveAccountProvider({
-  firebase: isFirebaseConfigured,
   apiUrl: process.env.NEXT_PUBLIC_SENTIA_API_URL,
   sentiaAccounts: process.env.NEXT_PUBLIC_SENTIA_ACCOUNTS,
 });

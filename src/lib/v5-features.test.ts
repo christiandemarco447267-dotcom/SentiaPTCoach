@@ -346,7 +346,7 @@ test("Pages site config: custom domain → root base path + CNAME, else /<repo>"
   const wf = readFileSync(path.join(process.cwd(), ".github", "workflows", "deploy-pages.yml"), "utf8");
   assert.match(wf, /vars\.PAGES_CUSTOM_DOMAIN/);
   assert.match(wf, /out\/CNAME/);
-  assert.match(wf, /NEXT_PUBLIC_FIREBASE_PROJECT_ID: \$\{\{ vars\.NEXT_PUBLIC_FIREBASE_PROJECT_ID \}\}/);
+  assert.doesNotMatch(wf, /NEXT_PUBLIC_FIREBASE_/, "Firebase accounts are retired");
   assert.match(wf, /branches:\s*\n\s*- main/);
 });
 

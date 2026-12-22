@@ -26,7 +26,13 @@ export const NAV_PAGES: NavPage[] = [
 
 export const NAV_SECTIONS: NavSection[] = ["Overview", "Process", "Practice"];
 
-/** Pages to show: Leagues needs accounts (Firebase), so it's hidden in guest-only builds. */
+/**
+ * Whether the sidebar and the "/" search list Leagues. It has stayed out of both since leagues moved
+ * from Firebase to the Sentia API (the page itself works at /app/leagues); set true to list it.
+ */
+export const LEAGUES_IN_NAV = false;
+
+/** Pages to show: pages marked needsAccounts (Leagues) only when `accountsEnabled`. */
 export function visibleNav(accountsEnabled: boolean): NavPage[] {
   return NAV_PAGES.filter((p) => accountsEnabled || !p.needsAccounts);
 }

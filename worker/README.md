@@ -144,7 +144,7 @@ the Home Screen (iOS 16.4+) for any web notification to work.
 
 ## Accounts and automatic cloud save (`/auth/*`, `/account/*`)
 
-Used by the website when Firebase isn't configured. Needs the `SENTIA_KV` namespace you already have, plus the `RESEND_API_KEY`
+Used by the website and the apps for all accounts. Needs the `SENTIA_KV` namespace you already have, plus the `RESEND_API_KEY`
 secret for email verification and password reset (see "Email verification (Resend)" below). Without that secret, existing
 accounts keep working but **new email + password sign-ups are paused** (no unverified bypass).
 

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  cloudDocumentsFor,
   deleteConfirmationMatches,
   isSentiaKey,
   wipeLocalData,
@@ -102,14 +101,5 @@ describe("data deletion", () => {
     assert.equal(deleteConfirmationMatches(" delete "), true);
     assert.equal(deleteConfirmationMatches("delet"), false);
     assert.equal(deleteConfirmationMatches(""), false);
-  });
-
-  it("lists the user's cloud documents: paper account + each league membership", () => {
-    assert.deepEqual(cloudDocumentsFor("u1", ["ABC234", "XYZ789"]), [
-      ["users", "u1", "state", "current"],
-      ["leagues", "ABC234", "members", "u1"],
-      ["leagues", "XYZ789", "members", "u1"],
-    ]);
-    assert.deepEqual(cloudDocumentsFor("", ["ABC234"]), []);
   });
 });

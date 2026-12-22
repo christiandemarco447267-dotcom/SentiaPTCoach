@@ -7,7 +7,7 @@ import pkg from "./package.json";
 // local-first, so it runs entirely in the browser with client-side demo market data.
 const isPages = process.env.GITHUB_PAGES === "true";
 const repo = process.env.PAGES_BASE_PATH ?? "";
-// Firebase Hosting (and any other static host at the domain root): `npm run build:firebase`.
+// Any static host at the domain root: `npm run build:static`.
 const isStaticRoot = process.env.STATIC_EXPORT === "true";
 
 const nextConfig: NextConfig = {

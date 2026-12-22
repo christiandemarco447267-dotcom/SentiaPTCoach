@@ -88,7 +88,7 @@ function LockedState({ configured, joinCode }: { configured: boolean; joinCode: 
 
 export function LeaguesView() {
   const { provider, account, signedIn, loading } = useAuth();
-  // Leagues run on the Sentia API with the same Sentia account (Firebase builds don't offer them).
+  // Leagues run on the Sentia API with the same Sentia account.
   const configured = provider === "sentia";
   const plan = usePlan();
   const { ready, state } = useApp();

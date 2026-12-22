@@ -10,10 +10,9 @@ import { APP_VERSION } from "@/lib/api-config";
 import { friendlyAuthError } from "@/lib/auth-helpers";
 import { isNativeBuild } from "@/lib/platform";
 import { SIM_DISCLAIMER } from "@/lib/site";
-import { deactivateStore, useApp } from "@/lib/store";
+import { deactivateStore } from "@/lib/store";
 import { deleteSentiaAccount } from "@/lib/sentia-accounts";
 import { Panel } from "./ui";
-import { useReauth } from "./auth/use-reauth";
 
 /** Settings → About: version, the simulation disclaimer, and where to get help. */
 export function AboutPanel() {
@@ -44,12 +43,10 @@ export function AboutPanel() {
 
 /**
  * Settings → Delete my data. Wipes everything on this device; when signed in it first deletes the
- * cloud copy, league entries and the account itself (after a fresh sign-in, which Firebase requires).
+ * account itself (with its auto-saved progress and backup on the server).
  */
 export function DeleteDataPanel() {
-  const { state } = useApp();
-  const { user, provider, account } = useAuth();
-  const reauth = useReauth();
+  const { provider, account } = useAuth();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [password, setPassword] = useState("");
@@ -57,7 +54,6 @@ export function DeleteDataPanel() {
   const [error, setError] = useState<string | null>(null);
   const sentia = provider === "sentia" && Boolean(account);
   const needsPassword = sentia && Boolean(account?.hasPassword);
-  const signedIn = Boolean(user) || sentia;
 
   const finish = async () => {
     deactivateStore();
@@ -70,16 +66,9 @@ export function DeleteDataPanel() {
     if (!deleteConfirmationMatches(typed) || busy) return;
     setError(null);
     setBusy(true);
-    const leagues = state?.leagues ?? [];
     const run = sentia
       ? // Deletes the account, its auto-saved progress and backup on the server, then this device.
         deleteSentiaAccount(password).then(finish)
-      : signedIn
-      ? reauth.run(async () => {
-          const { deleteCloudAccount } = await import("@/lib/cloud-store");
-          await deleteCloudAccount(leagues);
-          await finish();
-        })
       : finish();
     void Promise.resolve(run)
       .catch((e: unknown) =>
@@ -94,10 +83,8 @@ export function DeleteDataPanel() {
         <Trash2 size={18} /> <strong>Delete my data</strong>
       </span>
       <span className="small muted">
-        {signedIn
-          ? sentia
-            ? "Permanently deletes your Sentia account, the progress saved to it (including any backup copy), and everything stored on this device. This can't be undone."
-            : "Permanently deletes your Sentia account, your paper portfolio saved in the cloud, your league entries, and everything stored on this device. This can't be undone."
+        {sentia
+          ? "Permanently deletes your Sentia account, the progress saved to it (including any backup copy), and everything stored on this device. This can't be undone."
           : "Permanently deletes your paper portfolio, trades, theses, profile, preferences and offline copies stored on this device. Nothing about you is kept on a server. This can't be undone."}{" "}
         <Link href="/delete-account">How deletion works</Link>
       </span>
@@ -133,7 +120,7 @@ export function DeleteDataPanel() {
           ) : null}
           <span className="row wrap gap-sm">
             <button type="submit" className="btn btn-danger" disabled={!deleteConfirmationMatches(typed) || busy || (needsPassword && !password)}>
-              <Trash2 size={16} /> {busy ? "Deleting…" : signedIn ? "Delete account and data" : "Delete all data"}
+              <Trash2 size={16} /> {busy ? "Deleting…" : sentia ? "Delete account and data" : "Delete all data"}
             </button>
             <button
               type="button"
@@ -158,7 +145,6 @@ export function DeleteDataPanel() {
           {error}
         </span>
       ) : null}
-      {reauth.dialog}
     </Panel>
   );
 }

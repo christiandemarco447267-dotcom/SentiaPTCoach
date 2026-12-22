@@ -32,7 +32,7 @@ import { formatCurrency, formatNumber, formatPercent } from "./format";
 import { processMarketTick, type TickResult } from "./market-tick";
 import { portfolioSymbols, summarizePortfolio, type PortfolioSummary } from "./portfolio";
 import * as mutations from "./storage";
-import { createInitialState, LEGACY_STORAGE_KEYS, loadStateFromString, parseStoredState, serializeState, STORAGE_KEY, UNREADABLE_BACKUP_KEY } from "./storage";
+import { createInitialState, LEGACY_STORAGE_KEYS, parseStoredState, serializeState, STORAGE_KEY, UNREADABLE_BACKUP_KEY } from "./storage";
 import {
   AppStateSchema,
   type AppState,
@@ -46,10 +46,7 @@ import {
   type TradePlan,
   type WeeklyReport,
 } from "./types";
-import { friendlyAuthError } from "./auth-helpers";
-import { AUTOSAVE_DEBOUNCE_MS, createDebouncedSaver, isRemoteNewer, type DebouncedSaver } from "./cloud-sync";
-// Firestore sync loads on demand (signed-in accounts only), keeping the SDK off the guest path.
-const loadCloudStore = () => import("./cloud-store");
+import { createDebouncedSaver, isRemoteNewer, type DebouncedSaver } from "./cloud-sync";
 import { normalizeSymbol } from "./validation";
 import { browserHistoryStorage, clearCoachHistory } from "./coach-history";
 import {
@@ -83,12 +80,11 @@ const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
 //
 // Two storage modes share one in-memory store:
 //  - guest: local-first demo, persisted to localStorage on this device only.
-//  - cloud: a signed-in account with a debounced autosave on every change, on one of two backends:
-//      firebase → Firestore at users/{uid}/state/current, with live updates from other devices;
+//  - cloud: a signed-in account with a debounced autosave on every change:
 //      sentia   → the Sentia Worker (account-sync.ts), with revision checks, a device copy of
 //                 unsaved changes, offline retry, and a periodic check for other devices' saves.
 
-export type CloudBackend = "firebase" | "sentia";
+export type CloudBackend = "sentia";
 export type StorageMode = { kind: "guest" } | { kind: "cloud"; uid: string; backend?: CloudBackend };
 export type SyncStatus = "local" | "loading" | "saving" | "saved" | "offline" | "error";
 export type SyncState = { mode: StorageMode["kind"] | null; status: SyncStatus; error?: string };
@@ -98,7 +94,6 @@ let generation = 0;
 let current: AppState | null = null;
 let sync: SyncState = { mode: null, status: "local" };
 let saver: DebouncedSaver<AppState> | null = null;
-let unwatch: (() => void) | null = null;
 // Set when the cloud copy exists but can't be read, so autosave never overwrites it.
 let cloudWritesBlocked = false;
 let storageListenerInstalled = false;
@@ -366,8 +361,6 @@ function installStorageListener() {
 }
 
 function teardownCloud() {
-  unwatch?.();
-  unwatch = null;
   saver?.cancel();
   saver = null;
   cloudWritesBlocked = false;
@@ -380,7 +373,7 @@ function teardownCloud() {
 
 function sameMode(a: StorageMode | null, b: StorageMode): boolean {
   if (!a || a.kind !== b.kind) return false;
-  return a.kind === "guest" || (b.kind === "cloud" && a.uid === b.uid && (a.backend ?? "firebase") === (b.backend ?? "firebase"));
+  return a.kind === "guest" || (b.kind === "cloud" && a.uid === b.uid && (a.backend ?? "sentia") === (b.backend ?? "sentia"));
 }
 
 /** Where a Sentia account's device copy lives: localStorage with "Remember me", else this tab only. */
@@ -599,55 +592,7 @@ function activate(next: StorageMode, force = false) {
   const { uid } = next;
   current = null;
   setSync({ status: "loading" });
-  if (next.backend === "sentia") {
-    activateSentia(uid, gen);
-    return;
-  }
-  saver = createDebouncedSaver<AppState>((state) => loadCloudStore().then((m) => m.saveCloudState(uid, state)), AUTOSAVE_DEBOUNCE_MS, {
-    onStart: () => gen === generation && setSync({ status: "saving" }),
-    onSuccess: () => gen === generation && !saver?.pending() && setSync({ status: "saved" }),
-    onError: (error) => gen === generation && setSync({ status: "error", error: friendlyAuthError(error, "Couldn't save to the cloud. Your latest changes are kept in this tab; we'll retry on the next change.") }),
-  });
-
-  loadCloudStore()
-    .then(async (cloud) => ({ cloud, ...(await cloud.loadCloudState(uid)) }))
-    .then(({ cloud, exists, state }) => {
-      if (gen !== generation) return;
-      if (exists && !state) {
-        // Never overwrite cloud data we can't read (e.g. written by a newer app version).
-        cloudWritesBlocked = true;
-        current = createInitialState();
-        setSync({ status: "error", error: "Your saved account data couldn't be read by this version of Sentia, so changes here won't be saved. Try reloading." });
-        return;
-      }
-      if (state) {
-        current = state;
-        setSync({ status: "saved" });
-      } else {
-        // First sign-in: start from this device's guest workspace (if any) so nothing is lost.
-        const local = readStoredRaw();
-        const seeded = local ? loadStateFromString(local) : createInitialState();
-        current = seeded;
-        setSync({ status: "saving" });
-        saver?.schedule(seeded);
-        void saver?.flush();
-      }
-      unwatch = cloud.watchCloudState(
-        uid,
-        (remote) => {
-          if (gen !== generation || saver?.pending()) return;
-          if (isRemoteNewer(remote, current)) {
-            current = remote;
-            emit();
-          }
-        },
-        (error) => gen === generation && setSync({ status: "error", error: friendlyAuthError(error) }),
-      );
-    })
-    .catch((error) => {
-      if (gen !== generation) return;
-      setSync({ status: "error", error: friendlyAuthError(error, "Couldn't load your account from the cloud.") });
-    });
+  activateSentia(uid, gen);
 }
 
 /** Retry loading the signed-in account after an error. */
@@ -917,7 +862,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   const [manualProfileOpen, setManualProfileOpen] = useState(false);
 
   const modeKey = storageMode === null ? null : storageMode.kind === "cloud" ? `cloud:${storageMode.uid}` : "guest";
-  const backend: CloudBackend = storageMode?.kind === "cloud" ? (storageMode.backend ?? "firebase") : "firebase";
+  const backend: CloudBackend = "sentia";
   useEffect(() => {
     if (modeKey === null) return;
     activate(modeKey === "guest" ? { kind: "guest" } : { kind: "cloud", uid: modeKey.slice("cloud:".length), backend });

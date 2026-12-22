@@ -47,6 +47,8 @@ jobs:
     name: iPhone Safari (WebKit) smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PLAYWRIGHT_VERSION: 1.64.1
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,11 +65,24 @@ jobs:
       - name: Build static site (same as the Pages deploy)
         run: npm run build:pages
 
+      - name: Cache Playwright browsers
+        # Browser binaries (~250 MB) are cached per Playwright version + OS; system libraries are still
+        # installed every run below (apt packages can't be cached reliably).
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}-webkit-chromium
+
       - name: Install Playwright with WebKit and Chromium
         # Test-only tool: installed here without touching package.json / the lockfile.
         run: |
-          npm install --no-save playwright@1.64.1
-          npx playwright install --with-deps webkit chromium
+          npm install --no-save playwright@${PLAYWRIGHT_VERSION}
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps webkit chromium
+          else
+            npx playwright install --with-deps webkit chromium
+          fi
 
       - name: iPhone Safari (WebKit)
         env:

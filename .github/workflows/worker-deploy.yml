@@ -38,7 +38,7 @@ jobs:
         working-directory: worker
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -84,7 +84,7 @@ jobs:
 
       - name: Checkout
         if: steps.token.outputs.present == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
         if: steps.token.outputs.present == 'true'

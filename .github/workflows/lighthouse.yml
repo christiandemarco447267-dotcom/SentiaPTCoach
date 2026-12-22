@@ -1,0 +1,57 @@
+name: Lighthouse speed guard
+
+# Mobile Lighthouse on the static build of each pull request: /app/ and /app/trade/, median of 3 runs,
+# fails below 80 performance. Not a required check (scores move a few points run to run); a red result
+# means "look at the speed before merging". Script: e2e/lighthouse-guard.mjs.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    name: Lighthouse speed guard (mobile ≥ 80)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site (same as the Pages deploy)
+        run: npm run build:pages
+
+      - name: Install Lighthouse
+        # Test-only tool: installed here without touching package.json / the lockfile.
+        run: npm install --no-save lighthouse@13.9.1
+
+      - name: Lighthouse (mobile, /app/ and /app/trade/)
+        env:
+          RUNS: "3"
+          MIN_SCORE: "80"
+          REPORT: lighthouse-summary.json
+        run: node e2e/lighthouse-guard.mjs
+
+      - name: Upload summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-summary
+          path: lighthouse-summary.json
+          if-no-files-found: ignore
+          retention-days: 14

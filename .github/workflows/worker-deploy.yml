@@ -1,0 +1,118 @@
+name: Worker deploy
+
+# Tests the Sentia API worker (worker/) and, on main, deploys it to Cloudflare with `wrangler deploy`.
+#  - pull_request touching worker/**: typecheck + tests only (never deploys).
+#  - push to main touching worker/**, or "Run workflow" (workflow_dispatch) on main: tests, then deploy.
+# The deploy needs the repository SECRET CLOUDFLARE_API_TOKEN (see WORKER_DEPLOY.md). Without it the
+# deploy job skips cleanly with a notice instead of failing. wrangler.toml stays the source of truth:
+# keep_vars = true (dashboard variables survive a deploy), workers_dev = true, the api.sentiacoach.com
+# custom domain, KV binding and cron triggers all come from it.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-deploy.yml"
+  pull_request:
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Worker typecheck + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+  deploy:
+    name: Deploy sentia-api to Cloudflare
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One deploy at a time; never cancel a deploy halfway.
+    concurrency:
+      group: worker-deploy
+      cancel-in-progress: false
+    env:
+      # Public account id (not a secret). The API token is a repository secret.
+      CLOUDFLARE_ACCOUNT_ID: e0e51de9532204a6e1c1fb39645fdb1d
+    steps:
+      - name: Check for the Cloudflare API token
+        id: token
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo "::notice title=Worker deploy skipped::Repository secret CLOUDFLARE_API_TOKEN is not set, so the worker was tested but not deployed. Add it under Settings → Secrets and variables → Actions (see WORKER_DEPLOY.md)."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.token.outputs.present == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        if: steps.token.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - name: Install dependencies
+        if: steps.token.outputs.present == 'true'
+        working-directory: worker
+        run: npm ci
+
+      - name: wrangler deploy
+        if: steps.token.outputs.present == 'true'
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy
+
+      - name: Check the live API
+        if: steps.token.outputs.present == 'true'
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /tmp/health.json -w '%{http_code}' https://api.sentiacoach.com/health || true)
+            if [ "$code" = "200" ]; then echo "api.sentiacoach.com/health → 200"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::api.sentiacoach.com/health did not return 200 after the deploy (last: $code)"
+          exit 1

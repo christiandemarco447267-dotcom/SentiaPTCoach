@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { EmailLinkComplete } from "@/components/auth/email-link-complete";
+import { NotConfigured } from "@/components/auth/auth-card";
 
+// Old email sign-in links (from the retired Firebase accounts) land here. Sentia accounts don't use
+// email links, so this page points people to the normal sign-in instead of a 404.
 export const metadata: Metadata = {
   title: "Signing in",
   description: "Completing email link sign-in.",
@@ -8,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <EmailLinkComplete />;
+  return <NotConfigured />;
 }

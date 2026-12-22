@@ -1,13 +1,6 @@
-// Framework-free pieces of the Firestore sync (unit-tested; no Firebase imports).
+// Framework-free pieces of account cloud sync (unit-tested): the saved payload and the debounced saver.
 import { migrateUnknown } from "./storage";
 import type { AppState } from "./types";
-
-/** Firestore location of each user's paper account: users/{uid}/state/current. */
-export const CLOUD_STATE_COLLECTION = "state";
-export const CLOUD_STATE_DOC = "current";
-export function cloudStatePath(uid: string): [string, string, string, string] {
-  return ["users", uid, CLOUD_STATE_COLLECTION, CLOUD_STATE_DOC];
-}
 
 export const AUTOSAVE_DEBOUNCE_MS = 800;
 

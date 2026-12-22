@@ -22,7 +22,7 @@ Nothing in this repository has been submitted, uploaded or published. Every step
 | Compliance in the app | "Simulated paper trading. No real money. Not investment advice." at onboarding and in Settings → About. **Settings → Delete my data** (wipes the device; deletes the account + cloud data too if signed in). Public pages `/privacy`, `/terms`, `/support`, `/delete-account`. | `src/components/delete-data.tsx`, `src/app/*` |
 | Store paperwork drafts | Listing copy, screenshot checklist, privacy-label and Data-safety answers, age-rating answers. | `STORE_LISTING.md`, `store-assets/` |
 
-**Accounts (Firebase sign-in) are switched OFF in the app build on purpose** — see section 9. With accounts off, everything stays on the phone.
+**Accounts in the app are Sentia accounts (the Worker), email + password only** — see section 9b. Without an account, everything stays on the phone.
 
 ---
 
@@ -181,7 +181,7 @@ These pages are live on https://sentiacoach.com. The support and deletion pages 
 ## 8. What reviewers check (and how Sentia answers it)
 
 - **Apple 4.2 Minimum Functionality** (no "repackaged websites"): Sentia is a complete, interactive app — trading simulator, portfolio, theses, insights, coach, Time Machine, Legends. Native value-adds in this build: **works fully offline** (everything is bundled on the device; it's not loading a website), **native haptics** on celebrations, native **status bar/splash/keyboard** handling, **Android back button**, external links in the system browser. **Push notifications are not implemented yet** — a good next step (e.g. price-alert notifications via `@capacitor/local-notifications`) if a reviewer asks for more native functionality.
-- **Apple 5.1.1(v) Account deletion**: required only if users can create accounts. Accounts are off in the app; if you turn them on, Settings → Delete my data already deletes the Firebase account and its cloud data.
+- **Apple 5.1.1(v) Account deletion**: required only if users can create accounts. Sentia accounts can be created in the app; Settings → Delete my data deletes the account and its cloud data (password re-confirmed), and `/delete-account/` explains it.
 - **Apple 2.1 App completeness**: no placeholder content, no broken links, no "beta" wording. Make sure the Support URL works and shows contact info.
 - **Apple 3.1.1 / Google Payments**: the store apps sell nothing. Paid plans (Base / Elite) are sold only on the website through Stripe, and the app build hides every buy button (see **9c. Subscriptions** below).
 - **Gambling / real-money language**: the app and listings say *simulated*, *paper*, *practice*; never *win money*, *cash out*, *bet*. Leagues rank discipline, not money.
@@ -191,19 +191,16 @@ These pages are live on https://sentiacoach.com. The support and deletion pages 
 
 ---
 
-## 9. Accounts in the app (Firebase) — currently OFF
+## 9. Accounts in the app (Firebase) — retired
 
-The website can offer Firebase sign-in when `NEXT_PUBLIC_FIREBASE_*` is set. In the **app build** accounts stay off unless you also set `NEXT_PUBLIC_NATIVE_FIREBASE=true`, because the web sign-in flows don't work inside a native WebView without extra setup. Before turning them on:
-1. Firebase console → Authentication → Settings → **Authorized domains**: add `localhost` (covers `https://localhost` on Android). iOS's `capacitor://localhost` scheme is not accepted by web auth for some flows, which is why a native plugin is recommended.
-2. Prefer the community plugin **`@capacitor-firebase/authentication`** (native sign-in, then pass the credential to the JS SDK) — or keep email + password only.
-3. **Email-link sign-in** and **SMS two-step (reCAPTCHA)** need extra native configuration (Dynamic/App Links or the plugin's native phone auth) — keep them off in the app until tested.
-4. Then: Apple **requires in-app account deletion** (already built: Settings → Delete my data → deletes cloud data + account after re-confirming identity), Google requires the `/delete-account/` URL in the Data safety form, and both privacy forms must add "Email address — linked to the user — App functionality".
+The original Firebase sign-in was removed in Dec 2026 (it was never enabled). Accounts are Sentia accounts served
+by the Worker — see 9b.
 
 ---
 
 ## 9b. Sentia accounts in the app (the Worker) — email + password ON, Face ID / Google / Apple OFF
 
-When the app is built with `NEXT_PUBLIC_SENTIA_API_URL` set (and no Firebase), it offers **Sentia accounts** served by the Worker: create an account / sign in with **email + password**, **Remember me**, and **automatic cloud save** of each account's progress. These work inside the app as-is (the Worker already allows the app origins `capacitor://localhost` and `https://localhost`).
+The app offers **Sentia accounts** served by the Worker: create an account / sign in with **email + password**, **Remember me**, and **automatic cloud save** of each account's progress. These work inside the app as-is (the Worker already allows the app origins `capacitor://localhost` and `https://localhost`).
 
 Three things are **hidden in the app build on purpose** (they work on the website):
 

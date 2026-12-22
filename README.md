@@ -40,7 +40,7 @@ Ask Sentia, Legend portfolios, the Time Machine and friend leagues.
 - **Portfolio-aware insights** — Concise coaching on diversification, concentration, cash,
   and thesis coverage, derived directly from your holdings.
 - **Stable state** — Versioned (v4), Zod-validated schema with automatic migration (v1 → v2 → v3 → v4, for
-  localStorage, imported backups and Firestore alike; every new field is defaulted), cross-tab
+  localStorage, imported backups and account saves alike; every new field is defaulted), cross-tab
   synchronization, and a local-first store. A short profile setup + optional onboarding
   tour help first-time users.
 - **Mobile-friendly** — A clean top bar + slide-in navigation drawer on phones.
@@ -127,53 +127,21 @@ All coaching text is educational, rule-based and computed on-device. None of it 
 - **Thesis stress test** — On each thesis, *Stress test* asks "What would prove this wrong?" plus an optional
   exit trigger (price above/below and/or a free-text condition). Saving can create a price alert through the
   existing alert system; the stress test and its alert status show on the thesis. `src/lib/stress-test.ts`.
-- **Friend leagues** (`/app/leagues`) — Only when Firebase is configured *and* you're signed in: create a
-  league (6-character code, no ambiguous 0/O/1/I) or join one by code. Each member publishes only a small
-  summary (display name, Discipline Score, 30-day return %) to `leagues/{code}/members/{uid}`; the
-  leaderboard ranks by Discipline Score, then return (ties share a rank). `firestore.rules` lets any verified
-  user fetch a league by code (no listing), only members read the leaderboard, and each user write/delete
-  only their own member doc with validated fields. Guest/demo mode (e.g. GitHub Pages) shows an explanatory
-  locked state. `src/lib/leagues.ts` (pure, tested) + `src/lib/league-store.ts` (Firestore).
+- **Friend leagues** (`/app/leagues`) — Signed-in Sentia accounts create (Elite) or join (any plan) a league
+  by 6-character code; each member publishes a small summary (display name, Discipline Score, 30-day return %)
+  and the leaderboard ranks by Discipline Score, then return. Served by the Sentia API worker
+  (`worker/src/leagues.ts`); `src/lib/leagues.ts` (pure, tested) + `src/lib/league-store.ts` (API client).
 
-## Accounts & cloud sync (Firebase)
+## Accounts & cloud sync
 
-Optional user accounts are built on Firebase Auth + Firestore. With no Firebase config the app is guest-only,
-exactly as before (the GitHub Pages demo stays this way).
+Optional accounts are served by the Sentia API (the Cloudflare worker in `worker/`, at https://api.sentiacoach.com):
+email + password with email verification, Face ID / Touch ID passkeys, optional Google / Apple sign-in, and a
+per-account cloud auto-save with revision checks, offline retry and a daily backup. Without an account the app
+runs fully on the device (demo mode). `NEXT_PUBLIC_SENTIA_ACCOUNTS=off` builds a guest-only site. See
+`worker/README.md` and `src/lib/sentia-accounts.ts` / `src/lib/account-sync.ts`.
 
-- **Sign up / sign in / sign out / forgot password** (`/signup`, `/signin`, `/forgot-password`). New accounts must
-  verify their email before the workspace opens (with a *Resend email* button).
-- **Two-step verification (SMS)** in *Settings → Account & security*, using Firebase `multiFactor` +
-  `PhoneAuthProvider` with invisible reCAPTCHA. Sign-in handles `auth/multi-factor-auth-required`. If SMS MFA
-  isn't enabled on the project, the UI says so instead of failing.
-- **Sensitive actions** (change password, change two-step settings, reset the cloud workspace) require a recent
-  sign-in: confirm with your password (+ SMS code) or a one-time **email link** (`/auth/email-link`).
-- **Cloud state** — the whole paper account (cash, holdings, ledger, theses, profile) is saved to Firestore at
-  `users/{uid}/state/current` with a debounced autosave on every change, loaded on sign-in, and live-synced across
-  tabs/devices. On first sign-in, this device's demo workspace becomes the account's starting point.
-- **Demo mode** — "Continue in demo mode" keeps everything in `localStorage`, never touching Firestore.
-
-### Setup
-
-1. Create a Firebase project and a **Web app**; copy its config into `.env.local` (see `.env.example`,
-   `NEXT_PUBLIC_FIREBASE_*`).
-2. **Authentication → Sign-in method:** enable **Email/Password** and its **Email link (passwordless sign-in)** option.
-3. **Authentication → Settings → Authorized domains:** add your Hosting domain(s) and `localhost`.
-4. **Firestore:** create a database (production mode).
-5. *Optional* **SMS two-step:** upgrade to **Identity Platform** (Blaze plan), then *Authentication → Sign-in method →
-   Advanced → SMS Multi-factor Authentication → Enable*, and allow your SMS regions.
-6. `firebase login` and `firebase use --add` (select the project; creates `.firebaserc`).
-
-### Deploy to Firebase Hosting
-
-```bash
-firebase deploy --only hosting,firestore:rules
-```
-
-Hosting's `predeploy` runs `npm run build:firebase`, a static export (`output: "export"`) into `out/`. Static export
-can't include the server-only `/api/market` + `/api/health` routes or `src/proxy.ts`, so the script parks them for
-that build and restores them afterwards (the client already falls back to simulated / browser-side Finnhub quotes;
-security headers come from `firebase.json`). Rules live in `firestore.rules` (owner-only access to `users/{uid}/**`,
-verified email required).
+The original Firebase Auth + Firestore accounts were retired in Dec 2026 (never enabled on the live site);
+`firebase.json`, `firestore.rules` and the Firebase SDK are gone.
 
 ## Try it from GitHub (no local setup)
 
@@ -218,7 +186,7 @@ its built-in rules, and feedback opens a prefilled email / GitHub issue.
 | ------------------ | --------------------- |
 | `npm run dev`      | Local development     |
 | `npm run build`    | Production build      |
-| `npm run build:firebase` | Static export for Firebase Hosting (`out/`) |
+| `npm run build:static` | Static export for any static host (`out/`) |
 | `npm run start`    | Serve production      |
 | `npm run lint`     | ESLint                |
 | `npm run typecheck`| TypeScript check      |
@@ -261,7 +229,7 @@ Sentia ships as native Android and iOS apps through [Capacitor](https://capacito
 ## Privacy & terms
 
 In demo mode everything you enter stays in your browser (`localStorage`). Signed-in accounts store the paper
-account in Firestore, readable and writable only by that user. See the [Privacy Policy](https://sentiacoach.com/privacy/),
+account with the Sentia API, readable and writable only by that account's sessions. See the [Privacy Policy](https://sentiacoach.com/privacy/),
 [Terms](https://sentiacoach.com/terms/) and [Disclaimer](https://sentiacoach.com/disclaimer/) pages. Support: support@sentiacoach.com.
 
 ## Disclaimer

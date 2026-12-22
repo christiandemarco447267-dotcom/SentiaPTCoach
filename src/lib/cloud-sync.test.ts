@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cloudStatePath, createDebouncedSaver, fromCloudPayload, isRemoteNewer, toCloudPayload } from "./cloud-sync";
+import { createDebouncedSaver, fromCloudPayload, isRemoteNewer, toCloudPayload } from "./cloud-sync";
 import { buy, createInitialState } from "./storage";
-
-test("cloud state lives at users/{uid}/state/current", () => {
-  assert.deepEqual(cloudStatePath("abc"), ["users", "abc", "state", "current"]);
-});
 
 test("toCloudPayload strips undefined and round-trips through fromCloudPayload", () => {
   const state = createInitialState();

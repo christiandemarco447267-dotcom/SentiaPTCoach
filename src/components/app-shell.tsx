@@ -19,7 +19,6 @@ import {
   Landmark,
   MessageCircle,
   Trophy,
-  MonitorSmartphone,
   Lightbulb,
   LineChart,
   Menu,
@@ -40,8 +39,7 @@ import { AuthGate } from "./auth/auth-gate";
 import { assetPath } from "@/lib/asset";
 import { initialsOf, avatarInk } from "@/lib/profile";
 import { assessState } from "@/lib/experience";
-import { isFirebaseConfigured } from "@/lib/firebase-config";
-import { NAV_SECTIONS, visibleNav } from "@/lib/nav";
+import { LEAGUES_IN_NAV, NAV_SECTIONS, visibleNav } from "@/lib/nav";
 import { DemoPricesBadge, ToastHost } from "./ui";
 import { FeedbackButton } from "./feedback-sheet";
 import { NavLegalLinks } from "./site-footer";
@@ -84,8 +82,8 @@ const NAV_ICONS: Record<string, ComponentType<{ size?: number }>> = {
   "/app/settings": Settings,
 };
 
-// Leagues need accounts; guest-only builds hide it from the nav (the page still explains why if opened directly).
-const NAV = visibleNav(isFirebaseConfigured);
+// Leagues is listed only when LEAGUES_IN_NAV is on (lib/nav.ts); the page works when opened directly.
+const NAV = visibleNav(LEAGUES_IN_NAV);
 const SECTIONS = NAV_SECTIONS;
 
 function useIsActive() {
@@ -162,20 +160,13 @@ function ProfileChip({ onNavigate }: { onNavigate?: () => void }) {
 /** Where the paper account is saved: the signed-in account (cloud) or this device (guest/demo). */
 function SyncBadge({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { sync } = useApp();
-  const { configured, provider } = useAuth();
+  const { configured } = useAuth();
   const settled = usePageSettled();
   if (!configured || !sync.mode) return null;
   if (sync.mode === "guest") {
-    if (provider === "sentia") {
-      return (
-        <Link href="/signin?next=/app" prefetch={settled ? null : false} className={clsx("pill", className)} title="Saved on this device only. Sign in or create an account to save your progress to the cloud automatically.">
-          <LogIn size={13} /> {compact ? "Sign in" : "Sign in to save progress"}
-        </Link>
-      );
-    }
     return (
-      <Link href="/signup" prefetch={settled ? null : false} className={clsx("pill", className)} title="Demo mode: saved in this browser only. Create an account to sync.">
-        <MonitorSmartphone size={13} /> Demo · this device
+      <Link href="/signin?next=/app" prefetch={settled ? null : false} className={clsx("pill", className)} title="Saved on this device only. Sign in or create an account to save your progress to the cloud automatically.">
+        <LogIn size={13} /> {compact ? "Sign in" : "Sign in to save progress"}
       </Link>
     );
   }
@@ -189,9 +180,7 @@ function SyncBadge({ className, compact = false }: { className?: string; compact
         : "Offline — will save when back online"
       : sync.status === "saving" || sync.status === "loading"
         ? "Saving…"
-        : provider === "sentia"
-          ? "Saved"
-          : "Synced";
+        : "Saved";
   const title = sync.error ?? (offline ? "You're offline. Your changes are kept on this device and will save when you're back online." : "Saved to your account");
   return (
     <Link href="/app/settings" prefetch={settled ? null : false} className={clsx("pill", error || offline ? "pill-demo" : "pill-primary", className)} title={title} role="status" aria-live="polite">
@@ -204,7 +193,7 @@ function SyncBadge({ className, compact = false }: { className?: string; compact
 
 /** Sign in / create account, or who's signed in + Sign out (sidebar and mobile menu). */
 function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
-  const { provider, signedIn, account, user, signOut } = useAuth();
+  const { provider, signedIn, account, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const settled = usePageSettled();
   if (provider === "none") return null;
@@ -220,7 +209,7 @@ function AccountActions({ onNavigate }: { onNavigate?: () => void }) {
       </div>
     );
   }
-  const email = account?.email ?? user?.email ?? "";
+  const email = account?.email ?? "";
   const out = async () => {
     setBusy(true);
     if ((await unsavedAfterFlush()) && !confirm("Some recent changes haven't reached your account yet (you may be offline). Sign out anyway? Those changes will be lost.")) {

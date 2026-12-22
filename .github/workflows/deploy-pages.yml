@@ -103,20 +103,10 @@ jobs:
           NEXT_PUBLIC_SENTIA_API_URL: ${{ vars.NEXT_PUBLIC_SENTIA_API_URL }}
           # Optional public contact email for the no-API feedback fallback (repository variable).
           NEXT_PUBLIC_FEEDBACK_EMAIL: ${{ vars.NEXT_PUBLIC_FEEDBACK_EMAIL }}
-          # Optional: accounts, cloud sync and friend leagues (Firebase). All six are PUBLIC web-app
-          # identifiers (access is enforced by Firebase Auth + firestore.rules), so they are
-          # repository VARIABLES. Leave them unset and the site stays guest-only. See LEAGUES_SETUP.md.
-          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
-          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
           # Optional: background price alerts via Web Push (public VAPID key; the private key lives
           # only in the Worker). Leave unset to keep alerts in-app / while-open only.
           NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
-          # Sentia accounts (served by the Worker; on automatically when NEXT_PUBLIC_SENTIA_API_URL is
-          # set and Firebase isn't). Set NEXT_PUBLIC_SENTIA_ACCOUNTS=off to hide them.
+          # Sentia accounts (served by the Worker; on by default). Set NEXT_PUBLIC_SENTIA_ACCOUNTS=off to hide them.
           NEXT_PUBLIC_SENTIA_ACCOUNTS: ${{ vars.NEXT_PUBLIC_SENTIA_ACCOUNTS }}
           # Optional "Continue with Google / Apple" buttons (public client ids; see UPLOAD_STEPS.md).
           NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}

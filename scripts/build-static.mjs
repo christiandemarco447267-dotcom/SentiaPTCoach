@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Static export build (→ ./out) for:
-//   - Firebase Hosting / any static host at the domain root: `npm run build:firebase`
+//   - any static host at the domain root: `npm run build:static`
 //   - the Capacitor app-store bundle: `npm run build:mobile` (passes --target=native), which
 //     exports with NO base path (the app is served from capacitor://localhost/ and
 //     https://localhost/), flags the bundle as native, and drops web-only files.
@@ -8,7 +8,7 @@
 //
 // `output: "export"` can't include the server-only API routes (/api/market,
 // /api/health — they read the request / are force-dynamic) or the proxy
-// (security headers; firebase.json sets those instead). The app is client-first,
+// (security headers; the static host must set those itself). The app is client-first,
 // so we move them aside for this build only and always restore them.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";

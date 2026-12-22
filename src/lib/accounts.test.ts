@@ -45,12 +45,11 @@ const NOW = Date.UTC(2026, 10, 26, 15, 0, 0);
 const account = { id: "u_abcdefghijklmnopqrst", email: "ana@example.com", name: "", createdAt: "2026-11-26T15:00:00.000Z", hasPassword: true, providers: [], passkeys: [] };
 const session = (remember: boolean, expiresAt = NOW + 3600_000): StoredSession => ({ token: "t".repeat(43), expiresAt, remember, account });
 
-test("account provider: Firebase wins, else the Sentia API (unless switched off)", () => {
-  assert.equal(resolveAccountProvider({ firebase: true, apiUrl: "https://api.example" }), "firebase");
-  assert.equal(resolveAccountProvider({ firebase: false, apiUrl: "https://sentia-api.sentiacoach.workers.dev" }), "sentia");
-  assert.equal(resolveAccountProvider({ firebase: false, apiUrl: "" }), "sentia", "falls back to the built-in api.sentiacoach.com");
-  assert.equal(resolveAccountProvider({ firebase: false, apiUrl: undefined }), "sentia");
-  assert.equal(resolveAccountProvider({ firebase: false, apiUrl: "https://api.example", sentiaAccounts: "off" }), "none");
+test("account provider: the Sentia API (unless switched off)", () => {
+  assert.equal(resolveAccountProvider({ apiUrl: "https://sentia-api.sentiacoach.workers.dev" }), "sentia");
+  assert.equal(resolveAccountProvider({ apiUrl: "" }), "sentia", "falls back to the built-in api.sentiacoach.com");
+  assert.equal(resolveAccountProvider({ apiUrl: undefined }), "sentia");
+  assert.equal(resolveAccountProvider({ apiUrl: "https://api.example", sentiaAccounts: "off" }), "none");
 });
 
 test("Google / Apple buttons only appear when configured, and never in the native build", () => {

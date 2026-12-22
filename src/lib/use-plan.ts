@@ -1,7 +1,7 @@
 "use client";
 
 // usePlan(): the current plan and what it unlocks. The plan comes from the signed-in Sentia
-// account (the Worker's /auth/me returns it); guests and Firebase builds are on Free.
+// account (the Worker's /auth/me returns it); guests are on Free.
 import { useEffect, useSyncExternalStore } from "react";
 import { ACCOUNT_PROVIDER } from "./account-provider";
 import { purchasesAllowed } from "./billing-client";

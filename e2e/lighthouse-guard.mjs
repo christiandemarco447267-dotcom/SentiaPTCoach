@@ -4,7 +4,7 @@
 //
 // Serves ./out locally the way the Cloudflare edge does (brotli, 1-year cache on /_next/static), runs
 // mobile Lighthouse (performance only, simulated throttling = PageSpeed Insights' settings) RUNS times
-// per route and fails when the MEDIAN score of any route is below MIN_SCORE.
+// per route (after one uncounted warm-up run) and fails when the MEDIAN score of any route is below MIN_SCORE.
 // The Sentia API and third-party hosts are blocked so the score measures the site itself and doesn't
 // depend on the network. Env: ROUTES (default /app/,/app/trade/), RUNS (3), MIN_SCORE (80),
 // CHROME_PATH (Chrome/Chromium binary; chrome-launcher finds an installed Chrome otherwise),
@@ -74,23 +74,27 @@ const chrome = await chromeLauncher.launch({
   chromeFlags: ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
 });
 
+const lhOptions = {
+  port: chrome.port,
+  output: "json",
+  logLevel: "error",
+  onlyCategories: ["performance"],
+  formFactor: "mobile",
+  screenEmulation: { mobile: true, width: 412, height: 823, deviceScaleFactor: 1.75, disabled: false },
+  throttlingMethod: "simulate",
+  blockedUrlPatterns: BLOCK,
+};
+
 const results = [];
 let failed = false;
 try {
+  // One uncounted warm-up run: the first Lighthouse pass in a fresh Chrome is consistently slower
+  // (cold V8 / disk caches) and would add noise to the first route's median.
+  await lighthouse(`${origin}${ROUTES[0]}`, lhOptions);
   for (const route of ROUTES) {
     const runs = [];
     for (let i = 0; i < RUNS; i++) {
-      const r = await lighthouse(`${origin}${route}`, {
-        port: chrome.port,
-        output: "json",
-        logLevel: "error",
-        onlyCategories: ["performance"],
-        formFactor: "mobile",
-        screenEmulation: { mobile: true, width: 412, height: 823, deviceScaleFactor: 1.75, disabled: false },
-        throttlingMethod: "simulate",
-        blockedUrlPatterns: BLOCK,
-        disableStorageReset: false,
-      });
+      const r = await lighthouse(`${origin}${route}`, lhOptions);
       const lhr = r.lhr;
       if (lhr.runtimeError) console.error(`${route} run ${i + 1}: ${lhr.runtimeError.code} ${lhr.runtimeError.message}`);
       const a = lhr.audits;

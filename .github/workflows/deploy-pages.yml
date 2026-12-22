@@ -36,7 +36,7 @@ jobs:
         # Best-effort auto-enable. Works once the repo is public (the token can
         # then create the Pages site); harmless no-op otherwise thanks to
         # continue-on-error, in which case Pages must be enabled once in Settings.
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
         continue-on-error: true
         with:
           enablement: true

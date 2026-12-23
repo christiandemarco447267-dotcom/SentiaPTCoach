@@ -108,6 +108,10 @@ function concentrationReply(question: string, ctx: CoachContext): CoachReply {
   const asked = SECTOR_WORDS.find(([re]) => re.test(q))?.[1];
   const weights = sectorWeights(positions(summary));
   const top = weights[0];
+  if (!top) {
+    // Holdings exist, so sectorWeights always returns at least one sector; kept as a safe fallback.
+    return { intent: "concentration", text: "You don't hold any positions yet, so there's no concentration to worry about.", links: [{ href: "/app/trade", label: "Open Trade" }] };
+  }
   const bullets = weights.slice(0, 5).map((w) => `${w.sector}: ${pct(w.percent)} of invested (${pct((w.value / summary.total) * 100)} of total)`);
   const broad = weights.filter((w) => BROAD_FUND_SECTORS.includes(w.sector)).reduce((s, w) => s + w.percent, 0);
   const note = broad > 0 ? " Broad index funds also hold tech and every other sector inside them, so your real sector mix is more spread out than these labels suggest." : "";

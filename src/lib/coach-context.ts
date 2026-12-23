@@ -130,7 +130,7 @@ export function buildCoachContext({ state, summary, quotes, now = Date.now() }: 
     lines.push(`${NA} — not enough history recorded yet on the current price feed.`);
   } else {
     const b = benchmarkStats(segment, state.transactions);
-    lines.push(`Since ${day(b.since ?? segment[0].t)}: portfolio ${formatPercent(b.totalReturnPct, true)}, SPY ${formatPercent(b.spyReturnPct, true)}, difference ${formatPercent(b.outperformancePct, true)} (time-weighted; deposits/withdrawals excluded)`);
+    lines.push(`Since ${day(b.since ?? segment[0]?.t ?? "")}: portfolio ${formatPercent(b.totalReturnPct, true)}, SPY ${formatPercent(b.spyReturnPct, true)}, difference ${formatPercent(b.outperformancePct, true)} (time-weighted; deposits/withdrawals excluded)`);
     lines.push(`Max drawdown: ${formatPercent(b.maxDrawdownPct)}`);
     lines.push(`Win rate on closed trades: ${b.winRate.percent === null ? NA : `${formatPercent(b.winRate.percent)} (${b.winRate.wins} of ${b.winRate.closed})`}${b.winRate.breakeven ? `; ${b.winRate.breakeven} break-even sell(s) not counted` : ""}`);
   }

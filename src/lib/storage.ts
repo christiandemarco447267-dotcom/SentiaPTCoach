@@ -42,8 +42,8 @@ export function newId(): string {
   } else {
     for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
   }
-  bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
-  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40; // version 4 (bytes has 16 entries)
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80; // variant
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"));
   return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex
     .slice(8, 10)
@@ -52,14 +52,14 @@ export function newId(): string {
 
 export function createInitialState(): AppState {
   const created = nowIso();
-  const seedHoldings = [
+  const seedHoldings: { symbol: "VTI" | "VXUS" | "BND"; shares: number; avgCost: number }[] = [
     { symbol: "VTI", shares: 42, avgCost: 245.5 },
     { symbol: "VXUS", shares: 55, avgCost: 58.2 },
     { symbol: "BND", shares: 40, avgCost: 72.1 },
   ];
   // A starter thesis for each seeded holding so the demo shows the linkage
   // (and the "thesis coverage" insight) working out of the box.
-  const seedTheses: Record<string, Pick<Thesis, "title" | "rationale" | "risks" | "conviction">> = {
+  const seedTheses: Record<(typeof seedHoldings)[number]["symbol"], Pick<Thesis, "title" | "rationale" | "risks" | "conviction">> = {
     VTI: {
       title: "Own the entire US market",
       rationale:

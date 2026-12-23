@@ -77,7 +77,7 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   }
   if (lines.length < maxLines && line) lines.push(line);
   if (lines.length === maxLines && words.join(" ") !== lines.join(" ")) {
-    let last = lines[maxLines - 1];
+    let last = lines[maxLines - 1] ?? "";
     while (ctx.measureText(`${last}…`).width > maxWidth && last.length) last = last.slice(0, -1);
     lines[maxLines - 1] = `${last}…`;
   }

@@ -30,7 +30,8 @@ export function weekKey(t: number | Date): string {
 
 /** Start (inclusive) and end (exclusive) of the week with this key, as epoch ms. */
 export function weekRange(key: string): { start: number; end: number } {
-  const [y, m, d] = key.split("-").map(Number);
+  // Missing parts give an Invalid Date, as before (NaN instead of undefined).
+  const [y = NaN, m = NaN, d = NaN] = key.split("-").map(Number);
   const start = new Date(y, m - 1, d, 0, 0, 0, 0);
   const end = new Date(y, m - 1, d + 7, 0, 0, 0, 0); // DST-safe: calendar days, not 7×24h
   return { start: start.getTime(), end: end.getTime() };
@@ -56,8 +57,8 @@ export function weekLabel(key: string): string {
 export function periodReturns(allSnapshots: PerfSnapshot[], start: number, end: number): { returnPct: number; spyReturnPct: number } | null {
   const snapshots = feedSegment(allSnapshots);
   let first = -1;
-  for (let i = 0; i < snapshots.length; i += 1) {
-    const t = ms(snapshots[i].t);
+  for (const [i, snap] of snapshots.entries()) {
+    const t = ms(snap.t);
     if (t <= start) first = i;
     else break;
   }
@@ -65,8 +66,8 @@ export function periodReturns(allSnapshots: PerfSnapshot[], start: number, end: 
   if (first < 0) return null;
   const window = snapshots.slice(first).filter((s) => ms(s.t) < end);
   if (window.length < 2) return null;
-  const series = benchmarkSeries(window);
-  const last = series[series.length - 1];
+  const last = benchmarkSeries(window).at(-1);
+  if (!last) return null;
   return { returnPct: round2(last.portfolio - 100), spyReturnPct: round2(last.spy - 100) };
 }
 
@@ -114,8 +115,10 @@ export function buildWeeklyReport(state: AppState, key: string): ReportDraft {
 
   // ---- Best / worst closed trade ----
   const ranked = [...sells].sort((a, b) => (b.realizedGain ?? 0) - (a.realizedGain ?? 0));
-  const best = ranked.length ? tradeResult(ranked[0]) : null;
-  const worst = ranked.length > 1 ? tradeResult(ranked[ranked.length - 1]) : null;
+  const top = ranked[0];
+  const bottom = ranked[ranked.length - 1];
+  const best = top ? tradeResult(top) : null;
+  const worst = ranked.length > 1 && bottom ? tradeResult(bottom) : null;
 
   // ---- Discipline notes ----
   const notes: string[] = [];
@@ -165,7 +168,8 @@ type TipInput = {
 
 /** The built-in coach's one tip for next week: the weakest habit first. */
 export function coachTip(t: TipInput): string {
-  if (t.biases.length) return `Next week: ${BIAS_INFO[t.biases[0]].tip}`;
+  const firstBias = t.biases[0];
+  if (firstBias !== undefined) return `Next week: ${BIAS_INFO[firstBias].tip}`;
   if (t.buys > t.planned) return "Next week: before every buy, answer the three checklist questions (why, exit plan, risk). Writing the exit down first is what keeps a plan honest.";
   if (t.sells > t.reviewed) return "Next week: review each closed trade within a day. One sentence on what you'd repeat or avoid compounds faster than any single win.";
   if (t.trades > 15) return "Next week: try a cap of five trades. Fewer decisions leave more time to think each one through.";

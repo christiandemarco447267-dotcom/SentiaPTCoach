@@ -54,7 +54,8 @@ export const DISCIPLINE_BANDS = [
 ] as const;
 
 function bandFor(score: number) {
-  return DISCIPLINE_BANDS.find((b) => score >= b.min) ?? DISCIPLINE_BANDS[DISCIPLINE_BANDS.length - 1];
+  // Fallback (score below 0 or NaN): the lowest band, "Needs work" (min 0).
+  return DISCIPLINE_BANDS.find((b) => score >= b.min) ?? DISCIPLINE_BANDS[3];
 }
 
 export function gradeFor(score: number): string {
@@ -72,9 +73,10 @@ export function disciplineLabel(d: Pick<DisciplineScore, "score" | "grade">): st
 
 /** "85+ Excellent, 70–84 Strong, 50–69 Building, under 50 Needs work". */
 export function disciplineBandsText(): string {
-  return DISCIPLINE_BANDS.map((b, i) =>
-    i === 0 ? `${b.min}+ ${b.label}` : b.min === 0 ? `under ${DISCIPLINE_BANDS[i - 1].min} ${b.label}` : `${b.min}–${DISCIPLINE_BANDS[i - 1].min - 1} ${b.label}`,
-  ).join(", ");
+  return DISCIPLINE_BANDS.map((b, i) => {
+    const above = DISCIPLINE_BANDS[i - 1]; // undefined only for the first (top) band
+    return !above ? `${b.min}+ ${b.label}` : b.min === 0 ? `under ${above.min} ${b.label}` : `${b.min}–${above.min - 1} ${b.label}`;
+  }).join(", ");
 }
 
 /** Minimal record of a score, to explain what moved it after a trade. */

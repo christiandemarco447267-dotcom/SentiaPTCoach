@@ -11,7 +11,7 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
-const COLORS = ["#a78bfa", "#8b5cf6", "#6366f1", "#2dd4bf", "#34d399", "#f9a8d4", "#fde68a"];
+const COLORS = ["#a78bfa", "#8b5cf6", "#6366f1", "#2dd4bf", "#34d399", "#f9a8d4", "#fde68a"] as const;
 let running = false;
 
 /**
@@ -55,7 +55,7 @@ export function confetti(durationMs: number = CONFETTI.durationMs, count: number
     size: 5 + Math.random() * 6,
     rot: Math.random() * Math.PI,
     vr: (Math.random() - 0.5) * 0.3,
-    color: COLORS[Math.floor(Math.random() * COLORS.length)],
+    color: COLORS[Math.floor(Math.random() * COLORS.length)] ?? COLORS[0],
   }));
   const start = performance.now();
   const frame = (now: number) => {

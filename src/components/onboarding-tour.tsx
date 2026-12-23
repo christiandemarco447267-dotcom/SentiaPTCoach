@@ -42,7 +42,7 @@ function GuidedSession() {
   const [step, setStep] = useState(0);
   const [goals, setGoals] = useState<PracticeGoal[]>(() => [...(state?.profile.goals ?? [])]);
   const picks = picksForGoals(goals);
-  const [symbol, setSymbol] = useState(picks[0]);
+  const [symbol, setSymbol] = useState(picks[0] ?? "VOO"); // picksForGoals always returns 3 tickers (VOO leads the default list)
   const [amount, setAmount] = useState(() => (state ? DEFAULT_AMOUNT[assessState(state).tier] : 500));
   const [why, setWhy] = useState("");
   const [bought, setBought] = useState<{ symbol: string; shares: number; price: number } | null>(null);
@@ -91,12 +91,14 @@ function GuidedSession() {
 
   if (!state) return null;
   const S = STEPS[step];
+  if (!S) return null; // step is always 0..STEPS.length - 1
   const Icon = S.icon;
 
   const chooseGoals = (next: PracticeGoal[]) => {
     setGoals(next);
     const nextPicks = picksForGoals(next);
-    if (!nextPicks.includes(symbol)) setSymbol(nextPicks[0]);
+    const firstPick = nextPicks[0];
+    if (!nextPicks.includes(symbol) && firstPick) setSymbol(firstPick);
   };
 
   const nextFromGoal = () => {

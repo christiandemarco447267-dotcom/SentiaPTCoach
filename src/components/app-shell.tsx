@@ -354,9 +354,9 @@ function MobileDrawer({
       }
       if (e.key !== "Tab" || !drawerRef.current) return;
       const focusables = drawerRef.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled])");
-      if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
+      if (!first || !last) return; // nothing focusable
       if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();

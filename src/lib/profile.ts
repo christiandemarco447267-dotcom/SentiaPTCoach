@@ -17,7 +17,7 @@ export const FOCUS_OPTIONS: { value: FocusArea; label: string; hint: string }[] 
   { value: "explore", label: "Just exploring", hint: "Experiment and have fun" },
 ];
 
-export const AVATAR_COLORS = ["#0d9488", "#2563eb", "#0ea5e9", "#7c3aed", "#e11d48", "#f59e0b"];
+export const AVATAR_COLORS: [string, ...string[]] = ["#0d9488", "#2563eb", "#0ea5e9", "#7c3aed", "#e11d48", "#f59e0b"];
 
 export function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

@@ -217,35 +217,40 @@ export async function claimCode(kv: KVNamespace, user: UserRecord, rawCode: unkn
 
 // ---- checkout: does this friend get the $5? ----------------------------------------------
 
-export type FriendDiscount = { coupon: string; referrerUid: string; code: string } | null;
+export type FriendDiscount = { kind: "discount"; coupon: string; referrerUid: string; code: string } | { kind: "none" } | { kind: "unavailable" };
 
 /**
- * The friend discount for an Elite checkout, or null. Claims `rawCode` first when the account has none
- * yet (a code saved on the device rides along with the checkout). Never throws: any doubt → no discount.
+ * The friend discount for an Elite checkout. Claims `rawCode` first when the account has none yet
+ * (a code saved on the device rides along with the checkout). "none" = not eligible (no invite, Base,
+ * already a customer, already rewarded); "unavailable" = eligible as far as we know, but Stripe couldn't
+ * confirm it just now, so checkout must not open without it (F52). Never throws.
  */
 export async function friendDiscountFor(kv: KVNamespace, user: UserRecord, plan: unknown, rawCode: unknown, stripe: StripeCall, now: number): Promise<FriendDiscount> {
+  const none = { kind: "none" } as const;
+  let invited = false;
   try {
-    if (user.billing?.customerId) return null; // already a customer
+    if (user.billing?.customerId) return none; // already a customer
     let by = await readJsonKey<{ code: string; referrerUid: string }>(kv, byKey(user.id));
     if (!by && rawCode) {
       const claimed = await claimCode(kv, user, rawCode, now);
       if (claimed.ok) by = { code: claimed.code, referrerUid: claimed.referrerUid };
     }
-    if (!by || plan !== "elite") return null;
-    if (await kv.get(doneKey(user.id))) return null;
-    if (user.email.endsWith(".invalid")) return null;
+    if (!by || plan !== "elite") return none;
+    if (await kv.get(doneKey(user.id))) return none;
+    if (user.email.endsWith(".invalid")) return none;
+    invited = true;
     // New customer: no Stripe customer under this email with any subscription (active or not).
     const found = await stripe("GET", `/customers?email=${encodeURIComponent(user.email)}&limit=5`);
-    if (!found.ok) return null;
+    if (!found.ok) return { kind: "unavailable" };
     const customers = ((found.data.data as { id?: string }[] | undefined) ?? []).map((c) => c.id).filter((id): id is string => typeof id === "string");
     for (const id of customers) {
       const subs = await stripe("GET", `/subscriptions?customer=${encodeURIComponent(id)}&status=all&limit=1`);
-      if (!subs.ok) return null;
-      if (((subs.data.data as unknown[] | undefined) ?? []).length > 0) return null;
+      if (!subs.ok) return { kind: "unavailable" };
+      if (((subs.data.data as unknown[] | undefined) ?? []).length > 0) return none;
     }
-    return { coupon: FRIEND_COUPON, referrerUid: by.referrerUid, code: by.code };
+    return { kind: "discount", coupon: FRIEND_COUPON, referrerUid: by.referrerUid, code: by.code };
   } catch {
-    return null;
+    return invited ? { kind: "unavailable" } : none;
   }
 }
 

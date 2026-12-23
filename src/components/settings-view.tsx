@@ -23,8 +23,8 @@ import { PlanBillingPanel } from "./plan-billing";
 import { RecapEmailSettings } from "./recap-email-settings";
 import { ReferralPanel } from "./referral-panel";
 import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
+import { exportSizeWarning, importSizeError } from "@/lib/backup-file";
 
-const MAX_IMPORT_BYTES = 1_000_000;
 const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
 
 export function SettingsView() {
@@ -59,14 +59,16 @@ export function SettingsView() {
     link.click();
     // Revoking synchronously can cancel the download in Safari/Firefox.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage({ tone: "ok", text: "Backup downloaded." });
+    const warning = exportSizeWarning(json);
+    setMessage(warning ? { tone: "error", text: warning } : { tone: "ok", text: "Backup downloaded." });
   };
 
   const importData = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.size > MAX_IMPORT_BYTES) {
-      setMessage({ tone: "error", text: "File is too large (max 1 MB)." });
+    const tooLarge = importSizeError(file.size);
+    if (tooLarge) {
+      setMessage({ tone: "error", text: tooLarge });
       return;
     }
     try {
@@ -243,7 +245,7 @@ export function SettingsView() {
         </Panel>
         <Panel className="stack gap-sm">
           <strong>Import</strong>
-          <span className="small muted">Restore from a backup file (max 1 MB).</span>
+          <span className="small muted">Restore from a backup file (max 5 MB).</span>
           <button className="btn" onClick={() => fileRef.current?.click()}>
             <Upload size={16} /> Import JSON
           </button>

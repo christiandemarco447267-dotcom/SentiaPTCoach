@@ -90,6 +90,8 @@ function summary(record) {
 }
 
 const uid = await resolveUid(who);
+// A deleted account's copies are cut out of the backups and must never come back (backups.ts, bkgone:<uid>).
+if (await kvGet(`bkgone:${uid}`)) fail("This account was deleted; its backups were removed and can't be restored.");
 
 if (cmd === "days") {
   const days = [];
@@ -102,6 +104,7 @@ if (cmd === "days") {
 }
 
 const manifest = JSON.parse((await kvGet(`bk:${date}:m`)) ?? "null") ?? fail(`No backup for ${date}.`);
+if (manifest.complete === false) console.log(`Note: the ${date} backup was still running (in steps) when read; not every account may be in it yet.`);
 const chunkNo = manifest.accounts?.[uid];
 if (chunkNo === undefined) fail(`The ${date} backup doesn't hold this account.`);
 const chunk = JSON.parse((await kvGet(`bk:${date}:${chunkNo}`)) ?? "null") ?? fail("Backup chunk missing.");

@@ -319,6 +319,7 @@ export default function PrivacyPage() {
         <h2>8. How long we keep data</h2>
         <ul className="muted">
           <li>Account, passkeys and cloud save: until you delete your account (or we close it under the Terms).</li>
+          <li>Daily server backups of the cloud save: 14 days. Deleting your account removes it from them at the same time.</li>
           <li>Unconfirmed sign-ups: deleted after 7 days. Verification and reset codes: 30 minutes. Sessions: 12 hours or 30 days.</li>
           <li>Push alert subscriptions: until turned off, or 60 days without an update.</li>
           <li>Security counters: 15 minutes to 24 hours. Feedback: up to 1 year. Usage totals: about 13 months.</li>
@@ -408,7 +409,8 @@ export default function PrivacyPage() {
         <h2>12. Deleting your data and your choices</h2>
         <p className="muted">
           <strong>Settings → Delete my data</strong> permanently deletes the data on that device and, if you’re signed in, your account, its passkeys, its cloud
-          save and its backup from our servers, and cancels an active subscription. You can also follow the steps on{" "}
+          save, its backup and its copies in our daily backups from our servers, and cancels an active subscription. If the cancellation can’t be
+          confirmed with our payment provider, nothing is deleted yet and you’re asked to try again. You can also follow the steps on{" "}
           <Link href="/delete-account">Delete your data</Link> or email <a href={supportMailto("Delete my Sentia account")}>{SUPPORT_EMAIL}</a>. Use{" "}
           <strong>Export JSON</strong> in Settings first if you want a copy. Stripe keeps payment records it must keep by law.
         </p>

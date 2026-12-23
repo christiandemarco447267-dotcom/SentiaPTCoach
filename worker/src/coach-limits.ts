@@ -3,10 +3,17 @@
 //           plus the per-network guard (COACH_DAILY_LIMIT_PER_IP) and the whole-site cap.
 //   base / elite → "unlimited": a fair-use ceiling per account (COACH_DAILY_LIMIT_PAID, default 200),
 //           not counted against the whole-site free cap.
+//
+// F23 (Dec 23, 2026): the per-network guard now applies to guests only. A signed-in free account already
+// has its own 5-a-day counter (and sign-ups are capped per network), so a classroom or office of free
+// accounts on one Wi-Fi no longer runs out together. Guests may use at most half of the whole-site free
+// cap, so signed-in members always keep the other half. When the site cap is reached the owner is alerted
+// (/admin/errors + email), since raising COACH_DAILY_LIMIT_TOTAL is a cost decision.
 import { intVar, type Env } from "./env";
 import { dayKey } from "./http";
 import { FREE_COACH_PER_DAY, PAID_COACH_FAIR_USE, type PlanId } from "./plans";
 import { ipBucket, kvCounter } from "./ratelimit";
+import { reportServerIssue } from "./ops";
 
 export type CoachQuota = { ok: boolean; plan: PlanId; used: number; limit: number; error?: string; upgrade?: boolean };
 
@@ -37,13 +44,21 @@ export async function takeCoachQuestion(env: Env, kv: KVNamespace, ip: string, u
     return { ok: false, plan, used: mine.count, limit, error, upgrade: plan === "free" };
   }
   if (plan === "free") {
-    // Guard against many free accounts (or guests) on one network, and keep the whole-site cost cap.
-    const perIp = intVar(env.COACH_DAILY_LIMIT_PER_IP, 30, 1, 10_000);
-    const net = await kvCounter(kv, await ipBucket(ip, "coach", now), perIp, 86_400);
-    if (!net.ok) return { ok: false, plan, used: mine.count, limit, error: "Daily AI coach limit reached. The built-in coach still works.", upgrade: true };
     const total = intVar(env.COACH_DAILY_LIMIT_TOTAL, 500, 1, 1_000_000);
+    const resting = { ok: false, plan, used: mine.count, limit, error: "The AI coach is resting for today. The built-in coach still works." };
+    if (!uid) {
+      // Guests: one shared allowance per network, and at most half of the whole-site free cap.
+      const perIp = intVar(env.COACH_DAILY_LIMIT_PER_IP, 30, 1, 10_000);
+      const net = await kvCounter(kv, await ipBucket(ip, "coach", now), perIp, 86_400);
+      if (!net.ok) return { ok: false, plan, used: mine.count, limit, error: "Daily AI coach limit reached. The built-in coach still works.", upgrade: true };
+      const guests = await kvCounter(kv, `rl:coach-guest-total:${dayKey(now)}`, Math.max(1, Math.floor(total / 2)), 86_400);
+      if (!guests.ok) return { ...resting, error: "Today's free AI coach chats for guests are used up. Sign in for your own daily chats; the built-in coach still works." };
+    }
     const all = await kvCounter(kv, `rl:coach-total:${dayKey(now)}`, total, 86_400);
-    if (!all.ok) return { ok: false, plan, used: mine.count, limit, error: "The AI coach is resting for today. The built-in coach still works." };
+    if (!all.ok) {
+      await reportServerIssue(env, "coach", "Free AI coach daily site cap reached", `COACH_DAILY_LIMIT_TOTAL=${total}`, now).catch(() => undefined);
+      return resting;
+    }
   }
   return { ok: true, plan, used: mine.count, limit };
 }

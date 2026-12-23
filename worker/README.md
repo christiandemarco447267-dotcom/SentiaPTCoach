@@ -153,7 +153,7 @@ accounts keep working but **new email + password sign-ups are paused** (no unver
 | `POST /auth/signup`, `POST /auth/signin` | Email + password. Passwords are hashed with PBKDF2-SHA256 (100,000 iterations — the Workers maximum — and a random salt per user). Sign-up creates an **unverified** account and emails a code + link; no session until confirmed. Signing in to an unconfirmed account answers `403 { needsVerification }` (and sends a fresh code if the last one expired). |
 | `POST /auth/verify`, `POST /auth/verify/resend` | Confirm with `{ email, code }` or `{ token }` (from the link) → session. Codes and links: 30 minutes, single use, stored as salted hashes, 5 wrong codes then a new email is needed. Resend: 1 per 60 s and 5 per 24 h per address; same answer for unknown addresses. |
 | `POST /auth/password/forgot`, `/check`, `/reset` | Password reset by email (same code + link, same limits). Always the same answer whether or not the account exists. A reset ends every existing session and confirms the email. |
-| `POST /auth/signout`, `GET /auth/me`, `POST /auth/delete` | Sessions are random bearer tokens; only their SHA-256 is stored. "Remember me" = 30 days, otherwise 12 hours. Delete removes the account, its cloud save and its backup copy. |
+| `POST /auth/signout`, `GET /auth/me`, `POST /auth/delete` | Sessions are random bearer tokens; only their SHA-256 is stored. "Remember me" = 30 days, otherwise 12 hours. Delete cancels the Stripe subscription first (and stops with 502 `billingPending` if Stripe can't confirm it), then removes the account, its cloud save, its backup copy and its copies in the daily backups. |
 | `POST /auth/passkey/*` | Face ID / Touch ID / fingerprint / Windows Hello (WebAuthn passkeys, via `@simplewebauthn/server`). Passkeys are tied to the site's domain: `sentiacoach.com` (works on `www.` too), the `github.io` site, or `localhost`. |
 | `GET /auth/providers`, `POST /auth/oauth/nonce`, `POST /auth/oauth/verify` | "Continue with Google / Apple". The ID token's signature is checked against Google's / Apple's published keys (cached for an hour), plus issuer, audience, expiry and a one-time nonce. Off until `GOOGLE_CLIENT_ID` / `APPLE_SERVICES_ID` are set as Worker variables (Cloudflare dashboard or `wrangler secret put`; not in `wrangler.toml`, so deploys never blank them). |
 | `GET/POST /account/state`, `GET/POST /account/backup` | Each account's saved progress (max 1 MB). Saves carry a revision number, so one device can't overwrite newer progress from another without the older copy being kept in the backup slot. |
@@ -205,7 +205,9 @@ link and `List-Unsubscribe` / `List-Unsubscribe-Post` headers (RFC 8058). Links 
 Limits (Resend free: 100/day, 3,000/month shared with every other Sentia email): at most 15 per cron run
 (one Resend batch call), 60 a day, 1,500 a month. Accounts that don't fit wait for the next run; inactive
 (45+ days), unverified and deleted accounts are skipped. KV: toggle = 1 write; each run ≤ 2 writes
-(`recap:wk:<Saturday>` progress + `recap:mo:<YYYY-MM>` count).
+(`recap:wk:<Saturday>` progress + `recap:mo:<YYYY-MM>` count). So about 120 people get a recap per weekend;
+whoever has waited longest goes first, so nobody misses out week after week. On a paid Resend plan, raise
+the caps with the vars `RECAP_PER_RUN` (max 100), `RECAP_PER_DAY` and `RECAP_PER_MONTH` (no code change).
 
 Owner tools (Bearer `ADMIN_TOKEN`): `GET /admin/recap/preview?email=…[&format=html]` (dry run, sends nothing),
 `POST /admin/recap/test {"email":…}` (one recap to that account's own address, or `"to":"owner"` for the owner inbox; 5/day), `POST /admin/recap/run
@@ -241,6 +243,11 @@ hashed anonymous account id. The Worker emails `christian@sentiacoach.com` (over
 `ERROR_ALERT_TO` var) through Resend (`RESEND_API_KEY`) at most once per error per hour and at most
 25 alerts a day; a message starting with "SENTIA TEST" gets a TEST subject. Counts are kept in memory
 and folded into one KV summary (2 KV writes per alert, plus at most one flush per instance per 10 min).
+
+Server-side problems use the same pipeline (path `/worker/<area>`, release `worker`): a Stripe access
+event that changed no account (`billing`), a deletion Stripe wouldn't confirm (`deletion`), a daily backup
+step that failed or a day still unfinished 12 hours later (`backup`), the free AI coach's site cap being
+reached (`coach`). The app also reports a 5xx from the account / billing API.
 
 Read the rolling summary (last 7 days, 40 errors max):
 
@@ -287,6 +294,11 @@ For local secrets during `wrangler dev`, create a `.dev.vars` file (git-ignored)
 - Market state comes from Finnhub's market-status endpoint when a key is set; otherwise from the New
   York clock, which doesn't know market holidays.
 - Yahoo's chart API is unofficial and may change or block requests without notice.
-- KV counters are approximate under heavy simultaneous use.
+- KV counters (rate limits, coach allowances) are approximate under heavy simultaneous use. League
+  changes and daily usage totals are exact: they run one at a time in Durable Objects (`LeagueRoom`,
+  `DayTally`, SQLite-backed, free plan) and are written through to KV.
+- Daily backups run in steps of 200 accounts per cron invocation (each under Cloudflare's 1,000
+  KV-operation limit), chunks are measured in UTF-8 bytes and kept under 20 MB, 14 days are kept, and a
+  deleted account is cut out of every day right away (`bkgone:<uid>` tombstone blocks restores).
 - The free plan allows 1,000 KV writes per day (feedback, usage batches and AI-coach counters all
   write). If you outgrow it, Workers Paid ($5/month) raises it to 1 million per month.

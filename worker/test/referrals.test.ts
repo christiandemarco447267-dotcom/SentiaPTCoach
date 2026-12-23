@@ -259,7 +259,7 @@ describe("checkout with an invite", () => {
     expect(sess["subscription_data[metadata][ref_code]"]).toBe(code);
   });
 
-  it("no friend discount when the email already has a Stripe subscription, or when Stripe refuses the coupon (checkout still works)", async () => {
+  it("no friend discount when the email already has a Stripe subscription", async () => {
     const env = makeEnv({ ...STRIPE });
     const s = new FakeStripe();
     const ana = await account(env, "ana@example.com");
@@ -271,15 +271,50 @@ describe("checkout with an invite", () => {
     await call(env, s, "/billing/checkout", { token: ben.token, body: { plan: "elite" } });
     expect(s.sessions[0]!["discounts[0][coupon]"]).toBeUndefined();
     expect(s.sessions[0]!["metadata[ref]"]).toBeUndefined();
+  });
 
+  it("F52: when Stripe refuses the advertised coupon, no full-price checkout opens silently; the friend chooses", async () => {
+    const env = makeEnv({ ...STRIPE });
+    const s = new FakeStripe();
+    const ana = await account(env, "ana@example.com");
+    const code = (await call(env, s, "/referrals/me", { method: "GET", token: ana.token })).body.code;
     const cleo = await account(env, "cleo@example.com");
     await call(env, s, "/referrals/claim", { token: cleo.token, body: { code } });
     s.failCheckoutWithDiscount = true;
     const res = await call(env, s, "/billing/checkout", { token: cleo.token, body: { plan: "elite" } });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ discountUnavailable: true });
+    expect(res.body.url).toBeUndefined();
+    // Before the fix a second checkout without the coupon (and without the referral) was created here.
+    expect(s.sessions).toHaveLength(0);
+    // The friend explicitly continues at the regular price.
+    const full = await call(env, s, "/billing/checkout", { token: cleo.token, body: { plan: "elite", skipDiscount: true } });
+    expect(full.status).toBe(200);
     expect(s.sessions.at(-1)!["discounts[0][coupon]"]).toBeUndefined();
     expect(s.sessions.at(-1)!.allow_promotion_codes).toBe("true");
-    expect(s.sessions.at(-1)!["metadata[ref]"]).toBeUndefined();
+    // Once Stripe takes the coupon again, the discount is back on.
+    s.failCheckoutWithDiscount = false;
+    const again = await call(env, s, "/billing/checkout", { token: cleo.token, body: { plan: "elite" } });
+    expect(again.status).toBe(200);
+    expect(s.sessions.at(-1)!["discounts[0][coupon]"]).toBe(FRIEND_COUPON);
+  });
+
+  it("F52: an invite whose eligibility Stripe can't confirm right now doesn't silently become a full-price checkout", async () => {
+    const env = makeEnv({ ...STRIPE });
+    const s = new FakeStripe();
+    const ana = await account(env, "ana@example.com");
+    const code = (await call(env, s, "/referrals/me", { method: "GET", token: ana.token })).body.code;
+    const dee = await account(env, "dee@example.com");
+    await call(env, s, "/referrals/claim", { token: dee.token, body: { code } });
+    const down = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/v1/customers")) return new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 });
+      return s.fetch(input, init);
+    }) as typeof fetch;
+    const res = await handle(req("/billing/checkout", { token: dee.token, body: JSON.stringify({ plan: "elite" }) }), env, ctx, down, NOW);
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as any).discountUnavailable).toBe(true);
+    expect(s.sessions).toHaveLength(0);
   });
 });
 

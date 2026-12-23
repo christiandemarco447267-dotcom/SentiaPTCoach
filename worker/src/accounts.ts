@@ -10,7 +10,7 @@
 //   POST /auth/password/reset            { token, password } | { email, code, password } → { ok, email } (all old sessions end)
 //   POST /auth/signout                   (Bearer)                              → { ok }
 //   GET  /auth/me                        (Bearer)                              → { account, session }
-//   POST /auth/delete                    (Bearer) { password }                 → deletes account + cloud save
+//   POST /auth/delete                    (Bearer) { password }                 → deletes account, cloud save, backups (502 billingPending if Stripe can't confirm the cancel)
 //   POST /auth/passkey/register/options  (Bearer)                              → { challengeId, options }
 //   POST /auth/passkey/register/verify   (Bearer) { challengeId, response, name? }
 //   POST /auth/passkey/login/options                                           → { challengeId, options }
@@ -36,7 +36,6 @@ import {
   clearFailedSignIns,
   createSession,
   createUser,
-  deleteUserRecords,
   failedSignIns,
   findUserByEmail,
   getUser,
@@ -56,13 +55,10 @@ import {
   verifyPassword,
   type UserRecord,
 } from "./auth";
-import { deleteAccountState, readBackup, readState, saveState, STATE_MAX_BYTES, validatePayload, writeBackup, type StatePayload, type StateRecord } from "./account-state";
+import { readBackup, readState, saveState, STATE_MAX_BYTES, validatePayload, writeBackup, type StatePayload, type StateRecord } from "./account-state";
 import { absorbSnapshot, appendRecords, cleanRecord, judgeSnapshot, logKey, logStamp, mergeLogIntoState, parseLog, readLog, RECORDS_PER_REQUEST, seedLogFromState, writeLog, type LogDoc, type LogRecord } from "./trade-log";
 import { errorJson, json, readJson } from "./http";
-import { cancelSubscriptionForDeletedAccount } from "./billing";
-import { dropRecapSubscription } from "./recap";
-import { deleteReferralData } from "./referrals";
-import { leaveAllLeagues, savedLeagueCodes } from "./leagues";
+import { deleteAccountEverywhere } from "./account-deletion";
 import { emailConfigured, passwordResetEmail, sendEmail, verificationEmail } from "./mailer";
 import {
   challengeLink,
@@ -454,14 +450,10 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     } else if (now - session.createdAt > RECENT_SIGNIN_MS) {
       return errorJson(401, "For your security, sign out and sign in again, then delete your account within 15 minutes.", cors);
     }
-    await cancelSubscriptionForDeletedAccount(env, kv, user, f);
-    await deleteReferralData(kv, user.id).catch(() => undefined);
-    // Remove this account's row from every friend league it was in (codes come from its cloud copy).
-    await leaveAllLeagues(kv, user.id, await savedLeagueCodes(kv, user.id)).catch(() => undefined);
-    await deleteAccountState(kv, user.id);
-    await dropRecapSubscription(kv, user.id).catch(() => undefined);
-    await deleteUserRecords(kv, user, token);
-    return json({ ok: true }, 200, cors);
+    // Billing is stopped (and confirmed) before anything is removed; see account-deletion.ts.
+    const result = await deleteAccountEverywhere(env, kv, user, token, now, f);
+    if (!result.ok) return json({ error: result.error, billingPending: true }, 502, noStore(cors));
+    return json({ ok: true, canceledSubscriptions: result.canceledSubscriptions }, 200, noStore(cors));
   }
 
   if (path === "/auth/passkey/register/options" && method === "POST") {

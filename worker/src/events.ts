@@ -73,10 +73,23 @@ export function mergeCounts(base: DayCounts, add: { events: Record<string, numbe
   return { day: base.day, events, pages };
 }
 
-/** One read + one write per batch (KV free tier allows 1,000 writes/day). Counts are approximate under concurrency. */
+/** Flush a day's running total to KV at most this often (KV free plan: 1,000 writes a day). */
+export const TALLY_FLUSH_MS = 10 * 60_000;
+
+/**
+ * Count a batch. With the DAY_TALLY Durable Object bound, every batch is added inside that day's
+ * object, one after another, so simultaneous reports can't overwrite each other (F24); the object
+ * writes the running total to KV at most every TALLY_FLUSH_MS. Without it (tests, local dev): one
+ * KV read + write per batch, approximate under concurrency.
+ */
 export async function recordBatch(env: Env, add: { events: Record<string, number>; pages: Record<string, number> }, now: number): Promise<void> {
   if (!env.SENTIA_KV) throw new Error("storage not configured");
   const day = dayKey(now);
+  if (env.DAY_TALLY) {
+    const res = await env.DAY_TALLY.get(env.DAY_TALLY.idFromName(day)).fetch(`https://day-tally/${day}`, { method: "POST", body: JSON.stringify({ add, now }) });
+    if (!res.ok) throw new Error(`day tally ${res.status}`);
+    return;
+  }
   const key = `ev:${day}`;
   const existing = (await env.SENTIA_KV.get(key, "json")) as DayCounts | null;
   const merged = mergeCounts(existing ?? { day, events: {}, pages: {} }, add);
@@ -88,8 +101,65 @@ export async function readStats(env: Env, days: number, now: number): Promise<Da
   const out: DayCounts[] = [];
   for (let i = 0; i < days; i += 1) {
     const day = dayKey(now - i * 86_400_000);
-    const doc = (await env.SENTIA_KV.get(`ev:${day}`, "json")) as DayCounts | null;
+    let doc = (await env.SENTIA_KV.get(`ev:${day}`, "json")) as DayCounts | null;
+    // Today (and yesterday, until its last flush) can be newer in the tally than in KV.
+    if (env.DAY_TALLY && i < 2) {
+      const res = await env.DAY_TALLY.get(env.DAY_TALLY.idFromName(day)).fetch(`https://day-tally/${day}`).catch(() => null);
+      if (res?.ok) doc = ((await res.json()) as DayCounts | null) ?? doc;
+    }
     out.push(doc ?? { day, events: {}, pages: {} });
   }
   return out;
+}
+
+type TallyStorage = {
+  get<T>(key: string): Promise<T | undefined>;
+  put<T>(key: string, value: T): Promise<void>;
+  setAlarm?(at: number): Promise<void>;
+  getAlarm?(): Promise<number | null>;
+};
+
+/** One analytics day's counter (Durable Object named by the day). Adds run one after another. */
+export class DayTally {
+  private queue: Promise<unknown> = Promise.resolve();
+  constructor(
+    private readonly state: { storage: TallyStorage },
+    private readonly env: Env,
+  ) {}
+
+  private async load(day: string): Promise<DayCounts> {
+    const own = await this.state.storage.get<DayCounts>("counts");
+    if (own) return own;
+    // First batch of the day on this object: start from whatever KV already holds (older Worker versions).
+    const kvDoc = this.env.SENTIA_KV ? ((await this.env.SENTIA_KV.get(`ev:${day}`, "json")) as DayCounts | null) : null;
+    return kvDoc ?? { day, events: {}, pages: {} };
+  }
+
+  async flush(day?: string): Promise<void> {
+    const counts = await this.state.storage.get<DayCounts>("counts");
+    if (!counts || !this.env.SENTIA_KV || (day && counts.day !== day)) return;
+    await this.env.SENTIA_KV.put(`ev:${counts.day}`, JSON.stringify(counts), { expirationTtl: 400 * 86_400 });
+    await this.state.storage.put("flushedAt", Date.now());
+  }
+
+  async alarm(): Promise<void> {
+    await this.flush();
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const day = new URL(request.url).pathname.slice(1);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return new Response("bad request", { status: 400 });
+    if (request.method === "GET") return Response.json((await this.state.storage.get<DayCounts>("counts")) ?? null);
+    const body = (await request.json()) as { add: { events: Record<string, number>; pages: Record<string, number> } };
+    const run = this.queue.then(async () => {
+      const merged = mergeCounts(await this.load(day), body.add);
+      await this.state.storage.put("counts", merged);
+      const storage = this.state.storage;
+      if (storage.setAlarm && storage.getAlarm && (await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + TALLY_FLUSH_MS);
+      return merged;
+    });
+    this.queue = run.catch(() => undefined);
+    await run;
+    return new Response(null, { status: 204 });
+  }
 }

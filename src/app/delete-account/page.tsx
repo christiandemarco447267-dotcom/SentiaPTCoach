@@ -45,6 +45,11 @@ export default function DeleteAccountPage() {
             leagues. A league&apos;s name stays for its remaining members.
           </li>
           <li>
+            <strong>Paid plan and backups:</strong> an active subscription is cancelled first, and your account is only deleted once
+            our payment provider confirms the cancellation (if it can&apos;t, nothing is deleted and the app tells you to try again or
+            cancel in Manage billing). Your account is also removed from our daily server backups, which are otherwise kept for 14 days.
+          </li>
+          <li>
             <strong>Not linked to you, so nothing to delete:</strong> anonymous daily usage totals (no IDs are stored) and
             AI coach questions (not stored by Sentia).
           </li>

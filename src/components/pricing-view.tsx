@@ -109,15 +109,20 @@ export function PricingView() {
     };
   }, [signedIn, purchasable]);
 
+  // The invite's $5 couldn't be applied (Stripe refused it or couldn't confirm it): checkout didn't open.
+  const [discountRetry, setDiscountRetry] = useState<Exclude<PlanId, "free"> | null>(null);
+
   const go = async (run: () => Promise<string>, which: PlanId | "portal") => {
     setBusy(which);
     setMessage("");
+    setDiscountRetry(null);
     try {
       const url = await run();
       if (!isStripeUrl(url)) throw new BillingError("Something went wrong. Please try again.", "failed");
       window.location.assign(url);
     } catch (error) {
       if (error instanceof BillingError && error.kind === "launching-soon") setAvailability("launching-soon");
+      if (error instanceof BillingError && error.kind === "discount-unavailable" && which !== "portal" && which !== "free") setDiscountRetry(which);
       setMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
       setBusy(null);
     }
@@ -151,6 +156,16 @@ export function PricingView() {
       {message && message !== LAUNCHING_SOON ? (
         <p className="form-error" role="alert" style={{ textAlign: "center" }}>
           {message}
+        </p>
+      ) : null}
+      {discountRetry ? (
+        <p className="row wrap gap-sm" style={{ justifyContent: "center" }}>
+          <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => go(() => startCheckout(discountRetry), discountRetry)}>
+            Try the discount again
+          </button>
+          <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => go(() => startCheckout(discountRetry, { skipDiscount: true }), discountRetry)} data-testid="skip-discount">
+            Continue at the regular price
+          </button>
         </p>
       ) : null}
 

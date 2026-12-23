@@ -18,7 +18,7 @@
 //   /leagues, /leagues/*  friend leagues for signed-in accounts (create/join by code, leaderboards) — see leagues.ts
 //   /auth/* and /account/*  accounts (email + password, passkeys) and per-account cloud save — see accounts.ts
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
-//   cron 17 7 * * *       daily account backups, 14 days kept (backups.ts; restore: scripts/restore-backup.mjs)
+//   cron (every trigger)  daily account backups in steps, 14 days kept (backups.ts; restore: scripts/restore-backup.mjs)
 //   /account/recap, /recap/unsubscribe, /admin/recap/*  opt-in weekly trade recap email — see recap.ts
 //   cron 0 13-16 * * SAT,SUN  weekly recap batch (Sat + Sun 8–11 AM ET, capped for Resend's free plan)
 import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
@@ -33,7 +33,8 @@ import { deleteRecord, pushConfigured, runAlertCron, saveRecord, validateSubscri
 import { parseQuery, searchSymbols } from "./search";
 import { handleAccountRoute } from "./accounts";
 import { handleLeagueRoute } from "./leagues";
-import { BACKUP_CRON, runDailyBackup } from "./backups";
+import { BACKUP_CRON, runBackupStep } from "./backups";
+import { reportServerIssue } from "./ops";
 import { handleRecapRoute, isRecapCron, runRecapBatch } from "./recap";
 import { emailConfigured } from "./mailer";
 import { handleBillingRoute, stripeCaller, stripeConfigured } from "./billing";
@@ -311,19 +312,33 @@ export async function scheduled(env: Env, f: typeof fetch = fetch, now: number =
   );
 }
 
+/** One backup step; a failed step or a day still unfinished in the evening is raised to the owner. */
+export async function backupStep(env: Env, kv: KVNamespace, now: number = Date.now(), f: typeof fetch = fetch): Promise<void> {
+  try {
+    const r = await runBackupStep(kv, now);
+    if (r.step > 0 && (r.migrated || r.deleted || r.purged || !r.complete)) console.log("daily backup step", JSON.stringify(r));
+    // 12 hours after the start every step should long be done: say so once an hour.
+    if (!r.complete && new Date(now).getUTCHours() === 19 && new Date(now).getUTCMinutes() < 15) {
+      await reportServerIssue(env, "backup", "Daily backup still not complete after 12 hours", `${r.date}: ${r.accounts} accounts in ${r.step} steps`, now, f);
+    }
+  } catch (error) {
+    await reportServerIssue(env, "backup", "Daily backup step failed", error instanceof Error ? error.message : String(error), now, f);
+  }
+}
+
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return handle(request, env, ctx);
   },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    if (controller.cron === BACKUP_CRON) {
-      if (env.SENTIA_KV) ctx.waitUntil(runDailyBackup(env.SENTIA_KV).then((r) => console.log("daily backup", JSON.stringify(r))));
-      return;
-    }
     if (isRecapCron(controller.cron)) {
       ctx.waitUntil(runRecapBatch(env).then(() => undefined));
       return;
     }
+    // Daily backups run in steps (one per invocation, under the 1,000 KV-operation limit): the 07:15
+    // 15-minute trigger starts the day, each later one continues it, then it costs one read (backups.ts).
+    if (env.SENTIA_KV) ctx.waitUntil(backupStep(env, env.SENTIA_KV));
+    if (controller.cron === BACKUP_CRON) return;
     ctx.waitUntil(scheduled(env).then(() => undefined));
   },
 } satisfies ExportedHandler<Env>;

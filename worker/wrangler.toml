@@ -1,7 +1,8 @@
 # Sentia pilot backend — Cloudflare Worker.
 # Step-by-step deploy instructions: see README.md in this folder.
 name = "sentia-api"
-main = "src/index.ts"
+# Entry module: the handler + Durable Object classes only (src/worker.ts); src/index.ts holds the routes.
+main = "src/worker.ts"
 compatibility_date = "2025-09-01"
 workers_dev = true
 keep_vars = true
@@ -53,9 +54,26 @@ VAPID_SUBJECT = "mailto:support@sentiacoach.com"
 binding = "SENTIA_KV"
 id = "dfbbbd6b3d264379aaf66977286b98e2"
 
+# Durable Objects (SQLite-backed, available on Workers Free): changes to one friend league run one at a
+# time in its own object (no lost joins), and each analytics day is counted in one object (no lost
+# page views). Both write their results through to SENTIA_KV. Added Dec 23, 2026.
+[[durable_objects.bindings]]
+name = "LEAGUE_ROOMS"
+class_name = "LeagueRoom"
+
+[[durable_objects.bindings]]
+name = "DAY_TALLY"
+class_name = "DayTally"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LeagueRoom", "DayTally"]
+
 # Optional background price alerts: un-comment to check stored alerts every 15 minutes.
 # Does nothing until the VAPID keys are set (see README.md → "Background price alerts").
-# The daily one (07:17 UTC) backs up every account's copy + trade log, 14 days kept (src/backups.ts).
+# Daily backups (src/backups.ts) run in steps: the 07:15 run of the 15-minute trigger starts the day and
+# each later run continues it (one step per invocation stays under 1,000 KV operations); the 07:17
+# trigger is a backstop. 14 days kept.
 # The weekly one (13:00–16:00 UTC Sat + Sun = 8–11 AM ET) sends the opt-in weekly recap email in small
 # capped batches (src/recap.ts). Workers Free allows 5 cron triggers per account; this uses 3.
 [triggers]

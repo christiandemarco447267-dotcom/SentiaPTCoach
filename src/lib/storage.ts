@@ -530,8 +530,9 @@ export function serializeState(state: AppState): string {
   return JSON.stringify(state, null, 2);
 }
 
+/** The "Download backup" file: compact JSON (the pretty-printed form was up to ~14% larger and could pass the import limit, F03). */
 export function exportStateJson(state: AppState): string {
-  return serializeState(state);
+  return JSON.stringify(state);
 }
 
 /** Accepts unknown data (e.g. an imported file, older localStorage, or a Sentia account save) and upgrades it. */

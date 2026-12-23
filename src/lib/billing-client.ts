@@ -43,7 +43,7 @@ export function returnBase(): string | undefined {
 export class BillingError extends Error {
   constructor(
     message: string,
-    readonly kind: "launching-soon" | "signed-out" | "use-portal" | "failed",
+    readonly kind: "launching-soon" | "signed-out" | "use-portal" | "discount-unavailable" | "failed",
   ) {
     super(message);
     this.name = "BillingError";
@@ -55,17 +55,26 @@ function toBillingError(error: unknown): BillingError {
     if (error.status === 503) return new BillingError(LAUNCHING_SOON, "launching-soon");
     if (error.status === 401) return new BillingError("Sign in with a confirmed email to choose a plan.", "signed-out");
     if (error.status === 409 && error.body?.usePortal) return new BillingError(error.message, "use-portal");
+    // The invite's $5 couldn't be applied: no checkout opened; the person can wait or skip the discount.
+    if (error.status === 409 && error.body?.discountUnavailable) return new BillingError(error.message, "discount-unavailable");
     return new BillingError(error.message, "failed");
   }
   return new BillingError("Something went wrong. Please try again.", "failed");
 }
 
-/** Start Stripe Checkout for a plan; resolves with the Checkout URL to open. */
-export async function startCheckout(plan: Exclude<PlanId, "free">): Promise<string> {
+/**
+ * Start Stripe Checkout for a plan; resolves with the Checkout URL to open. `skipDiscount` is only sent
+ * after the person chose "continue at the regular price" when their invite discount couldn't be applied.
+ */
+export async function startCheckout(plan: Exclude<PlanId, "free">, opts: { skipDiscount?: boolean } = {}): Promise<string> {
   const token = currentToken();
   if (!token) throw new BillingError("Sign in with a confirmed email to choose a plan.", "signed-out");
   try {
-    const { url } = await accountApi<{ url: string }>("/billing/checkout", { method: "POST", token, body: { plan, returnBase: returnBase(), ref: pendingReferral() ?? undefined } });
+    const { url } = await accountApi<{ url: string }>("/billing/checkout", {
+      method: "POST",
+      token,
+      body: { plan, returnBase: returnBase(), ref: pendingReferral() ?? undefined, ...(opts.skipDiscount ? { skipDiscount: true } : {}) },
+    });
     return url;
   } catch (error) {
     throw toBillingError(error);
@@ -105,6 +114,29 @@ export async function refreshAccountPlan(): Promise<PublicAccount | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Ask the server to re-check this account's subscription with Stripe (a missed or late payment
+ * notice can't leave a paid plan switched off). Falls back to a plain re-read when the check fails.
+ */
+export async function syncAccountPlan(): Promise<PublicAccount | null> {
+  const token = currentToken();
+  if (!token) return null;
+  try {
+    const { account } = await accountApi<{ account: PublicAccount }>("/billing/sync", { method: "POST", token, body: {} });
+    updateAccount(account);
+    return account;
+  } catch {
+    return refreshAccountPlan();
+  }
+}
+
+/** A paid plan whose renewal date passed a day ago without an update looks out of date: worth a Stripe check. */
+export function planLooksStale(billing: { status?: string; renewsAt?: string; hasBilling?: boolean } | null | undefined, now: number = Date.now()): boolean {
+  if (!billing?.hasBilling || !billing.renewsAt) return false;
+  const renews = Date.parse(billing.renewsAt);
+  return Number.isFinite(renews) && now - renews > 86_400_000;
 }
 
 /** Today's AI coach use: { plan, used, limit } (null when the API can't say). */

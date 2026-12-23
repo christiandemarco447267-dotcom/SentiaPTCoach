@@ -197,7 +197,7 @@ export function Sparkline({ symbol, width = 88, height = 30 }: { symbol: string;
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
-  const rising = series[series.length - 1] >= series[0];
+  const rising = (series[series.length - 1] ?? 0) >= (series[0] ?? 0); // sparklineForSymbol(symbol, 24) always has 24 points
   return (
     <svg className="sparkline" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       <polyline

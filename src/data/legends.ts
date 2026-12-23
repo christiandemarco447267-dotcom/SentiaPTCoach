@@ -25,7 +25,8 @@ export type LegendPortfolio = {
   otherWeight: number;
 };
 
-export const LEGEND_PORTFOLIOS: LegendPortfolio[] = [
+/** Non-empty: the Legends view opens on the first one. */
+export const LEGEND_PORTFOLIOS: [LegendPortfolio, ...LegendPortfolio[]] = [
   {
     id: "berkshire",
     name: "Berkshire Hathaway",

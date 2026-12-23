@@ -41,9 +41,9 @@ export function Dialog({
       }
       if (e.key !== "Tab" || !ref.current) return;
       const items = ref.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea, select, [tabindex='0']");
-      if (!items.length) return;
       const a = items[0];
       const z = items[items.length - 1];
+      if (!a || !z) return; // nothing focusable
       if (e.shiftKey && document.activeElement === a) {
         e.preventDefault();
         z.focus();

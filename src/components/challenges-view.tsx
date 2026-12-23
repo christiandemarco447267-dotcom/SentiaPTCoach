@@ -117,7 +117,7 @@ export function ChallengesView() {
               <div className="row between wrap gap-sm">
                 <span className="small dim">
                   {p.earned.length
-                    ? `${p.def.badge} badge${repeat && p.earned.length > 1 ? ` ×${p.earned.length}` : ""} · earned ${formatDate(p.earned[p.earned.length - 1].earnedAt)}`
+                    ? `${p.def.badge} badge${repeat && p.earned.length > 1 ? ` ×${p.earned.length}` : ""} · earned ${formatDate(p.earned[p.earned.length - 1]?.earnedAt ?? "")}`
                     : `Badge: ${p.def.badge}`}
                 </span>
                 <Link href={link.href} className="small link-btn">

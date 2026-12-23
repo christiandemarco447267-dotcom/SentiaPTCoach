@@ -69,9 +69,9 @@ export function FeedbackSheet({ onClose }: { onClose: () => void }) {
       }
       if (e.key !== "Tab" || !dialogRef.current) return;
       const els = dialogRef.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), textarea, input, [tabindex='0']");
-      if (!els.length) return;
       const first = els[0];
       const last = els[els.length - 1];
+      if (!first || !last) return; // nothing focusable
       if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();

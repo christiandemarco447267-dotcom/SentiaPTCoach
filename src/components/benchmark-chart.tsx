@@ -71,8 +71,11 @@ export function BenchmarkChart({
   const innerW = W - PAD.left - PAD.right;
   const innerH = height - PAD.top - PAD.bottom;
 
-  const t0 = new Date(points[0].t).getTime();
-  const t1 = new Date(points[points.length - 1].t).getTime();
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last) return null; // callers only render the chart with at least one point
+  const t0 = new Date(first.t).getTime();
+  const t1 = new Date(last.t).getTime();
   const span = Math.max(1, t1 - t0);
   const hasGhost = visible.ghost && points.some((p) => p.ghost !== undefined);
   const values = points.flatMap((p) => [
@@ -95,9 +98,8 @@ export function BenchmarkChart({
       .map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p[key] as number).toFixed(1)}`)
       .join(" ");
   const portfolioPath = line("portfolio");
-  const areaPath = `${portfolioPath} L${x(points[points.length - 1].t).toFixed(1)},${(PAD.top + innerH).toFixed(1)} L${PAD.left},${(PAD.top + innerH).toFixed(1)} Z`;
+  const areaPath = `${portfolioPath} L${x(last.t).toFixed(1)},${(PAD.top + innerH).toFixed(1)} L${PAD.left},${(PAD.top + innerH).toFixed(1)} Z`;
   const ticks = [0, 1, 2, 3].map((i) => min + (range * i) / 3);
-  const last = points[points.length - 1];
 
   return (
     <div ref={wrapRef} className="bench-wrap">
@@ -135,7 +137,7 @@ export function BenchmarkChart({
       {visible.portfolio ? <circle cx={x(last.t)} cy={y(last.portfolio)} r={4} className="bench-dot" /> : null}
       {visible.spy ? <circle cx={x(last.t)} cy={y(last.spy)} r={3.5} className="bench-dot-spy" /> : null}
       <text x={PAD.left} y={height - 6} className="bench-axis">
-        {formatTick(points[0].t, span)}
+        {formatTick(first.t, span)}
       </text>
       <text x={W - PAD.right} y={height - 6} textAnchor="end" className="bench-axis">
         {formatTick(last.t, span)}
@@ -215,7 +217,7 @@ export function BenchmarkPanel() {
   const { points, winRate } = stats;
   const sinceHint = stats.since ? `Tracked since ${formatDate(stats.since)}` : "Tracking just started";
   const hasGhost = points.some((p) => p.ghost !== undefined);
-  const ghostLast = hasGhost ? points[points.length - 1].ghost : undefined;
+  const ghostLast = hasGhost ? points[points.length - 1]?.ghost : undefined;
   const toggle = (key: SeriesKey) =>
     setVisible((v) => {
       const next = { ...v, [key]: !v[key] };

@@ -70,7 +70,7 @@ export function SymbolSearch({ id, value, onChange, onPick, placeholder = "e.g. 
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
-  const showList = open && results.length > 0 && !(results.length === 1 && results[0].symbol === query.toUpperCase());
+  const showList = open && results.length > 0 && !(results.length === 1 && results[0]?.symbol === query.toUpperCase());
 
   const pick = (entry: SymbolEntry) => {
     onChange(entry.symbol);

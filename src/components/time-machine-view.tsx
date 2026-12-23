@@ -139,7 +139,7 @@ export function TimeMachineView() {
             <span className="eyebrow">
               {scenario.title} · day {day + 1} of {lastDay + 1}
             </span>
-            <span className="tm-day">{fmtDate(scenario.dates[day])}</span>
+            <span className="tm-day">{fmtDate(scenario.dates[day] ?? "")}</span>
           </div>
           <div className="row wrap gap-sm">
             <span className="pill">Value {formatCurrency(value)}</span>
@@ -190,7 +190,7 @@ export function TimeMachineView() {
           <span className="row gap-sm" style={{ gap: 6 }}>
             <span className="legend-line legend-spy" /> SPY
           </span>
-          · both indexed to 100 on {fmtDate(scenario.dates[0])}
+          · both indexed to 100 on {fmtDate(scenario.dates[0] ?? "")}
         </span>
       </Panel>
 

@@ -20,7 +20,8 @@ COACH_PROVIDER = "openai"
 COACH_MODEL = ""
 # Per-visitor and whole-site daily caps on AI coach questions (cost control).
 COACH_DAILY_LIMIT_PER_IP = "30"
-COACH_DAILY_LIMIT_TOTAL = "500"
+# Raised 500 → 2,000 on Dec 23, 2026 (Christian approved). Guests may use at most half of it.
+COACH_DAILY_LIMIT_TOTAL = "2000"
 # Plans: AI coach questions per day on Free (per account / per network for guests), the fair-use
 # ceiling for Base / Elite, and an optional stronger model for Elite (empty = standard model, longer answers).
 COACH_DAILY_LIMIT_FREE = "5"

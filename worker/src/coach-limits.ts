@@ -15,6 +15,15 @@ import { FREE_COACH_PER_DAY, PAID_COACH_FAIR_USE, type PlanId } from "./plans";
 import { ipBucket, kvCounter } from "./ratelimit";
 import { reportServerIssue } from "./ops";
 
+/** Whole-site free AI coach chats per day when COACH_DAILY_LIMIT_TOTAL isn't set (Dec 23, 2026: 2,000). */
+export const COACH_SITE_CAP_DEFAULT = 2000;
+
+/** The whole-site free cap and the guests' share of it (half). */
+export function coachSiteCaps(env: Env): { total: number; guests: number } {
+  const total = intVar(env.COACH_DAILY_LIMIT_TOTAL, COACH_SITE_CAP_DEFAULT, 1, 1_000_000);
+  return { total, guests: Math.max(1, Math.floor(total / 2)) };
+}
+
 export type CoachQuota = { ok: boolean; plan: PlanId; used: number; limit: number; error?: string; upgrade?: boolean };
 
 export function coachLimitFor(env: Env, plan: PlanId): number {
@@ -44,14 +53,14 @@ export async function takeCoachQuestion(env: Env, kv: KVNamespace, ip: string, u
     return { ok: false, plan, used: mine.count, limit, error, upgrade: plan === "free" };
   }
   if (plan === "free") {
-    const total = intVar(env.COACH_DAILY_LIMIT_TOTAL, 500, 1, 1_000_000);
+    const { total, guests: guestCap } = coachSiteCaps(env);
     const resting = { ok: false, plan, used: mine.count, limit, error: "The AI coach is resting for today. The built-in coach still works." };
     if (!uid) {
       // Guests: one shared allowance per network, and at most half of the whole-site free cap.
       const perIp = intVar(env.COACH_DAILY_LIMIT_PER_IP, 30, 1, 10_000);
       const net = await kvCounter(kv, await ipBucket(ip, "coach", now), perIp, 86_400);
       if (!net.ok) return { ok: false, plan, used: mine.count, limit, error: "Daily AI coach limit reached. The built-in coach still works.", upgrade: true };
-      const guests = await kvCounter(kv, `rl:coach-guest-total:${dayKey(now)}`, Math.max(1, Math.floor(total / 2)), 86_400);
+      const guests = await kvCounter(kv, `rl:coach-guest-total:${dayKey(now)}`, guestCap, 86_400);
       if (!guests.ok) return { ...resting, error: "Today's free AI coach chats for guests are used up. Sign in for your own daily chats; the built-in coach still works." };
     }
     const all = await kvCounter(kv, `rl:coach-total:${dayKey(now)}`, total, 86_400);

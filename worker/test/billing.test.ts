@@ -230,7 +230,7 @@ describe("AI coach by plan", () => {
     const body = (await last!.json()) as any;
     expect(body).toMatchObject({ limitReached: true, plan: "free", limit: 5, upgrade: true });
     const usage = (await (await handle(req("/coach/usage", { method: "GET", headers: { Authorization: `Bearer ${token}`, "CF-Connecting-IP": "203.0.113.2" } }), env, ctx, f, NOW)).json()) as any;
-    expect(usage).toEqual({ plan: "free", used: 5, limit: 5 });
+    expect(usage).toEqual({ plan: "free", used: 5, limit: 5, siteLimit: 2000, guestSiteLimit: 1000 });
   });
 
   it("paid accounts are unlimited (fair-use ceiling) and Elite uses the stronger model and longer answers", async () => {

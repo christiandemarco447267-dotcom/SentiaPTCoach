@@ -116,7 +116,7 @@ Prices were checked on Oct 30, 2026 on the providers' own pages. Usage numbers a
 | GitHub Pages | Free | **$0** |
 | Cloudflare Workers (free plan) | 100,000 requests/day; KV: 100,000 reads + 1,000 writes per day ([pricing](https://developers.cloudflare.com/workers/platform/pricing/)) | **$0**. Each open app tab checks prices every 15 s (~240 requests/hour), so 100k/day ≈ 400 hours of app use a day. KV writes (feedback, usage batches, AI counters) are the first limit you'd hit, at roughly 50+ daily active users. Workers Paid is **$5/month** for 10M requests and 1M KV writes. |
 | Finnhub | Free: 60 calls/min, personal-use licence ([pricing](https://finnhub.io/pricing)) | **$0**. The API stays under 50 calls/min and switches to Yahoo (labelled Delayed) when busy. |
-| AI coach: OpenAI `gpt-6-luna` | $0.10 per 1M input tokens, $0.50 per 1M output ([pricing](https://developers.openai.com/api/docs/pricing)) | About **$0.0005 per question** (≈2,000 tokens in, ≤500 out). 1,000 questions ≈ **$0.50**. The worst case at the 500/day cap is ≈ **$7–8/month**. |
+| AI coach: OpenAI `gpt-6-luna` | $0.10 per 1M input tokens, $0.50 per 1M output ([pricing](https://developers.openai.com/api/docs/pricing)) | About **$0.0005 per question** (≈2,000 tokens in, ≤500 out). 1,000 questions ≈ **$0.50**. The worst case at the 2,000/day cap (since Dec 23, 2026) is ≈ **$30/month**. |
 | AI coach: Anthropic `claude-haiku-5-5` | $0.10 / $0.50 per 1M tokens (prompts ≤100k) ([pricing](https://docs.anthropic.com/en/docs/about-claude/pricing)) | Same as above. |
 
 **Expected total for the pilot: $0–1/month**, or about $6 if you move to Workers Paid. To cap AI

@@ -186,15 +186,12 @@ button {
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
   padding: 20px;
-  box-shadow: var(--card-shadow);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
 .panel-strong {
   background: var(--panel-strong);
-  border-color: var(--border-strong);
 }
 .panel-pad-lg {
   padding: 28px;
@@ -204,7 +201,6 @@ button {
 .holo {
   position: relative;
   isolation: isolate;
-  border-color: transparent;
   background:
     linear-gradient(180deg, rgba(124, 58, 237, 0.14), rgba(79, 70, 229, 0.05)),
     var(--panel);
@@ -275,7 +271,6 @@ button {
     radial-gradient(680px 240px at 100% -10%, rgba(124, 58, 237, 0.24), transparent 72%),
     linear-gradient(180deg, rgba(124, 58, 237, 0.16), rgba(79, 70, 229, 0.06)),
     var(--panel);
-  border-color: rgba(167, 139, 250, 0.3);
   box-shadow: var(--card-shadow);
 }
 .text-gradient {
@@ -330,7 +325,6 @@ button {
   gap: 6px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: var(--panel-strong);
   border: 1px solid var(--border);
   font-size: 13px;
   font-weight: 500;
@@ -372,14 +366,11 @@ button {
   justify-content: center;
   gap: 8px;
   padding: 11px 18px;
-  border-radius: 12px;
   border: 1px solid var(--border-strong);
-  background: var(--panel-strong);
   color: var(--text);
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
-  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 .btn:hover {
   border-color: var(--primary);
@@ -391,19 +382,9 @@ button {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.btn-primary {
-  background: linear-gradient(180deg, #9d6bff, var(--primary-strong));
-  border-color: transparent;
-  color: #ffffff;
-  box-shadow: var(--glow-primary), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
 .btn-primary:hover {
   border-color: transparent;
   filter: brightness(1.06);
-}
-.btn-danger {
-  border-color: rgba(225, 29, 72, 0.4);
-  color: var(--loss);
 }
 .btn-sm {
   padding: 7px 12px;
@@ -577,14 +558,9 @@ button {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 12px;
   color: var(--text-muted);
   font-weight: 500;
   font-size: 14px;
-}
-.nav-link:hover {
-  background: var(--panel);
-  color: var(--text);
 }
 .nav-link.active {
   background: var(--panel-strong);
@@ -753,7 +729,6 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: rgba(3, 5, 16, 0.62);
@@ -764,7 +739,6 @@ button {
 .modal {
   width: 100%;
   max-width: 460px;
-  max-height: calc(100dvh - 32px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: rgba(15, 18, 40, 0.86);
@@ -783,7 +757,6 @@ button {
   display: grid;
   place-items: center;
   background: var(--primary-soft);
-  color: var(--primary-strong);
 }
 .avatar {
   width: 36px;
@@ -811,7 +784,6 @@ button {
   box-shadow: 0 0 0 1px var(--border) inset;
 }
 .swatch.selected {
-  border-color: var(--bg-soft);
   box-shadow: 0 0 0 2px var(--primary);
 }
 .choice {
@@ -891,7 +863,6 @@ button {
   height: 28px;
   border-radius: 50%;
   border: 3px solid var(--border);
-  border-top-color: var(--primary);
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin {
@@ -990,9 +961,6 @@ button {
   color: var(--text-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.footer-link:hover {
-  color: var(--primary-strong);
 }
 .legal {
   max-width: 760px;
@@ -1555,8 +1523,6 @@ input[type="radio"] {
 /* ---------- Toasts ---------- */
 .toast-host {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
   z-index: 80;
   display: flex;
   flex-direction: column;
@@ -2105,8 +2071,6 @@ input[type="radio"] {
     padding-bottom: calc(280px + env(safe-area-inset-bottom));
   }
   .pilot-stack {
-    left: 16px;
-    right: 16px;
     bottom: calc(16px + env(safe-area-inset-bottom));
     width: auto;
   }

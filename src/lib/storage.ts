@@ -520,7 +520,7 @@ export function exportStateJson(state: AppState): string {
   return serializeState(state);
 }
 
-/** Accepts unknown data (e.g. an imported file, older localStorage, or a Firestore doc) and upgrades it. */
+/** Accepts unknown data (e.g. an imported file, older localStorage, or a Sentia account save) and upgrades it. */
 export function migrateUnknown(raw: unknown): AppState | null {
   const current = AppStateSchema.safeParse(raw);
   if (current.success) return current.data;

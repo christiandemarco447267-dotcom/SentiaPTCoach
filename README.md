@@ -39,10 +39,10 @@ Ask Sentia, Legend portfolios, the Time Machine and friend leagues.
   for real quotes, or run on the built-in live simulation.
 - **Portfolio-aware insights** — Concise coaching on diversification, concentration, cash,
   and thesis coverage, derived directly from your holdings.
-- **Stable state** — Versioned (v4), Zod-validated schema with automatic migration (v1 → v2 → v3 → v4, for
-  localStorage, imported backups and account saves alike; every new field is defaulted), cross-tab
-  synchronization, and a local-first store. A short profile setup + optional onboarding
-  tour help first-time users.
+- **Stable state** — Versioned, Zod-validated schema with automatic migration (for localStorage, imported
+  backups and Sentia account saves alike; every new field is defaulted), cross-tab synchronization, and a
+  local-first store: guest data stays on the device, signed-in accounts save to the Sentia API. A short
+  profile setup + optional onboarding tour help first-time users.
 - **Mobile-friendly** — A clean top bar + slide-in navigation drawer on phones.
 
 ### New in the November 2026 update (data schema v5)
@@ -70,8 +70,8 @@ Ask Sentia, Legend portfolios, the Time Machine and friend leagues.
   first paint.
 - **CSV export** — trades (with plans and reviews) and holdings, from Settings, Portfolio and the Journal.
 - **Clearer price labels** — real quotes read "Real price · play money"; simulated ones stay "Demo".
-- **Leagues** — invite links, live "updated … ago", friendlier errors; Firebase variables are now wired into
-  the Pages workflow. Setup: `LEAGUES_SETUP.md`.
+- **Leagues** — invite links, live "updated … ago", friendlier errors. (Leagues moved to the Sentia API in
+  Dec 2026; see `LEAGUES_SETUP.md`.)
 - **Custom domain ready** — set the `PAGES_CUSTOM_DOMAIN` repository variable; see `CUSTOM_DOMAIN.md`.
 
 ### Coaching & practice features

@@ -22,6 +22,7 @@
 
 # misc
 .static-build-stash/
+.static-build-stash.lock
 .firebase/
 firebase-debug.log
 firestore-debug.log

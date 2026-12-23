@@ -1,5 +1,5 @@
 // Friend leagues: invite codes, the small public member summary and leaderboard
-// ranking (pure; unit-tested). Firestore I/O lives in league-store.ts.
+// ranking (pure; unit-tested). Network I/O (the Sentia API) lives in league-store.ts.
 import { z } from "@/lib/zod";
 import { lazyParser, lazySchema } from "./lazy-schema";
 import { LEAGUE_CODE_REGEX } from "./types";
@@ -49,7 +49,7 @@ export function buildMemberSummary(input: { displayName: string; disciplineScore
   };
 }
 
-/** Parse a member document from Firestore; null when it's malformed. */
+/** Parse a member record from the Sentia API; null when it's malformed. */
 export function parseMember(uid: string, data: unknown): LeagueMember | null {
   const parsed = MemberSummarySchema.safeParse(data);
   if (!parsed.success) return null;

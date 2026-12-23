@@ -39,8 +39,9 @@ export default function DeleteAccountPage() {
             usage-statistics choice), survey status and offline copies of the app.
           </li>
           <li>
-            <strong>If you have an account:</strong> your account (email address and any two-step phone number held by
-            Firebase Authentication), your paper account saved in Google Cloud Firestore, and your entries in any friend
+            <strong>If you have an account:</strong> your Sentia account (email address and sign-in methods such as
+            passkeys or a linked Google or Apple sign-in) and your saved paper account with its trade history, all held
+            by Sentia&apos;s own account service (the Sentia API, hosted on Cloudflare), and your entries in any friend
             leagues. A league&apos;s name stays for its remaining members.
           </li>
           <li>

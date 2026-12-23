@@ -1,6 +1,6 @@
 # Draft answers: Apple privacy label, Google Data safety, age ratings
 
-Based on what this build of Sentia actually sends off the device (checked against the code on the `store-ready` branch, Oct 30, 2026). **Accounts (Firebase) are OFF in the app build.** If you turn accounts on, use the "If accounts are enabled" notes.
+Based on what this build of Sentia actually sends off the device (checked against the code on the `store-ready` branch, Oct 30, 2026). **Accounts (Sentia accounts, held by the Sentia API on Cloudflare Workers KV; the old Firebase accounts were retired in Dec 2026) are OFF in the app build.** If you turn accounts on, use the "If accounts are enabled" notes.
 
 ## What leaves the device, and when
 

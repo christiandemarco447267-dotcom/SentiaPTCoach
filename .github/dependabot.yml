@@ -11,6 +11,11 @@ updates:
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # @types/node tracks the Node runtime CI and the native builds use (Node 24). Bump its major by
+      # hand when the runtime moves, not ahead of it.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "npm"
     directory: "/worker"
     schedule:

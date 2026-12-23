@@ -145,7 +145,7 @@ export function equityCurve(session: ReplaySession, scenario: ScenarioData): Equ
     const value = round2(book.cash + invested);
     out.push({
       day: d,
-      date: scenario.dates[d],
+      date: scenario.dates[d] ?? "", // d <= dates.length - 1
       value,
       cash: book.cash,
       spy: closeOn(scenario, "SPY", d) ?? 0,
@@ -158,7 +158,7 @@ export function equityCurve(session: ReplaySession, scenario: ScenarioData): Equ
 /** Both lines indexed to 100 on the first day, for the shared benchmark chart. */
 export function replayChartPoints(curve: EquityDay[], startCash: number): BenchmarkPoint[] {
   if (!curve.length) return [];
-  const spy0 = curve[0].spy || 1;
+  const spy0 = curve[0]?.spy || 1;
   return curve.map((c) => ({ t: `${c.date}T21:00:00.000Z`, portfolio: (c.value / startCash) * 100, spy: (c.spy / spy0) * 100 }));
 }
 
@@ -281,8 +281,9 @@ export function panicSells(session: ReplaySession, scenario: ScenarioData, dd: n
   let applied = 0;
   for (const { t, i } of order) {
     // The book as of the day before this trade: every trade from earlier days.
-    for (; applied < order.length && order[applied].t.day < t.day; applied += 1) {
-      const prior = order[applied].t;
+    for (let next = order[applied]; next && next.t.day < t.day; next = order[applied]) {
+      applied += 1;
+      const prior = next.t;
       const price = closeOn(scenario, prior.symbol, prior.day);
       if (price !== null) applyTrade(book, prior, price);
     }

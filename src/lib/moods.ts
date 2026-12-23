@@ -82,5 +82,5 @@ export function moodExtremes(stats: MoodStat[]): { best: MoodStat | null; worst:
   const withData = stats.filter((s) => s.closed > 0);
   if (!withData.length) return { best: null, worst: null };
   const sorted = [...withData].sort((a, b) => b.realized - a.realized);
-  return { best: sorted[0], worst: sorted.length > 1 ? sorted[sorted.length - 1] : null };
+  return { best: sorted[0] ?? null, worst: sorted.length > 1 ? (sorted[sorted.length - 1] ?? null) : null };
 }

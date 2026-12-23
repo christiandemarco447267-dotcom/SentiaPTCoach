@@ -29,7 +29,7 @@ export function stableUuid(text: string): string {
     words.push(h >>> 0);
   }
   const hex = words.map((w) => w.toString(16).padStart(8, "0")).join("");
-  const v = `${hex.slice(0, 12)}5${hex.slice(13, 16)}${((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 32)}`;
+  const v = `${hex.slice(0, 12)}5${hex.slice(13, 16)}${((parseInt(hex[16] ?? "0", 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 32)}`;
   return `${v.slice(0, 8)}-${v.slice(8, 12)}-${v.slice(12, 16)}-${v.slice(16, 20)}-${v.slice(20, 32)}`;
 }
 

@@ -19,6 +19,7 @@ const top = (r: RectLike) => r.top ?? r.y ?? 0;
 export function describeSegments(segments: readonly RectLike[] | null | undefined): FoldInfo {
   if (!segments || segments.length !== 2) return { mode: "none" };
   const [a, b] = [...segments].sort((p, q) => left(p) - left(q) || top(p) - top(q));
+  if (!a || !b) return { mode: "none" };
   const sideBySide = left(b) >= left(a) + a.width - 1 && Math.abs(top(a) - top(b)) < 1;
   if (sideBySide) {
     const hingeLeft = left(a) + a.width;

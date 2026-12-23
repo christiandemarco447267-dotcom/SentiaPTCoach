@@ -50,8 +50,7 @@ function growthBetween(prev: PerfSnapshot, cur: PerfSnapshot): number | null {
 export function withIndex(snapshots: PerfSnapshot[]): PerfSnapshot[] {
   if (snapshots.every((p) => p.idx)) return snapshots;
   const out: PerfSnapshot[] = [];
-  for (let i = 0; i < snapshots.length; i += 1) {
-    const cur = snapshots[i];
+  for (const [i, cur] of snapshots.entries()) {
     if (cur.idx) {
       out.push(cur);
       continue;
@@ -82,10 +81,12 @@ export function capSnapshots(snapshots: PerfSnapshot[], max: number = LIMITS.max
   if (current.length < list.length) list = current;
   while (list.length > max) {
     const half = Math.max(2, Math.floor(list.length / 2));
-    const out: PerfSnapshot[] = [list[0]];
+    const [head, ...rest] = list;
+    if (!head) break;
+    const out: PerfSnapshot[] = [head];
     let carry = 0;
-    for (let i = 1; i < list.length; i += 1) {
-      const point = list[i];
+    for (const [j, point] of rest.entries()) {
+      const i = j + 1;
       if (i < half && i % 2 === 1) {
         carry += point.flow;
         continue;
@@ -121,7 +122,11 @@ export function feedSegment(snapshots: PerfSnapshot[]): PerfSnapshot[] {
   if (!last) return snapshots;
   const feed = snapshotFeed(last);
   let start = snapshots.length - 1;
-  while (start > 0 && snapshotFeed(snapshots[start - 1]) === feed) start -= 1;
+  while (start > 0) {
+    const before = snapshots[start - 1];
+    if (!before || snapshotFeed(before) !== feed) break;
+    start -= 1;
+  }
   return start === 0 ? snapshots : snapshots.slice(start);
 }
 
@@ -188,13 +193,16 @@ export type BenchmarkPoint = {
 export function benchmarkSeries(snapshots: PerfSnapshot[], live?: PerfSnapshot | null): BenchmarkPoint[] {
   const all = live ? [...snapshots, live] : snapshots;
   if (all.length === 0) return [];
-  const first = all[0];
+  const [first, ...rest] = all;
+  if (!first) return [];
   const points: BenchmarkPoint[] = [{ t: first.t, portfolio: 100, spy: 100 }];
   let index = 100;
-  for (let i = 1; i < all.length; i += 1) {
-    const growth = growthBetween(all[i - 1], all[i]);
+  let prev = first;
+  for (const cur of rest) {
+    const growth = growthBetween(prev, cur);
     if (growth !== null) index *= growth;
-    points.push({ t: all[i].t, portfolio: index, spy: (all[i].spy / first.spy) * 100 });
+    points.push({ t: cur.t, portfolio: index, spy: (cur.spy / first.spy) * 100 });
+    prev = cur;
   }
   return points;
 }
@@ -362,20 +370,22 @@ export function priceObservations(transactions: Transaction[], quotes: Quote[], 
 
 /** Linear interpolation between observations; flat outside the observed range (binary search). */
 export function estimatePrice(obs: PriceObs[] | undefined, t: number): number | null {
-  if (!obs || obs.length === 0) return null;
-  if (t <= obs[0].t) return obs[0].price;
-  const last = obs[obs.length - 1];
+  const first = obs?.[0];
+  const last = obs?.[obs.length - 1];
+  if (!obs || !first || !last) return null;
+  if (t <= first.t) return first.price;
   if (t >= last.t) return last.price;
   // First observation at or after t.
   let lo = 1;
   let hi = obs.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (obs[mid].t >= t) hi = mid;
+    if ((obs[mid]?.t ?? Infinity) >= t) hi = mid;
     else lo = mid + 1;
   }
   const a = obs[lo - 1];
   const b = obs[lo];
+  if (!a || !b) return last.price; // unreachable: 1 <= lo <= obs.length - 1
   const span = b.t - a.t;
   return span > 0 ? a.price + ((b.price - a.price) * (t - a.t)) / span : b.price;
 }
@@ -403,27 +413,28 @@ export function neverSoldIndex(
   const all = live ? [...snapshots, live] : snapshots;
   if (sells.length === 0 || all.length === 0) return null;
   const obs = priceObservations(transactions, quotes, now);
-  const order = all.map((snap, i) => ({ i, t: ms(snap.t) })).sort((a, b) => a.t - b.t);
+  const order = all.map((snap, i) => ({ i, t: ms(snap.t), value: snap.value })).sort((a, b) => a.t - b.t);
   const sold = new Map<string, { shares: number; fallback: number }>();
   let amount = 0;
   let next = 0;
   const values: number[] = new Array(all.length);
-  for (const { i, t } of order) {
-    for (; next < sells.length && sells[next].t <= t; next += 1) {
-      const s = sells[next];
+  for (const { i, t, value } of order) {
+    for (let s = sells[next]; s && s.t <= t; s = sells[next]) {
+      next += 1;
       const cur = sold.get(s.sym);
       sold.set(s.sym, { shares: (cur?.shares ?? 0) + s.shares, fallback: s.price });
       amount += s.amount;
     }
     let extra = -amount;
     for (const [sym, agg] of sold) extra += agg.shares * (estimatePrice(obs.get(sym), t) ?? agg.fallback);
-    values[i] = all[i].value + extra;
+    values[i] = value + extra;
   }
   const out = [100];
   let index = 100;
   for (let i = 1; i < all.length; i += 1) {
-    const prev = values[i - 1];
-    const growth = prev > 0 ? (values[i] - all[i].flow) / prev : 1;
+    // values has one entry per point (filled above), so both reads are in range.
+    const prev = values[i - 1] ?? 0;
+    const growth = prev > 0 ? ((values[i] ?? 0) - (all[i]?.flow ?? 0)) / prev : 1;
     if (Number.isFinite(growth) && growth > 0) index *= growth;
     out.push(index);
   }
@@ -454,6 +465,6 @@ export function trailingReturnPct(allSnapshots: PerfSnapshot[], now: number, day
   if (startIdx > 0) startIdx -= 1;
   const window = snapshots.slice(startIdx).filter((s) => ms(s.t) <= now);
   if (window.length < 2) return null;
-  const series = benchmarkSeries(window);
-  return series[series.length - 1].portfolio - 100;
+  const last = benchmarkSeries(window).at(-1);
+  return last ? last.portfolio - 100 : null;
 }

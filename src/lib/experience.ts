@@ -178,7 +178,7 @@ export function assessExperience(
   const support = focusAdj + goalAdj;
   if (supporting.length && Math.abs(support) >= 2) {
     const pick = supporting.find((s) => Math.sign(s.adj) === Math.sign(support)) ?? supporting[0];
-    reasons.push(support < 0 ? `${cap(pick.text)}, so explanations stay simple.` : `${cap(pick.text)}, which points to some confidence.`);
+    if (pick) reasons.push(support < 0 ? `${cap(pick.text)}, so explanations stay simple.` : `${cap(pick.text)}, which points to some confidence.`);
   }
 
   const beh = behaviorNudge(behavior);

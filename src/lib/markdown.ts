@@ -25,8 +25,9 @@ export function parseInline(src: string, depth = 0): Inline[] {
   let i = 0;
   while (i < src.length) {
     const ch = src[i];
-    if (ch === "\\" && i + 1 < src.length && "*_`\\".includes(src[i + 1])) {
-      buf += src[i + 1];
+    const next = src[i + 1]; // undefined past the end
+    if (ch === "\\" && next !== undefined && "*_`\\".includes(next)) {
+      buf += next;
       i += 2;
       continue;
     }
@@ -103,11 +104,13 @@ export function parseMarkdown(text: string): Block[] {
       flushPara();
       const last = blocks[blocks.length - 1];
       if (ul) {
-        if (last?.t === "ul") last.items.push(parseInline(ul[1]));
-        else blocks.push({ t: "ul", items: [parseInline(ul[1])] });
+        const text = ul[1] ?? ""; // (.*) always matches
+        if (last?.t === "ul") last.items.push(parseInline(text));
+        else blocks.push({ t: "ul", items: [parseInline(text)] });
       } else if (ol) {
-        if (last?.t === "ol") last.items.push(parseInline(ol[2]));
-        else blocks.push({ t: "ol", items: [parseInline(ol[2])], start: Number(ol[1]) || 1 });
+        const text = ol[2] ?? ""; // (.*) always matches
+        if (last?.t === "ol") last.items.push(parseInline(text));
+        else blocks.push({ t: "ol", items: [parseInline(text)], start: Number(ol[1]) || 1 });
       }
       continue;
     }

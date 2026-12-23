@@ -13,7 +13,7 @@ beforeEach(() => clearQuoteCache());
 
 describe("symbol validation", () => {
   it("accepts and de-duplicates normal tickers", () => {
-    expect(parseSymbols("aapl, MSFT,AAPL,brk.b", {})).toEqual({ symbols: ["AAPL", "MSFT", "BRK.B"] });
+    expect(parseSymbols("aapl, MSFT,AAPL,brk.b", {})).toEqual({ symbols: ["AAPL", "MSFT", "BRK.B"], invalid: [] });
   });
   it("rejects junk, injection and too many", () => {
     expect("error" in parseSymbols("AAPL;DROP", {})).toBe(true);
@@ -24,7 +24,7 @@ describe("symbol validation", () => {
   });
   it("honours an optional allowlist", () => {
     expect("error" in parseSymbols("TSLA", { SYMBOL_ALLOWLIST: "AAPL,SPY" })).toBe(true);
-    expect(parseSymbols("spy", { SYMBOL_ALLOWLIST: "AAPL,SPY" })).toEqual({ symbols: ["SPY"] });
+    expect(parseSymbols("spy", { SYMBOL_ALLOWLIST: "AAPL,SPY" })).toEqual({ symbols: ["SPY"], invalid: [] });
   });
 });
 

@@ -109,7 +109,9 @@ test("demo market orders fill at the typed price and require one", () => {
 test("pending orders fill at live quotes through the normal fill engine", () => {
   let s = account();
   s = placeOrder(s, { symbol: "AAPL", side: "buy", type: "limit", shares: 1, triggerPrice: 205 });
-  const r = processMarketTick(s, [live("AAPL", 204.1), live("MSFT", 400), live("SPY", 500)], Date.now());
+  // A current price (orders never fill on old or delayed ones; Dec 23, 2026).
+  const fresh = (q: Quote): Quote => ({ ...q, asOf: new Date(Date.now() - 30_000).toISOString() });
+  const r = processMarketTick(s, [fresh(live("AAPL", 204.1)), fresh(live("MSFT", 400)), fresh(live("SPY", 500))], Date.now());
   assert.equal(r.fills.length, 1);
   assert.equal(r.fills[0].price, 204.1);
 });

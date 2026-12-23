@@ -1,3 +1,4 @@
+import { sessionFromClock } from "./market-calendar";
 import type { MarketSnapshot, MarketStatus, Quote } from "./types";
 import { normalizeSymbol } from "./validation";
 
@@ -159,24 +160,9 @@ export function sparklineForSymbol(symbol: string, points = 24): number[] {
   return series;
 }
 
-/** US equity market status based on Eastern Time (ignores holidays). */
+/** US equity market status on the New York clock, market holidays and early closes included. */
 export function marketStatusNow(now: Date = new Date()): Extract<MarketStatus, "open" | "closed"> {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
-
-  const weekday = parts.find((p) => p.type === "weekday")?.value ?? "Mon";
-  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
-  const isWeekend = weekday === "Sat" || weekday === "Sun";
-  const minutes = hour * 60 + minute;
-  const open = 9 * 60 + 30;
-  const close = 16 * 60;
-  return !isWeekend && minutes >= open && minutes < close ? "open" : "closed";
+  return sessionFromClock(now) === "open" ? "open" : "closed";
 }
 
 export function uniqueSymbols(symbols: string[]): string[] {

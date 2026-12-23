@@ -14,7 +14,12 @@ export type PushSubscriptionJSON = { endpoint: string; keys: { p256dh: string; a
 export type PushAlert = { id: string; symbol: string; direction: "above" | "below"; price: number };
 export type PushRecord = { sub: PushSubscriptionJSON; alerts: PushAlert[]; updatedAt: string };
 
-export const MAX_ALERTS = 50;
+/** The app allows 100 alerts per account (src/lib/validation.ts LIMITS.maxAlerts); keep every one. */
+export const MAX_ALERTS = 100;
+/** Symbols one cron run prices. More than this rotate: every symbol is checked within a few runs. */
+export const CRON_SYMBOLS_PER_RUN = 100;
+/** The alert cron runs every 15 minutes (wrangler.toml). */
+export const CRON_INTERVAL_MS = 15 * 60_000;
 export const RECORD_TTL_SECONDS = 60 * 86_400;
 const SYMBOL_RE = /^[A-Z][A-Z0-9]{0,5}([.-][A-Z]{1,2})?$/;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
@@ -220,6 +225,19 @@ function fmt(price: number): string {
   return `$${price.toFixed(2)}`;
 }
 
+/**
+ * The symbols this run prices. Up to CRON_SYMBOLS_PER_RUN, they are all checked every run. Past it,
+ * a window that moves forward each run (and wraps around) is used, so no symbol is skipped run after
+ * run the way "always the first 100" skipped the 101st.
+ */
+export function cronSymbolWindow(all: string[], now: number, perRun: number = CRON_SYMBOLS_PER_RUN): string[] {
+  const unique = [...new Set(all)].sort();
+  if (unique.length <= perRun) return unique;
+  const run = Math.floor(now / CRON_INTERVAL_MS);
+  const start = (run * perRun) % unique.length;
+  return Array.from({ length: perRun }, (_, i) => unique[(start + i) % unique.length]!);
+}
+
 export type CronResult = { subscriptions: number; checked: number; sent: number; removed: number };
 
 /**
@@ -248,7 +266,7 @@ export async function runAlertCron(
   } while (cursor && records.length < 5000);
   result.subscriptions = records.length;
 
-  const symbols = [...new Set(records.flatMap((r) => r.rec.alerts.map((a) => a.symbol)))].slice(0, 100);
+  const symbols = cronSymbolWindow(records.flatMap((r) => r.rec.alerts.map((a) => a.symbol)), now);
   if (!symbols.length) return result;
   const prices = await quote(symbols);
 

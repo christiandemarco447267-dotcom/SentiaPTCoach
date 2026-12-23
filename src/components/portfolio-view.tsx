@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeftRight, Briefcase } from "lucide-react";
 import { formatCurrency, formatNumber, formatPercent, formatSignedCurrency } from "@/lib/format";
-import { realizedPnl } from "@/lib/portfolio";
+import { realizedPnl, unpricedNote } from "@/lib/portfolio";
 import { useApp } from "@/lib/store";
 import { CsvExport } from "./settings-extras";
 import { StarterBanner } from "./starter-banner";
@@ -45,7 +45,7 @@ export function PortfolioView() {
       <StarterBanner />
 
       <div className="grid grid-4">
-        <Stat label="Total value" value={formatCurrency(summary.total)} />
+        <Stat label="Total value" value={formatCurrency(summary.total)} hint={unpricedNote(summary) ?? undefined} />
         <Stat label="Invested" value={formatCurrency(summary.investments)} />
         <Stat label="Cash" value={formatCurrency(summary.cash)} />
         <Stat
@@ -92,9 +92,13 @@ export function PortfolioView() {
                             <span className="muted"> · </span>
                           </>
                         ) : null}
-                        <span className={holding.gain >= 0 ? "gain" : "loss"}>
-                          {formatSignedCurrency(holding.gain)} ({formatPercent(holding.gainPercent, true)})
-                        </span>
+                        {holding.hasQuote ? (
+                          <span className={holding.gain >= 0 ? "gain" : "loss"}>
+                            {formatSignedCurrency(holding.gain)} ({formatPercent(holding.gainPercent, true)})
+                          </span>
+                        ) : (
+                          <span className="muted">Price unknown</span>
+                        )}
                       </span>
                     </div>
                     <div className="row between wrap gap-sm" style={{ marginTop: 6 }}>

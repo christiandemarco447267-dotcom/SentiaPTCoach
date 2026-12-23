@@ -12,12 +12,21 @@ import {
   useSyncExternalStore,
   startTransition,
 } from "react";
-import { BENCHMARK_SYMBOL, DEMO_UNIVERSE, demoSnapshot } from "./market";
+import { demoSnapshot } from "./market";
 import { apiConfigured, probeSentiaCoachApi, usingSentiaCoachApi } from "./api-config";
 import { track } from "./analytics";
 import { setErrorReportAccount } from "./error-report";
 import { feedChangeNotice, type Feed } from "./feed-notice";
-import { fetchLiveQuotes, loadQuoteCache, saveQuoteCache, type LiveSnapshot, type WorkerMarketState } from "./live-quotes";
+import { fetchLiveQuotes, loadQuoteCache, MAX_LIVE_SYMBOLS, saveQuoteCache, snapshotFromShared, type LiveSnapshot, type WorkerMarketState } from "./live-quotes";
+import {
+  claimPollerLease,
+  createSequenceGuard,
+  MAX_REQUEST_SYMBOLS,
+  QUOTE_CHANNEL,
+  releasePollerLease,
+  requestSymbols,
+  uncoveredSymbols,
+} from "./quote-feed";
 import { snapshotFeed } from "./benchmark";
 import * as alertOps from "./alerts";
 import * as orderOps from "./orders";
@@ -30,7 +39,7 @@ import { assetPath } from "./asset";
 import { celebrate } from "./celebrate";
 import { formatCurrency, formatNumber, formatPercent } from "./format";
 import { processMarketTick, type TickResult } from "./market-tick";
-import { portfolioSymbols, summarizePortfolio, type PortfolioSummary } from "./portfolio";
+import { summarizePortfolio, type PortfolioSummary } from "./portfolio";
 import * as mutations from "./storage";
 import { createInitialState, LEGACY_STORAGE_KEYS, parseStoredState, serializeState, STORAGE_KEY, UNREADABLE_BACKUP_KEY } from "./storage";
 import {
@@ -47,7 +56,7 @@ import {
   type WeeklyReport,
 } from "./types";
 import { createDebouncedSaver, isRemoteNewer, type DebouncedSaver } from "./cloud-sync";
-import { normalizeSymbol } from "./validation";
+import { isValidSymbol, normalizeSymbol } from "./validation";
 import { browserHistoryStorage, clearCoachHistory } from "./coach-history";
 import {
   ACCOUNT_POLL_MS,
@@ -73,6 +82,8 @@ import { flushOutbox, markLogged, queueNewRecords, queueReset } from "./trade-lo
 
 // How often quotes auto-refresh (ms). The Sentia API caches ~15s during market hours.
 const MARKET_REFRESH_MS = 15_000;
+// The polling tab renews its lease every poll; a tab that stops (hidden, closed) loses it after this.
+const POLLER_LEASE_MS = 2 * MARKET_REFRESH_MS + 5_000;
 // Set on the static export build so we skip the (non-existent) /api route.
 const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
 
@@ -251,21 +262,27 @@ export function announceBadge(id: string) {
   });
 }
 
+/** A state that passes the account's rules (limits, shapes), or null. */
+function validState(next: AppState): AppState | null {
+  const parsed = AppStateSchema.safeParse(next);
+  return parsed.success ? parsed.data : null;
+}
+
 /** Run the fill engine, alerts and snapshotting against the newest quotes. */
-function applyMarketTick(quotes: Quote[]) {
+function applyMarketTick(quotes: Quote[], session?: WorkerMarketState) {
   if (!current || quotes.length === 0) return;
   const now = Date.now();
-  const result = processMarketTick(current, quotes, now);
+  // Each step is validated on its own, so one that would break a limit never cancels the others.
+  const result = processMarketTick(current, quotes, now, { session, validate: validState });
   // "Hold through a dip" challenge tracking rides on the same price update.
-  const dips = trackDips(result.changed ? result.state : current, quotes, now);
-  if (!result.changed && dips.state === current) return;
-  const parsed = AppStateSchema.safeParse(dips.state);
-  if (!parsed.success) return; // never persist an invalid state; try again next tick
+  const dips = trackDips(result.state, quotes, now);
+  const withDips = dips.state === result.state ? result.state : (validState(dips.state) ?? result.state);
+  if (withDips === current) return;
   const prev = current;
-  setCurrent(parsed.data);
+  setCurrent(withDips);
   if (result.changed) announceTick(result);
-  if (dips.earned) announceBadge("hold-dip");
-  celebrateThesisWins(prev, parsed.data);
+  if (dips.earned && withDips !== result.state) announceBadge("hold-dip");
+  celebrateThesisWins(prev, withDips);
 }
 
 
@@ -350,7 +367,7 @@ function loadGuestState(raw: string | null): AppState {
 function installStorageListener() {
   if (storageListenerInstalled) return;
   storageListenerInstalled = true;
-  // Cross-tab sync for guest mode (cloud mode syncs through Firestore instead).
+  // Cross-tab sync for guest mode (signed-in accounts sync through the Sentia API instead).
   window.addEventListener("storage", (event) => {
     if (mode?.kind === "guest" && event.key === STORAGE_KEY) {
       // A cleared key (another tab reset storage) starts fresh; unreadable data is backed up, not wiped.
@@ -572,7 +589,7 @@ function readPendingState(store: Storage | null, uid: string): AppState | null {
   }
 }
 
-/** Switch the store to guest (localStorage) or a signed-in account (Firestore). */
+/** Switch the store to guest (localStorage) or a signed-in Sentia account (the Sentia API). */
 function activate(next: StorageMode, force = false) {
   if (!force && sameMode(mode, next)) return;
   teardownCloud();
@@ -717,6 +734,13 @@ export type MarketState = {
 
 // Newest live answer this session, kept so a failed refresh shows it (labelled delayed) instead of demo prices.
 let lastLive: { snapshot: LiveSnapshot; at: number } | null = null;
+// Request numbers for this tab's quote requests: a slower, older reply never replaces a newer one.
+const quoteSeq = createSequenceGuard();
+// One tab polls the price service and shares each answer (see quote-feed.ts).
+const TAB_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+let quoteChannel: BroadcastChannel | null = null;
+// The newest answer another tab shared, and which symbols it asked for.
+let lastShared: { snapshot: LiveSnapshot; covered: Set<string>; at: number } | null = null;
 // Set when the built-in API's /health check fails: stop showing saved prices and use demo ones.
 let apiProbeFailed = false;
 /** A failed refresh keeps showing the last live prices this long before falling back further. */
@@ -767,6 +791,11 @@ export type AppApi = {
   openProfileSetup: () => void;
   closeProfileSetup: () => void;
   refreshMarket: () => void;
+  /**
+   * Ask for a quote for a ticker that isn't held, watched or on an order yet (the one typed on Trade).
+   * Returns the function that stops asking.
+   */
+  watchQuote: (symbol: string) => () => void;
   /** In-app notifications for order fills and price alerts. */
   toasts: Toast[];
   dismissToast: (id: number) => void;
@@ -822,27 +851,11 @@ export type TradeInput = { symbol: string; shares: number; price: number; mood?:
 
 const AppContext = createContext<AppApi | null>(null);
 
-const MAX_REQUEST_SYMBOLS = 20;
+// Symbol priority lives in quote-feed.ts (re-exported for existing callers).
+export { requestSymbols };
 
-/**
- * Symbols to quote, most important first. The network feed is capped at 20; the
- * local simulated feed has no cap, so every holding, order and alert gets a quote.
- */
-export function requestSymbols(state: AppState | null, limit: number = MAX_REQUEST_SYMBOLS): string[] {
-  const universe = DEMO_UNIVERSE.map((entry) => entry.symbol);
-  if (!state) return universe.slice(0, limit);
-  const held = portfolioSymbols(state);
-  // Pending orders and active alerts must be quoted for the fill engine / alerts to work.
-  const orderSymbols = state.orders.filter((o) => o.status === "open").map((o) => normalizeSymbol(o.symbol));
-  const alertSymbols = state.alerts.filter((a) => a.status === "active").map((a) => normalizeSymbol(a.symbol));
-  const watched = state.watchlist.map(normalizeSymbol);
-  // Include thesis symbols so the market API returns a quote for every thesis,
-  // even one written about a ticker that isn't currently held.
-  const thesisSymbols = state.theses.map((t) => normalizeSymbol(t.symbol));
-  return Array.from(
-    new Set([BENCHMARK_SYMBOL, ...held, ...orderSymbols, ...alertSymbols, ...watched, ...thesisSymbols, ...universe]),
-  ).slice(0, limit);
-}
+/** At most this many extra tickers a screen can ask to have quoted (e.g. the one typed on Trade). */
+const MAX_EXTRA_SYMBOLS = 5;
 
 /**
  * `mode` null = the account check is still running (and in the prerendered HTML): nothing is
@@ -860,6 +873,13 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   const [market, setMarket] = useState<MarketState>({ status: "loading", quotes: [] });
   const [manualTourOpen, setManualTourOpen] = useState(false);
   const [manualProfileOpen, setManualProfileOpen] = useState(false);
+  const [extraSymbols, setExtraSymbols] = useState<string[]>([]);
+  const watchQuote = useCallback((raw: string) => {
+    const symbol = normalizeSymbol(raw);
+    if (!isValidSymbol(symbol)) return () => undefined;
+    setExtraSymbols((list) => (list.includes(symbol) ? list : [...list, symbol].slice(-MAX_EXTRA_SYMBOLS)));
+    return () => setExtraSymbols((list) => list.filter((s) => s !== symbol));
+  }, []);
 
   const modeKey = storageMode === null ? null : storageMode.kind === "cloud" ? `cloud:${storageMode.uid}` : "guest";
   const backend: CloudBackend = "sentia";
@@ -888,91 +908,131 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   const tourOpen =
     manualTourOpen || (Boolean(state) && Boolean(state?.profileSetupAt) && !state?.onboardedAt);
 
-  const symbolsKey = requestSymbols(state).sort().join(",");
-  const allSymbolsKey = requestSymbols(state, Number.POSITIVE_INFINITY).sort().join(",");
+  // One priority list per feed (quote-feed.ts), trimmed in priority order. Keys are joined in that
+  // order, so a change of what needs quoting re-runs the refresh.
+  const serverKey = requestSymbols(state, MAX_REQUEST_SYMBOLS, extraSymbols).join(",");
+  const liveKey = requestSymbols(state, MAX_LIVE_SYMBOLS, extraSymbols).join(",");
+  const allSymbolsKey = requestSymbols(state, Number.POSITIVE_INFINITY, extraSymbols).join(",");
 
   // setState lives inside the promise callbacks (not synchronously in an effect),
   // which is the pattern React recommends for syncing with an external system.
-  const refreshMarket = useCallback(() => {
-    const symbols = symbolsKey ? symbolsKey.split(",") : [];
-    const allSymbols = allSymbolsKey ? allSymbolsKey.split(",") : symbols;
-    const publish = (next: MarketState) => {
-      announceFeed(next);
-      // A price update re-renders most of the screen: let React do it in interruptible slices
-      // so taps and scrolling are never stuck behind it.
-      startTransition(() => setMarket(next));
-    };
-    const simulate = (demoReason: MarketState["demoReason"]) => {
-      const snapshot = demoSnapshot(allSymbols);
-      publish({ status: "demo", quotes: snapshot.quotes, updatedAt: snapshot.updatedAt, feed: "demo", demoReason });
-    };
+  const publish = useCallback((next: MarketState) => {
+    announceFeed(next);
+    // A price update re-renders most of the screen: let React do it in interruptible slices
+    // so taps and scrolling are never stuck behind it.
+    startTransition(() => setMarket(next));
+  }, [setMarket]);
 
-    // Real quotes through the Sentia API (the Cloudflare Worker). The API key stays
-    // on the server; symbols it can't price stay unpriced rather than simulated.
-    if (apiConfigured()) {
-      fetchLiveQuotes(allSymbols)
-        .then((live) => {
-          lastLive = { snapshot: live, at: Date.now() };
-          saveQuoteCache(live);
+  const publishLive = useCallback(
+    (live: LiveSnapshot) => {
+      lastLive = { snapshot: live, at: Date.now() };
+      saveQuoteCache(live);
+      publish({
+        status: live.marketState === "open" ? "open" : "closed",
+        quotes: live.quotes,
+        updatedAt: live.asOf,
+        feed: "live",
+        session: live.marketState,
+        missing: live.missing,
+      });
+    },
+    [publish],
+  );
+
+  /**
+   * The one way quotes are fetched. `poll` = the 15-second timer: with several tabs open only the
+   * tab holding the poller lease asks the price service; the others use what it shares.
+   */
+  const refreshMarket = useCallback(
+    (poll = false) => {
+      const serverSymbols = serverKey ? serverKey.split(",") : [];
+      const liveSymbols = liveKey ? liveKey.split(",") : [];
+      const allSymbols = allSymbolsKey ? allSymbolsKey.split(",") : liveSymbols;
+      const simulate = (demoReason: MarketState["demoReason"]) => {
+        const snapshot = demoSnapshot(allSymbols);
+        publish({ status: "demo", quotes: snapshot.quotes, updatedAt: snapshot.updatedAt, feed: "demo", demoReason });
+      };
+
+      // Real quotes through the Sentia API (the Cloudflare Worker). The API key stays
+      // on the server; symbols it can't price stay unpriced rather than simulated.
+      if (apiConfigured()) {
+        const now = Date.now();
+        const poller = claimPollerLease(browserLocal(), TAB_ID, now, POLLER_LEASE_MS);
+        if (!poller && lastShared && now - lastShared.at < POLLER_LEASE_MS && uncoveredSymbols(liveSymbols, lastShared.covered).length === 0) {
+          // Another tab is polling and its last answer covers everything this tab shows.
+          if (!poll) publishLive(lastShared.snapshot);
+          return;
+        }
+        const seq = quoteSeq.next();
+        fetchLiveQuotes(liveSymbols)
+          .then((live) => {
+            if (!quoteSeq.accept(seq)) return; // a newer answer already arrived
+            publishLive(live);
+            if (poller && quoteChannel) {
+              try {
+                quoteChannel.postMessage({ snapshot: live, symbols: liveSymbols, at: Date.now() });
+              } catch {
+                // another tab simply polls for itself
+              }
+            }
+          })
+          .catch(() => {
+            if (quoteSeq.stale(seq)) return; // a newer request already answered
+            // A blip shouldn't swap real prices for simulated ones: keep the last real prices
+            // (labelled delayed, trading paused) while they are recent, then fall back to demo.
+            if (lastLive && Date.now() - lastLive.at < LAST_LIVE_GRACE_MS) {
+              const snapshot = lastLive.snapshot;
+              startTransition(() => setMarket(cachedMarket(snapshot)));
+              return;
+            }
+            simulate("unreachable");
+          });
+        return;
+      }
+
+      // Static export without an API: simulated prices, clearly labelled. While the built-in API
+      // is still being checked (/health), show the last real prices saved on this device instead of
+      // flashing demo prices first; if the check fails, fall back to demo as before.
+      if (IS_STATIC_EXPORT) {
+        const saved = usingSentiaCoachApi() && !apiProbeFailed ? (lastLive?.snapshot ?? loadQuoteCache()) : null;
+        if (saved) {
+          startTransition(() => setMarket(cachedMarket(saved)));
+          return;
+        }
+        simulate("not-configured");
+        return;
+      }
+
+      // Server builds: the app's own /api/market route (keeps any key server-side).
+      const seq = quoteSeq.next();
+      fetch(`/api/market?symbols=${encodeURIComponent(serverSymbols.join(","))}`, { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`Market request failed (${res.status})`);
+          return (await res.json()) as MarketSnapshot;
+        })
+        .then((snapshot) => {
+          if (!quoteSeq.accept(seq)) return;
+          const real = snapshot.quotes.filter((q) => q.source !== "demo");
+          if (snapshot.status === "demo" || real.length === 0) {
+            simulate("not-configured");
+            return;
+          }
+          // Never mix: drop any simulated fallbacks the route added for symbols it couldn't price.
+          const realSymbols = new Set(real.map((q) => q.symbol));
           publish({
-            status: live.marketState === "open" ? "open" : "closed",
-            quotes: live.quotes,
-            updatedAt: live.asOf,
+            status: snapshot.status,
+            quotes: real.map((q) => ({ ...q, asOf: q.asOf ?? snapshot.updatedAt })),
+            updatedAt: snapshot.updatedAt,
             feed: "live",
-            session: live.marketState,
-            missing: live.missing,
+            missing: snapshot.quotes.filter((q) => !realSymbols.has(q.symbol)).map((q) => q.symbol),
           });
         })
         .catch(() => {
-          // A blip shouldn't swap real prices for simulated ones: keep the last real prices
-          // (labelled delayed, trading paused) while they are recent, then fall back as before.
-          if (lastLive && Date.now() - lastLive.at < LAST_LIVE_GRACE_MS) {
-            const snapshot = lastLive.snapshot;
-            startTransition(() => setMarket(cachedMarket(snapshot)));
-            return;
-          }
-          simulate(usingSentiaCoachApi() ? "not-configured" : "unreachable");
+          if (!quoteSeq.stale(seq)) simulate("not-configured");
         });
-      return;
-    }
-
-    // Static export without an API: simulated prices, clearly labelled. While the built-in API
-    // is still being checked (/health), show the last real prices saved on this device instead of
-    // flashing demo prices first; if the check fails, fall back to demo as before.
-    if (IS_STATIC_EXPORT) {
-      const saved = usingSentiaCoachApi() && !apiProbeFailed ? (lastLive?.snapshot ?? loadQuoteCache()) : null;
-      if (saved) {
-        startTransition(() => setMarket(cachedMarket(saved)));
-        return;
-      }
-      simulate("not-configured");
-      return;
-    }
-
-    // Server builds: the app's own /api/market route (keeps any key server-side).
-    fetch(`/api/market?symbols=${encodeURIComponent(symbolsKey)}`, { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`Market request failed (${res.status})`);
-        return (await res.json()) as MarketSnapshot;
-      })
-      .then((snapshot) => {
-        const real = snapshot.quotes.filter((q) => q.source !== "demo");
-        if (snapshot.status === "demo" || real.length === 0) {
-          simulate("not-configured");
-          return;
-        }
-        // Never mix: drop any simulated fallbacks the route added for symbols it couldn't price.
-        const realSymbols = new Set(real.map((q) => q.symbol));
-        publish({
-          status: snapshot.status,
-          quotes: real.map((q) => ({ ...q, asOf: q.asOf ?? snapshot.updatedAt })),
-          updatedAt: snapshot.updatedAt,
-          feed: "live",
-          missing: snapshot.quotes.filter((q) => !realSymbols.has(q.symbol)).map((q) => q.symbol),
-        });
-      })
-      .catch(() => simulate("not-configured"));
-  }, [symbolsKey, allSymbolsKey, setMarket]);
+    },
+    [serverKey, liveKey, allSymbolsKey, publish, publishLive, setMarket],
+  );
 
   // Poll once state exists. Keyed on presence (not the state object) so ordinary
   // edits don't refetch quotes and restart the 15s timer; a new symbol to quote
@@ -983,17 +1043,42 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
     refreshMarket();
     // No polling while the app is in the background; refresh as soon as it comes back.
     const id = setInterval(() => {
-      if (document.visibilityState !== "hidden") refreshMarket();
+      if (document.visibilityState !== "hidden") refreshMarket(true);
     }, MARKET_REFRESH_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") refreshMarket();
+      // A hidden tab hands polling to another visible one straight away.
+      else releasePollerLease(browserLocal(), TAB_ID);
     };
+    const onHide = () => releasePollerLease(browserLocal(), TAB_ID);
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pagehide", onHide);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pagehide", onHide);
     };
   }, [hasState, refreshMarket]);
+
+  // Answers shared by the tab that polls (one poller across tabs).
+  useEffect(() => {
+    if (!hasState || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(QUOTE_CHANNEL);
+    quoteChannel = channel;
+    channel.onmessage = (event: MessageEvent) => {
+      const shared = snapshotFromShared(event.data);
+      if (!shared) return;
+      // Never step back: an answer older than the one on screen is ignored.
+      if (lastLive && Date.parse(shared.snapshot.asOf) < Date.parse(lastLive.snapshot.asOf)) return;
+      lastShared = { snapshot: shared.snapshot, covered: new Set(shared.symbols), at: Date.now() };
+      quoteSeq.accept(quoteSeq.next()); // supersede any slower request of this tab still in flight
+      publishLive(shared.snapshot);
+    };
+    return () => {
+      channel.close();
+      if (quoteChannel === channel) quoteChannel = null;
+    };
+  }, [hasState, publishLive]);
 
   // Instant prices on open: show the last real prices saved on this device (labelled delayed)
   // until the first live answer replaces them. Never runs once any answer has arrived.
@@ -1032,11 +1117,12 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   // While a configured live service is unreachable we show demo prices, but orders,
   // alerts and performance snapshots pause so nothing executes on simulated prices.
   // The same holds for last-known (saved) prices shown while a live answer is on its way.
+  // On top of that, market-tick.ts lets orders act only on real, current prices in the regular session.
   const tickPaused = market.demoReason === "unreachable" || market.cached === true;
   useEffect(() => {
     if (!state || market.quotes.length === 0 || tickPaused) return;
-    applyMarketTick(market.quotes);
-  }, [state, market.quotes, tickPaused]);
+    applyMarketTick(market.quotes, market.session);
+  }, [state, market.quotes, market.session, tickPaused]);
 
   const summary = useMemo(() => (state ? summarizePortfolio(state, market.quotes) : null), [state, market.quotes]);
 
@@ -1125,12 +1211,13 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       openProfileSetup: () => setManualProfileOpen(true),
       closeProfileSetup: () => setManualProfileOpen(false),
       refreshMarket: () => void refreshMarket(),
+      watchQuote,
       toasts: toastList,
       dismissToast,
       storageScope: scope,
       actions,
     }),
-    [state, summary, market, syncState, tourOpen, profileSetupOpen, refreshMarket, toastList, scope, actions, setManualTourOpen, setManualProfileOpen],
+    [state, summary, market, syncState, tourOpen, profileSetupOpen, refreshMarket, watchQuote, toastList, scope, actions, setManualTourOpen, setManualProfileOpen],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

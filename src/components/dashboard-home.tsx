@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Briefcase, History, Lightbulb, LineChart, MessageCircle, PieChart, RefreshCw } from "lucide-react";
 import { formatCurrency, formatPercent, formatShareCount, formatSignedCurrency } from "@/lib/format";
-import { realizedPnl } from "@/lib/portfolio";
+import { realizedPnl, unpricedNote } from "@/lib/portfolio";
 import { useAuth } from "@/lib/auth";
 import { useApp } from "@/lib/store";
 import { DisciplineCard } from "./discipline-card";
@@ -127,6 +127,7 @@ export function DashboardHome() {
             {formatSignedCurrency(summary.gain)} ({formatPercent(summary.gainPercent, true)}) open P/L
           </span>
         </div>
+        {unpricedNote(summary) && market.status !== "loading" ? <span className="small muted">{unpricedNote(summary)}</span> : null}
         <div className="row wrap gap-md">
           <span className="pill">Cash {formatCurrency(summary.cash)}</span>
           <span className="pill">Invested {formatCurrency(summary.investments)}</span>
@@ -254,7 +255,11 @@ function HoldingsCard({ className }: { className?: string }) {
                       <span className="muted"> · </span>
                     </>
                   ) : null}
-                  <span className={h.gain >= 0 ? "gain" : "loss"}>{formatPercent(h.gainPercent, true)} total</span>
+                  {h.hasQuote ? (
+                    <span className={h.gain >= 0 ? "gain" : "loss"}>{formatPercent(h.gainPercent, true)} total</span>
+                  ) : (
+                    <span className="muted">Price unknown</span>
+                  )}
                 </span>
               </div>
             </Link>

@@ -19,14 +19,19 @@ export function feedChangeNotice(
 ): FeedNotice | null {
   if (!prev || prev.feed === next.feed) return null;
   const before = prev.total ?? (prev.quotes ? summarizePortfolio(state, prev.quotes).total : null);
-  const after = summarizePortfolio(state, next.quotes).total;
+  const afterSummary = summarizePortfolio(state, next.quotes);
+  const after = afterSummary.total;
   const invested = state.holdings.length > 0;
-  const moved = before !== null && invested && Math.abs(after - before) >= 0.01;
+  // A holding without a price yet is valued at cost, so don't quote a "new value" until all are priced.
+  const moved = before !== null && invested && afterSummary.unpriced.length === 0 && Math.abs(after - before) >= 0.01;
   const valuation = moved ? ` Your portfolio is now valued at ${formatCurrency(after)} (was ${formatCurrency(before as number)} on ${prev.feed} prices).` : "";
   if (next.feed === "live") {
     return { title: "Now using real market prices", body: `Prices switched from demo to live market data.${valuation}`, tone: "info" };
   }
   const why = next.reason === "unreachable" ? "Live prices are unavailable right now, so Sentia switched to demo prices." : "Prices switched to demo (simulated) data.";
-  const paused = next.reason === "unreachable" ? " Pending orders and alerts are paused until live prices return." : "";
+  // Orders and alerts never act on simulated prices (market-tick.ts), whatever the reason for demo.
+  const waiting = state.orders.some((o) => o.status === "open") || state.alerts.some((a) => a.status === "active");
+  const paused =
+    next.reason === "unreachable" ? " Pending orders and alerts are paused until live prices return." : waiting ? " Pending orders and alerts wait for real prices." : "";
   return { title: "Showing demo prices", body: `${why}${valuation}${paused}`, tone: "loss" };
 }

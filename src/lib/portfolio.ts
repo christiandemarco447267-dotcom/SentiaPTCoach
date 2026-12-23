@@ -32,6 +32,11 @@ export type PortfolioSummary = {
   dayChange: number;
   dayChangePercent: number;
   holdings: HoldingValue[];
+  /**
+   * Held symbols with no price right now. Their value is shown at cost, so `total` is not a market
+   * value: screens say the price is unknown instead of drawing it as a gain or a loss.
+   */
+  unpriced: string[];
 };
 
 export type AllocationSlice = {
@@ -115,7 +120,16 @@ export function summarizePortfolio(state: AppState, quotes: Quote[]): PortfolioS
     dayChange,
     dayChangePercent,
     holdings,
+    unpriced: holdings.filter((h) => !h.hasQuote).map((h) => h.symbol),
   };
+}
+
+/** "1 price unavailable: shown at what you paid" (null when every holding has a price). */
+export function unpricedNote(summary: Pick<PortfolioSummary, "unpriced">): string | null {
+  const n = summary.unpriced.length;
+  if (n === 0) return null;
+  const which = n <= 3 ? ` (${summary.unpriced.join(", ")})` : "";
+  return `${n === 1 ? "1 price" : `${n} prices`} unavailable${which}: shown at what you paid, not a market move.`;
 }
 
 export function allocationSlices(summary: PortfolioSummary): AllocationSlice[] {
@@ -171,6 +185,10 @@ export function computeBuy(
     const avgCost = roundQty((existing.shares * existing.avgCost + input.shares * input.price) / totalShares);
     holdings[index] = { ...existing, shares: totalShares, avgCost, updatedAt: now };
   } else {
+    // The account format allows 200 positions: say so here instead of failing the whole save later.
+    if (holdings.length >= LIMITS.maxHoldings) {
+      throw new TradeError(`You can hold up to ${LIMITS.maxHoldings} different stocks. Sell one before buying ${symbol}.`);
+    }
     holdings.push({
       id: newId(),
       symbol,

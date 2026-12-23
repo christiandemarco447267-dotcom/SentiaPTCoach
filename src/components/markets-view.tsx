@@ -7,11 +7,13 @@ import { RefreshCw } from "lucide-react";
 import { formatCurrency, formatPercent } from "@/lib/format";
 import { DEMO_UNIVERSE, nameForSymbol, priceSourceOf } from "@/lib/market";
 import { quoteMap } from "@/lib/portfolio";
-import { useApp } from "@/lib/store";
+import { useApp, useQuoteWatch } from "@/lib/store";
 import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
-import { formatAsOfET } from "@/lib/live-quotes";
+import { feedHealth, formatAsOfET } from "@/lib/live-quotes";
 import { SymbolSearch } from "./symbol-search";
 import { DemoPricesBadge, Loading, Panel, PageHeader, PriceSkeleton, QuoteBadge, Sparkline, StarButton } from "./ui";
+
+const MARKET_LIST = DEMO_UNIVERSE.map((e) => e.symbol);
 
 export function MarketsView() {
   const { ready, state, quotes, market, refreshMarket } = useApp();
@@ -24,13 +26,16 @@ export function MarketsView() {
     const universe = DEMO_UNIVERSE.map((e) => e.symbol);
     return Array.from(new Set([...universe, ...held]));
   }, [state]);
+  // The built-in names are last in the background refresh; ask for them while this list is shown (F14).
+  useQuoteWatch(MARKET_LIST);
 
   if (!ready || !state) return <Loading />;
 
-  const session = market.session ?? (market.status === "open" ? "open" : "closed");
+  // Backup, delayed or saved prices are labelled as such, never as a healthy live feed (F25).
+  const health = feedHealth(market);
   const statusText =
     market.feed === "live"
-      ? `Real price · play money · ${session === "open" ? "market open" : session === "pre" ? "pre-market" : session === "post" ? "after hours" : "market closed"}`
+      ? health.label
       : market.status === "error"
         ? "Market unavailable — showing last data"
         : market.status === "loading"
@@ -82,7 +87,9 @@ export function MarketsView() {
 
       <Panel className="row between wrap gap-sm">
         <span className="row wrap gap-sm">
-          <span className={`pill ${market.status === "error" ? "" : "pill-primary"}`}>{statusText}</span>
+          <span className={`pill ${market.status === "error" || health.level === "backup" || health.level === "saved" ? "" : "pill-primary"}`} title={health.detail}>
+            {statusText}
+          </span>
           <DemoPricesBadge />
         </span>
         {market.updatedAt ? <span className="small dim">Updated {formatAsOfET(market.updatedAt)}</span> : null}
@@ -94,9 +101,10 @@ export function MarketsView() {
           </p>
         ) : (
           <p className="small muted" style={{ flexBasis: "100%", margin: 0 }}>
+            {health.level === "backup" || health.level === "delayed" || health.level === "saved" ? `${health.detail} ` : ""}
             Real market prices, simulated trades. Each price shows its source: <strong>Real price</strong> (current) or{" "}
             <strong>Real price · delayed</strong> (may lag), times in New York
-            (ET). US market holidays aren&apos;t detected by the clock fallback.
+            (ET).
             {missing.length ? ` No price available for: ${missing.join(", ")}.` : ""}
           </p>
         )}

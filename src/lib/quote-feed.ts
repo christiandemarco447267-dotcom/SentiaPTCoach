@@ -6,8 +6,9 @@
 //    shares each answer with the others (BroadcastChannel), instead of every tab polling.
 import { BENCHMARK_SYMBOL, DEMO_UNIVERSE } from "./market";
 import { portfolioSymbols } from "./portfolio";
+import type { LiveSnapshot } from "./live-quotes";
 import type { AppState } from "./types";
-import { normalizeSymbol } from "./validation";
+import { isValidSymbol, normalizeSymbol } from "./validation";
 
 /** The network feed on server builds (/api/market) is capped at 20. */
 export const MAX_REQUEST_SYMBOLS = 20;
@@ -104,4 +105,82 @@ export function releasePollerLease(storage: Storage | null, tab: string): void {
 /** Symbols this tab needs that the poller's last shared answer did not ask for. */
 export function uncoveredSymbols(needed: readonly string[], covered: ReadonlySet<string>): string[] {
   return needed.filter((s) => !covered.has(s));
+}
+
+// ---- tickers a screen asks to have quoted (F14) -----------------------------------------------
+
+/** At most this many extra tickers screens can ask for at once (a watchlist's worth plus a typed one). */
+export const MAX_WATCHED_EXTRAS = 60;
+
+/**
+ * Reference-counted set of tickers screens asked to have quoted: the ticker typed in any ticker box
+ * (Trade, Watchlist, Thesis, Markets) and the lists a screen shows. Two screens asking for the same
+ * ticker keep it until both stop; the newest asks are kept when there are more than `max`.
+ */
+export function createQuoteWatchers(onChange: (symbols: string[]) => void, max: number = MAX_WATCHED_EXTRAS) {
+  const counts = new Map<string, number>();
+  let last = "";
+  const publish = () => {
+    const list = [...counts.keys()].slice(-max);
+    const key = list.join(",");
+    if (key === last) return;
+    last = key;
+    onChange(list);
+  };
+  return {
+    /** Start asking for these tickers. Returns the function that stops (call it once). */
+    watch(raw: readonly string[]): () => void {
+      const symbols = [...new Set(raw.map(normalizeSymbol))].filter((s) => isValidSymbol(s));
+      if (symbols.length === 0) return () => undefined;
+      for (const s of symbols) {
+        const n = counts.get(s) ?? 0;
+        // Re-insert so the newest ask is last (kept first when trimming to `max`).
+        counts.delete(s);
+        counts.set(s, n + 1);
+      }
+      publish();
+      let stopped = false;
+      return () => {
+        if (stopped) return;
+        stopped = true;
+        for (const s of symbols) {
+          const n = counts.get(s) ?? 0;
+          if (n <= 1) counts.delete(s);
+          else counts.set(s, n - 1);
+        }
+        publish();
+      };
+    },
+    symbols(): string[] {
+      return [...counts.keys()].slice(-max);
+    },
+  };
+}
+
+// ---- top-up: price a newly asked-for ticker without re-asking for everything -----------------
+
+/** A top-up asks for at most one request's worth of tickers (the price service takes 25 at a time). */
+export const MAX_TOP_UP = 25;
+
+/**
+ * When a screen asks for a few new tickers shortly after a full refresh, only those are fetched and
+ * merged into the last answer (fewer requests against the per-visitor limit). Returns the tickers to
+ * fetch, an empty list when the last answer already covers everything, or null when a full refresh
+ * is needed (no recent answer, or too many new tickers).
+ */
+export function topUpSymbols(needed: readonly string[], last: { snapshot: LiveSnapshot; at: number } | null, now: number, maxAgeMs: number): string[] | null {
+  if (!last || now - last.at > maxAgeMs || now < last.at) return null;
+  const covered = new Set([...last.snapshot.quotes.map((q) => q.symbol), ...last.snapshot.missing]);
+  const fresh = uncoveredSymbols(needed, covered);
+  return fresh.length <= MAX_TOP_UP ? fresh : null;
+}
+
+/** The last answer with a top-up's prices (and still-missing tickers) merged in. */
+export function mergeTopUp(base: LiveSnapshot, add: LiveSnapshot, asked: readonly string[]): LiveSnapshot {
+  const askedSet = new Set(asked);
+  return {
+    ...base,
+    quotes: [...base.quotes.filter((q) => !askedSet.has(q.symbol)), ...add.quotes],
+    missing: [...base.missing.filter((s) => !askedSet.has(s)), ...add.missing.filter((s) => askedSet.has(s))],
+  };
 }

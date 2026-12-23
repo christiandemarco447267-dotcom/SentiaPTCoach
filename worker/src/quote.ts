@@ -25,8 +25,28 @@ export type QuoteResponse = {
   errors: { symbol: string; error: string }[];
   marketState: MarketState;
   marketStateSource: "finnhub" | "clock";
+  /**
+   * How the main price source did for the prices in this answer (F25), so the app never shows backup
+   * or last-known prices as if everything were healthy: "ok" = every price came from Finnhub,
+   * "partial" = some came from the backup (Yahoo) or were last-known, "down" = none did,
+   * "off" = no Finnhub key configured (Yahoo only).
+   */
+  primary: PrimaryStatus;
+  /** How many prices in this answer came from the backup source or were last-known (delayed). */
+  fallback: number;
   asOf: string;
 };
+
+export type PrimaryStatus = "ok" | "partial" | "down" | "off";
+
+/** Summarize where an answer's prices came from (pure; tested). */
+export function primaryStatus(quotes: readonly Pick<LiveQuote, "symbol" | "source">[], lastKnown: ReadonlySet<string>, finnhubConfigured: boolean): { primary: PrimaryStatus; fallback: number } {
+  const fallback = quotes.filter((q) => q.source !== "finnhub" || lastKnown.has(q.symbol)).length;
+  if (!finnhubConfigured) return { primary: "off", fallback };
+  if (quotes.length === 0) return { primary: "ok", fallback: 0 };
+  if (fallback === 0) return { primary: "ok", fallback };
+  return { primary: fallback === quotes.length ? "down" : "partial", fallback };
+}
 
 export const MAX_SYMBOLS = LIMITS.quoteBatchMax;
 const SYMBOL_RE = QUOTABLE_SYMBOL_RE;
@@ -325,6 +345,7 @@ export async function getQuotes(
   let budget = FETCH_BUDGET;
   const newNoData: Record<string, number> = {};
 
+  const servedLastKnown = new Set<string>();
   const lastKnown = (symbol: string): LiveQuote | null => {
     const mem = quoteCache.get(symbol);
     const shared = board?.quotes[symbol];
@@ -374,6 +395,7 @@ export async function getQuotes(
       }
       if (recent) {
         found.set(symbol, recent);
+        servedLastKnown.add(symbol);
         stats.stale += 1;
         return;
       }
@@ -413,11 +435,13 @@ export async function getQuotes(
     else await write;
   }
 
+  const quotes = symbols.map((s) => found.get(s)).filter((q): q is LiveQuote => Boolean(q));
   return {
-    quotes: symbols.map((s) => found.get(s)).filter((q): q is LiveQuote => Boolean(q)),
+    quotes,
     errors,
     marketState: state,
     marketStateSource: stateSource,
+    ...primaryStatus(quotes, servedLastKnown, Boolean(env.FINNHUB_API_KEY)),
     asOf: new Date(now).toISOString(),
     cache: stats,
   };

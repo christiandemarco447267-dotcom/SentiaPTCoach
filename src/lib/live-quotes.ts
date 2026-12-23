@@ -12,7 +12,25 @@ export type LiveSnapshot = {
   missing: string[];
   marketState: WorkerMarketState;
   asOf: string;
+  /**
+   * How the price service's main source (Finnhub) did for this answer (F25): "ok", "partial" (some
+   * prices from the backup source or last-known), "down" (none from the main source) or "off" (no main
+   * source configured). Missing from older service versions.
+   */
+  primary?: PrimaryStatus;
 };
+
+export type PrimaryStatus = "ok" | "partial" | "down" | "off";
+const PRIMARY_STATES: PrimaryStatus[] = ["ok", "partial", "down", "off"];
+const PRIMARY_RANK: Record<PrimaryStatus, number> = { ok: 0, off: 1, partial: 2, down: 3 };
+
+/** The worse of two answers' main-source status (an answer split into groups reports the worst group). */
+export function worsePrimary(a: PrimaryStatus | undefined, b: PrimaryStatus | undefined): PrimaryStatus | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  if ((a === "ok" && b === "down") || (a === "down" && b === "ok")) return "partial";
+  return PRIMARY_RANK[a] >= PRIMARY_RANK[b] ? a : b;
+}
 
 const MARKET_STATES: WorkerMarketState[] = ["open", "closed", "pre", "post"];
 const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -20,7 +38,7 @@ const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 /** Validate the API's JSON. Anything malformed is dropped rather than guessed at. */
 export function parseQuoteResponse(body: unknown, requested: string[]): LiveSnapshot | null {
   if (!body || typeof body !== "object") return null;
-  const b = body as { quotes?: unknown; marketState?: unknown; asOf?: unknown };
+  const b = body as { quotes?: unknown; marketState?: unknown; asOf?: unknown; primary?: unknown };
   if (!Array.isArray(b.quotes)) return null;
   const quotes: Quote[] = [];
   for (const raw of b.quotes) {
@@ -50,14 +68,16 @@ export function parseQuoteResponse(body: unknown, requested: string[]): LiveSnap
     missing: requested.map(normalizeSymbol).filter((s) => !got.has(s)),
     marketState,
     asOf: typeof b.asOf === "string" ? b.asOf : new Date().toISOString(),
+    ...(PRIMARY_STATES.includes(b.primary as PrimaryStatus) ? { primary: b.primary as PrimaryStatus } : {}),
   };
 }
 
 const CHUNK = LIMITS.quoteBatchMax;
 /**
- * Most symbols one refresh asks for (10 requests of 25). Enough for the benchmark, every open order
- * (max 50) and every holding (max 200) to come first; anything past it is reported as missing,
- * never silently dropped.
+ * Most symbols one refresh asks for (12 requests of 25, under the price service's 60 requests a minute
+ * per visitor at one refresh every 15 s). Enough for the benchmark, every holding (max 200) and a full
+ * watchlist (max 50) or the list a screen shows (F14); anything past it is reported as missing, never
+ * silently dropped.
  */
 export const MAX_LIVE_SYMBOLS = LIMITS.maxLiveSymbols;
 
@@ -108,11 +128,14 @@ export async function fetchLiveQuotes(symbols: string[], opts: FetchQuotesOption
     const firstError = settled.find((r): r is PromiseRejectedResult => r.status === "rejected")?.reason;
     throw firstError instanceof Error ? firstError : new Error("Live price service returned no prices.");
   }
+  // A group that failed outright is a fault too: the answer is at best "partial".
+  const primary = parts.reduce<PrimaryStatus | undefined>((acc, p) => worsePrimary(acc, p.primary), failedSymbols.length ? "partial" : undefined);
   return {
     quotes,
     missing: [...parts.flatMap((p) => p.missing), ...failedSymbols, ...notAsked],
     marketState: parts[0]?.marketState ?? "closed",
     asOf: parts[0]?.asOf ?? new Date().toISOString(),
+    ...(primary ? { primary } : {}),
   };
 }
 
@@ -158,6 +181,7 @@ export function snapshotFromShared(data: unknown): { snapshot: LiveSnapshot; sym
       quotes: snap.quotes.filter((q) => q && (q.source === "live" || q.source === "delayed")).map((q) => ({ ...q, timestamp: q?.asOf, source: q?.provider, delayed: q?.source === "delayed" })),
       marketState: snap.marketState,
       asOf: snap.asOf,
+      primary: snap.primary,
     },
     symbols,
   );
@@ -188,7 +212,7 @@ export function quoteBadge(q: Pick<Quote, "source" | "asOf" | "provider"> | unde
     return { kind: "demo", label: "Demo", detail: "Simulated price for practice — not real market data.", when: "" };
   }
   const when = formatAsOfET(q.asOf);
-  const via = q.provider ? ` via ${q.provider === "finnhub" ? "Finnhub" : q.provider === "yahoo" ? "Yahoo Finance" : q.provider}` : "";
+  const via = q.provider ? (q.provider === "yahoo" ? " from the backup source (Yahoo Finance)" : ` via ${q.provider === "finnhub" ? "Finnhub" : q.provider}`) : "";
   if (q.source === "delayed") {
     return {
       kind: "delayed",
@@ -283,3 +307,74 @@ export function noLivePriceMessage(symbol: string): string {
   return `No live price for ${symbol}. It may be delisted or only trade over-the-counter, which Sentia doesn't cover. Try a stock listed on NYSE or Nasdaq.`;
 }
 
+
+// ---- how healthy the price feed really is (F25) ---------------------------------------------
+
+export type FeedHealthLevel = "loading" | "demo" | "error" | "healthy" | "backup" | "delayed" | "saved";
+export type FeedHealth = { level: FeedHealthLevel; label: string; detail: string };
+
+type FeedInput = {
+  status: string;
+  quotes: readonly Pick<Quote, "source" | "asOf" | "provider">[];
+  feed?: "live" | "demo";
+  session?: WorkerMarketState;
+  cached?: boolean;
+  primary?: PrimaryStatus;
+};
+
+function sessionWords(session: WorkerMarketState | undefined, status: string): string {
+  const s = session ?? (status === "open" ? "open" : "closed");
+  return s === "open" ? "market open" : s === "pre" ? "pre-market" : s === "post" ? "after hours" : "market closed";
+}
+
+function ageWords(ms: number): string {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  if (min < 90) return `${min} min old`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} h old` : `${Math.round(h / 24)} days old`;
+}
+
+/**
+ * One honest line for the price feed (Home and Markets): a backup source, delayed prices or prices
+ * saved on this device are never shown as "Real price · market open" (F25). Healthy means every real
+ * price came from the main source and, during the session, none is older than 20 minutes.
+ */
+export function feedHealth(m: FeedInput, now: number = Date.now()): FeedHealth {
+  if (m.status === "loading") return { level: "loading", label: "Loading prices…", detail: "Fetching prices." };
+  if (m.status === "error") return { level: "error", label: "Market unavailable", detail: "Prices couldn't be loaded. Showing the last data." };
+  if (m.feed !== "live") {
+    return { level: "demo", label: "Demo prices · auto-updating", detail: "Prices are simulated for practice. They are not real market data." };
+  }
+  const real = m.quotes.filter((q) => q.source === "live" || q.source === "delayed");
+  const ages = real.map((q) => (q.asOf ? now - Date.parse(q.asOf) : Number.NaN)).filter((a) => Number.isFinite(a));
+  const oldest = ages.length ? Math.max(...ages) : 0;
+  const session = m.session ?? (m.status === "open" ? "open" : "closed");
+  const open = session === "open";
+  const words = sessionWords(m.session, m.status);
+  const oldWords = open && oldest > 0 ? ` · up to ${ageWords(oldest)}` : "";
+  if (m.cached) {
+    const newest = ages.length ? Math.min(...ages) : 0;
+    return {
+      level: "saved",
+      label: `Saved prices${newest > 0 ? ` · ${ageWords(newest)}` : ""} · ${words}`,
+      detail: "These are the last real prices saved on this device, shown while the price service is checked. Pending orders and price alerts wait for a fresh price.",
+    };
+  }
+  const backupCount = real.filter((q) => q.provider === "yahoo").length;
+  if (m.primary === "down" || m.primary === "off" || (backupCount > 0 && backupCount === real.length)) {
+    return {
+      level: "backup",
+      label: `Backup prices${oldWords} · ${words}`,
+      detail: "The main price source isn't answering, so these real prices come from the backup source and may lag the market. Pending orders and price alerts wait for a current price.",
+    };
+  }
+  const delayedCount = real.filter((q) => q.source === "delayed").length;
+  if (m.primary === "partial" || backupCount > 0 || (open && (delayedCount > 0 || oldest > ORDER_QUOTE_MAX_AGE_MS))) {
+    return {
+      level: "delayed",
+      label: `Some prices delayed${oldWords} · ${words}`,
+      detail: "Some prices come from the backup source or are older than usual; each price shows its own time. Orders and alerts use only current prices.",
+    };
+  }
+  return { level: "healthy", label: `Real price · play money · ${words}`, detail: "Real market prices from the main source, simulated trades with play money." };
+}

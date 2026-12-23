@@ -84,8 +84,12 @@ export const LIMITS = {
   maxLeagues: 10,
   maxReports: 52,
   maxBadges: 200,
-  /** Symbols the app asks the price service for in one refresh (split into Worker-sized batches). */
-  maxLiveSymbols: 250,
+  /**
+   * Symbols the app asks the price service for in one refresh (split into Worker-sized batches): 12
+   * requests of 25, under the price service's 60 requests a minute per visitor at one refresh every
+   * 15 s. Room for the benchmark, every holding (200) and a full watchlist or screen list (F14).
+   */
+  maxLiveSymbols: 300,
   /** Symbols per /quote request. */
   quoteBatchMax: 25,
 } as const;

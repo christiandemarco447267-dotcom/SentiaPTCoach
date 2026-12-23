@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { searchRemoteSymbols, searchSymbols, type SymbolEntry } from "@/lib/symbols";
 import { nameForSymbol } from "@/lib/market";
-import { useApp } from "@/lib/store";
+import { useApp, useQuoteWatch } from "@/lib/store";
 import { LIMITS } from "@/lib/validation";
 
 type Props = {
@@ -41,6 +41,9 @@ export function SymbolSearch({ id, value, onChange, onPick, placeholder = "e.g. 
   }, [state]);
 
   const query = value.trim();
+  // Every ticker box asks for a live quote for what's typed (after a short pause), so a ticker that
+  // isn't held or watched yet has a price by the time it's picked or added to a list (F14).
+  useQuoteWatch(query, 400);
   const results = useMemo(() => searchSymbols(query, 8, [...mine, ...(remote.q === query ? remote.items : [])]), [query, mine, remote]);
 
   // Debounced remote lookup; the callback (not the effect body) sets state.

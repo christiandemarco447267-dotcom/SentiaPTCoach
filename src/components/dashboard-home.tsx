@@ -7,6 +7,7 @@ import { ArrowLeftRight, ArrowRight, ArrowUpRight, Briefcase, History, Lightbulb
 import { formatCurrency, formatPercent, formatShareCount, formatSignedCurrency } from "@/lib/format";
 import { realizedPnl, unpricedNote } from "@/lib/portfolio";
 import { useAuth } from "@/lib/auth";
+import { feedHealth } from "@/lib/live-quotes";
 import { useApp } from "@/lib/store";
 import { DisciplineCard } from "./discipline-card";
 import { StarterBanner } from "./starter-banner";
@@ -30,22 +31,6 @@ function greeting(): string {
   return "Good evening";
 }
 
-function marketLabel(status: string): string {
-  switch (status) {
-    case "loading":
-      return "Loading market…";
-    case "open":
-      return "Real price · play money · market open";
-    case "closed":
-      return "Real price · play money · market closed";
-    case "demo":
-      return "Demo prices · auto-updating";
-    case "error":
-      return "Market unavailable";
-    default:
-      return status;
-  }
-}
 
 export function DashboardHome() {
   const { ready, state, summary, market, refreshMarket, actions } = useApp();
@@ -53,6 +38,8 @@ export function DashboardHome() {
   const [nameInput, setNameInput] = useState(account?.name?.trim() ?? "");
   const loaded = ready && state && summary;
   const firstName = loaded ? state.profileName.split(" ")[0] : "";
+  // Backup, delayed or saved prices are labelled as such, never as a healthy live feed (F25).
+  const health = feedHealth(market);
   // The header is drawn in the prerendered HTML too (before any script runs), so it only shows
   // what is the same for everyone until the workspace loads: the greeting depends on this
   // device's clock and the name on its saved profile, so both fill in once it has.
@@ -64,7 +51,9 @@ export function DashboardHome() {
       </div>
       {loaded ? (
         <div className="row wrap gap-sm">
-          <span className={`pill ${market.status === "error" ? "" : "pill-primary"}`}>{marketLabel(market.status)}</span>
+          <span className={`pill ${health.level === "error" || health.level === "backup" || health.level === "saved" ? "" : "pill-primary"}`} title={health.detail}>
+            {health.label}
+          </span>
           <button className="btn btn-sm" onClick={refreshMarket}>
             <RefreshCw size={15} /> Refresh
           </button>

@@ -8,7 +8,7 @@ import { formatCurrency, formatNumber } from "./format";
 import { quoteMap, round2, TradeError } from "./portfolio";
 import { buy, cleanPlan, commit, newId, nowIso, pushTransaction, sell } from "./storage";
 import type { AppState, PendingOrder, Quote, TradePlan, Transaction } from "./types";
-import { isValidSymbol, LIMITS, normalizeSymbol } from "./validation";
+import { isTradableSymbol, isValidSymbol, LIMITS, normalizeSymbol } from "./validation";
 
 export type OrderSide = PendingOrder["side"];
 export type OrderType = PendingOrder["type"];
@@ -64,6 +64,10 @@ function pruneOrders(orders: PendingOrder[]): PendingOrder[] {
 export function placeOrder(state: AppState, input: OrderInput): AppState {
   const symbol = normalizeSymbol(input.symbol);
   if (!isValidSymbol(symbol)) throw new TradeError("Enter a valid ticker symbol.");
+  // F29: an order needs a price the service can provide (an older holding can still be sold).
+  if (!isTradableSymbol(symbol) && !state.holdings.some((h) => normalizeSymbol(h.symbol) === symbol)) {
+    throw new TradeError("Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.");
+  }
   if (!Number.isFinite(input.shares) || input.shares <= 0 || input.shares > LIMITS.maxShares) {
     throw new TradeError("Enter a positive number of shares.");
   }
@@ -156,7 +160,7 @@ export function runFillEngine(state: AppState, quotes: Quote[]): { state: AppSta
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Order could not be filled.";
       const at = nowIso();
-      const rejected: PendingOrder = { ...order, status: "rejected", reason: reason.slice(0, 200), updatedAt: at };
+      const rejected: PendingOrder = { ...order, status: "rejected", reason: reason.slice(0, LIMITS.orderReasonMax), updatedAt: at };
       const note: Transaction = {
         id: newId(),
         type: "order",
@@ -165,7 +169,7 @@ export function runFillEngine(state: AppState, quotes: Quote[]): { state: AppSta
         price,
         amount: 0,
         cashAfter: next.cash,
-        note: `${desc} rejected: ${reason}`.slice(0, 200),
+        note: `${desc} rejected: ${reason}`.slice(0, LIMITS.txNoteMax),
         createdAt: at,
       };
       next = {

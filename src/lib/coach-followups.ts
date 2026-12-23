@@ -2,10 +2,11 @@
 // time (no chat memory), so each follow-up carries a short quote of the answer
 // it refers to. Pure; unit-tested.
 import { stripMarkdown } from "./markdown";
+import { LIMITS } from "./validation";
 
 export type FollowUp = { label: string; question: string };
 
-const QUESTION_MAX = 300;
+const QUESTION_MAX = LIMITS.coachQuestionMax;
 
 function quote(answer: string, room: number): string {
   const plain = stripMarkdown(answer).replace(/Educational only[^.]*\.?/i, "").trim();

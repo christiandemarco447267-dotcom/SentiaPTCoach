@@ -4,3 +4,4 @@
 export { default } from "./index";
 export { LeagueRoom } from "./leagues";
 export { DayTally } from "./events";
+export { AccountVault } from "./account-vault";

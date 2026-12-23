@@ -1,6 +1,6 @@
 // The one set of trade-ledger rules (Dec 23, 2026), shared by the app (src/lib/portfolio.ts,
 // src/lib/storage.ts) and the Worker (trade-log.ts). Pure functions over plain objects, no
-// dependencies, so both builds compile the same file and can never disagree about money:
+// dependencies (only the shared ./limits), so both builds compile the same file and can never disagree about money:
 //
 //   - buys, sells, cash moves and stock splits applied to a cash balance and positions, with the
 //     checks that make an impossible trade fail (selling shares that aren't held, spending cash
@@ -11,6 +11,8 @@
 //     realized P/L, net deposits, count) and plans/reviews move to `history.journal`, so lifetime
 //     profit and the paid journal never depend on how many deposits came after them.
 
+import { LIMITS, SYNC_MAX_BYTES } from "./limits";
+
 export type Obj = Record<string, unknown>;
 
 export const round2 = (v: number): number => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -20,14 +22,14 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const sym = (v: unknown) => String(v ?? "").trim().toUpperCase();
 
 /** Largest account save (UTF-8 bytes of the request body, decompressed), checked by both the app and the Worker. */
-export const SYNC_MAX_BYTES = 1_000_000;
+export { SYNC_MAX_BYTES };
 
 /** Activity entries kept in the account's list (older ones roll into `history`). */
-export const MAX_ACTIVITY = 1000;
+export const MAX_ACTIVITY = LIMITS.maxTransactions;
 /** Positions an account can hold (the app's LIMITS.maxHoldings). */
-export const MAX_POSITIONS = 200;
+export const MAX_POSITIONS = LIMITS.maxHoldings;
 /** Plans and reviews kept after their activity entry rolled off the list. */
-export const MAX_JOURNAL = 1000;
+export const MAX_JOURNAL = LIMITS.maxJournal;
 const SHARE_EPS = 1e-9;
 
 export type LedgerHistory = {
@@ -67,7 +69,7 @@ export function applyBuy<H extends Obj>(
   t: TradeIn,
   at: string,
   make: (symbol: string) => Omit<H, "symbol" | "shares" | "avgCost" | "costBasis">,
-  limits: { maxShares: number; maxPrice: number; maxHoldings?: number } = { maxShares: 1_000_000_000, maxPrice: 1_000_000, maxHoldings: MAX_POSITIONS },
+  limits: { maxShares: number; maxPrice: number; maxHoldings?: number } = { maxShares: LIMITS.maxShares, maxPrice: LIMITS.maxPrice, maxHoldings: MAX_POSITIONS },
 ): Applied<H> {
   if (!validTrade(t, limits.maxPrice)) return { ok: false, reason: "invalid" };
   const symbol = sym(t.symbol);
@@ -91,7 +93,7 @@ export function applyBuy<H extends Obj>(
 }
 
 /** Sell from a position: realized P/L = proceeds − the share of cost basis sold (all of it on a full close). */
-export function applySell<H extends Obj>(cash: number, holdings: H[], t: TradeIn, at: string, maxPrice = 1_000_000): Applied<H> {
+export function applySell<H extends Obj>(cash: number, holdings: H[], t: TradeIn, at: string, maxPrice: number = LIMITS.maxPrice): Applied<H> {
   if (!validTrade(t, maxPrice)) return { ok: false, reason: "invalid" };
   const symbol = sym(t.symbol);
   const next = [...holdings];
@@ -193,7 +195,7 @@ export function readHistory(raw: unknown): LedgerHistory {
  * Keep the newest `max` activity entries; fold the rest into the history (P/L, net cash moves,
  * count) and move their plans/reviews to the journal. Returns the same arrays when nothing rolls off.
  */
-export function rollActivity<T extends Obj>(transactions: T[], history: LedgerHistory, max = MAX_ACTIVITY, maxJournal = MAX_JOURNAL): { transactions: T[]; history: LedgerHistory } {
+export function rollActivity<T extends Obj>(transactions: T[], history: LedgerHistory, max: number = MAX_ACTIVITY, maxJournal: number = MAX_JOURNAL): { transactions: T[]; history: LedgerHistory } {
   if (transactions.length <= max) return { transactions, history };
   const cut = transactions.length - max;
   const gone = transactions.slice(0, cut);

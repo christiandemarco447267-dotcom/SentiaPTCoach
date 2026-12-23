@@ -12,8 +12,9 @@ import { LifeBuoy, Mail, Send, X } from "lucide-react";
 import { apiConfigured, apiUrl, probeSentiaCoachApi } from "@/lib/api-config";
 import { bestFaq, faqById, looksLikeInvestingAdvice, looksLikeSecret, relatedFaqs, STARTER_FAQ_IDS, type Faq } from "@/lib/support-faq";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
+import { LIMITS } from "@/lib/validation";
 
-const QUESTION_MAX = 400;
+const QUESTION_MAX = LIMITS.supportQuestionMax;
 
 type Msg =
   | { id: number; from: "user"; text: string }

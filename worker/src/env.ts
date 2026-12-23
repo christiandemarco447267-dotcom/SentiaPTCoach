@@ -6,6 +6,8 @@ export interface Env {
   /** Durable Objects (wrangler.toml): one lock per friend league, one tally per analytics day. */
   LEAGUE_ROOMS?: DurableObjectBinding;
   DAY_TALLY?: DurableObjectBinding;
+  /** One per account: runs that account's cloud saves / trade-log appends one at a time (F05). */
+  ACCOUNT_VAULT?: DurableObjectBinding;
 
   // ---- secrets (npx wrangler secret put NAME) ----
   FINNHUB_API_KEY?: string;

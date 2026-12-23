@@ -9,7 +9,7 @@ import { nameForSymbol } from "@/lib/market";
 import { quoteMap } from "@/lib/portfolio";
 import { useApp } from "@/lib/store";
 import type { PriceAlert } from "@/lib/types";
-import { isValidSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
+import { isTradableSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
 import { DemoPricesBadge, EmptyState, Loading, PageHeader, Panel, QuoteBadge, Sparkline, StarButton } from "./ui";
 import { AlertsHelpPanel, NotificationToggle } from "./settings-extras";
 import { SymbolSearch } from "./symbol-search";
@@ -140,8 +140,8 @@ export function WatchlistView() {
     event.preventDefault();
     setAddError("");
     const symbol = normalizeSymbol(addSymbol);
-    if (!isValidSymbol(symbol)) {
-      setAddError("Enter a valid ticker symbol.");
+    if (!isTradableSymbol(symbol)) {
+      setAddError("Enter a US ticker we can price, like AAPL or BRK.B.");
       return;
     }
     if (state.watchlist.includes(symbol)) {

@@ -2,7 +2,7 @@
 import { quoteMap, round2 } from "./portfolio";
 import { commit, newId, nowIso } from "./storage";
 import type { AppState, PriceAlert, Quote } from "./types";
-import { isValidSymbol, LIMITS, normalizeSymbol } from "./validation";
+import { isTradableSymbol, isValidSymbol, LIMITS, normalizeSymbol } from "./validation";
 
 // ---- Watchlist ------------------------------------------------------------
 
@@ -17,6 +17,7 @@ export function toggleWatch(state: AppState, symbol: string): AppState {
   if (isWatched(state, s)) {
     return commit({ ...state, watchlist: state.watchlist.filter((w) => normalizeSymbol(w) !== s) });
   }
+  if (!isTradableSymbol(s)) throw new Error("Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.");
   if (state.watchlist.length >= LIMITS.maxWatchlist) {
     throw new Error(`Your watchlist is full (${LIMITS.maxWatchlist} symbols).`);
   }
@@ -30,6 +31,8 @@ export type AlertInput = { symbol: string; direction: PriceAlert["direction"]; p
 export function addAlert(state: AppState, input: AlertInput): AppState {
   const symbol = normalizeSymbol(input.symbol);
   if (!isValidSymbol(symbol)) throw new Error("Enter a valid ticker symbol.");
+  // F29: an alert on a ticker the price service can't quote could never fire.
+  if (!isTradableSymbol(symbol)) throw new Error("Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.");
   if (!Number.isFinite(input.price) || input.price <= 0 || input.price > LIMITS.maxPrice) {
     throw new Error("Enter a valid alert price.");
   }

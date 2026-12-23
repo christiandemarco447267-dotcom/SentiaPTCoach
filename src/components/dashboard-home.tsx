@@ -11,6 +11,7 @@ import { useApp } from "@/lib/store";
 import { DisciplineCard } from "./discipline-card";
 import { StarterBanner } from "./starter-banner";
 import { ChartSkeleton, EmptyState, Loading, Panel, PriceSkeleton, RowsSkeleton } from "./ui";
+import { LIMITS } from "@/lib/validation";
 
 // The chart code loads after the page is interactive; a same-height shimmer holds its place.
 const BenchmarkCard = dynamic(() => import("./benchmark-chart").then((m) => m.BenchmarkCard), {
@@ -106,7 +107,7 @@ export function DashboardHome() {
               value={nameInput}
               onChange={(e) => setNameInput(e.target.value)}
               placeholder="Your name"
-              maxLength={40}
+              maxLength={LIMITS.profileNameMax}
               aria-label="Your name"
             />
             <button className="btn btn-primary btn-sm" type="submit" disabled={!nameInput.trim()}>

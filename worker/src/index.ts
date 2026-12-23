@@ -25,6 +25,7 @@ import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./
 import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";
 import { readStats, recordBatch, tallyBatch } from "./events";
+import { callVault } from "./account-vault";
 import { clientIp, corsHeaders, errorJson, isAdmin, isAllowedOrigin, json, readJson } from "./http";
 import { cacheApiBoardStore, getQuotes, parseSymbols, type QuoteBoardStore } from "./quote";
 import { handleClientErrorRoute } from "./client-errors";
@@ -192,6 +193,17 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       const limit = intVar(url.searchParams.get("limit") ?? undefined, 50, 1, 200);
       const page = await listFeedback(env, limit, url.searchParams.get("cursor") ?? undefined);
       return json(page, 200, { ...cors, "Cache-Control": "no-store" });
+    }
+
+    if (path === "/admin/account/resync" && request.method === "POST") {
+      // After scripts/restore-backup.mjs writes a restored copy straight to KV: the account's vault
+      // (account-vault.ts) adopts it once KV shows that revision. Admin token only.
+      if (!isAdmin(request, env)) return errorJson(401, "Unauthorized.", cors);
+      const body = (await readJson(request, 2000)) as { uid?: unknown; revision?: unknown; logAt?: unknown } | null;
+      if (typeof body?.uid !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(body.uid) || typeof body.revision !== "number") return errorJson(400, "uid and revision required.", cors);
+      const res = await callVault(env, body.uid, "resync", { body: JSON.stringify({ revision: body.revision, logAt: body.logAt }), headers: { "Content-Type": "application/json" }, now });
+      if (!res) return json({ ok: true, vault: false }, 200, { ...cors, "Cache-Control": "no-store" });
+      return json(await res.json(), res.status, { ...cors, "Cache-Control": "no-store" });
     }
 
     if (path === "/event" && request.method === "POST") {

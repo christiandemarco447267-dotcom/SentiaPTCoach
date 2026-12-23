@@ -8,7 +8,7 @@ import { formatCurrency, formatDate, formatNumber, formatPercent, formatSignedCu
 import { nameForSymbol } from "@/lib/market";
 import { quoteMap, type HoldingValue } from "@/lib/portfolio";
 import { useApp } from "@/lib/store";
-import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
+import { isValidSymbol, LIMITS, normalizeSymbol } from "@/lib/validation";
 import { StressTestForm, StressTestSummary } from "./stress-test-form";
 import type { Thesis } from "@/lib/types";
 import { SymbolSearch } from "./symbol-search";
@@ -191,15 +191,15 @@ export function ThesisView() {
           </div>
           <div className="field">
             <label htmlFor="thesis-title">Title</label>
-            <input id="thesis-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} placeholder="Durable compounder at a fair price" />
+            <input id="thesis-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={LIMITS.titleMax} placeholder="Durable compounder at a fair price" />
           </div>
           <div className="field">
             <label htmlFor="thesis-rationale">Rationale</label>
-            <textarea id="thesis-rationale" className="textarea" value={rationale} onChange={(e) => setRationale(e.target.value)} maxLength={4000} placeholder="Why do you own this? What's the edge?" />
+            <textarea id="thesis-rationale" className="textarea" value={rationale} onChange={(e) => setRationale(e.target.value)} maxLength={LIMITS.rationaleMax} placeholder="Why do you own this? What's the edge?" />
           </div>
           <div className="field">
             <label htmlFor="thesis-risks">Risks / what would prove you wrong (optional)</label>
-            <textarea id="thesis-risks" className="textarea" value={risks} onChange={(e) => setRisks(e.target.value)} maxLength={2000} />
+            <textarea id="thesis-risks" className="textarea" value={risks} onChange={(e) => setRisks(e.target.value)} maxLength={LIMITS.risksMax} />
           </div>
           {error ? (
             <span className="form-error" role="alert">
@@ -238,7 +238,7 @@ function ThesisEditForm({ thesis, onSave, onCancel }: { thesis: Thesis; onSave: 
       <div className="grid grid-2">
         <div className="field">
           <label htmlFor={`edit-title-${id}`}>Title</label>
-          <input id={`edit-title-${id}`} className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
+          <input id={`edit-title-${id}`} className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={LIMITS.titleMax} />
         </div>
         <div className="field">
           <label htmlFor={`edit-conviction-${id}`}>Conviction: {conviction}/5</label>
@@ -255,11 +255,11 @@ function ThesisEditForm({ thesis, onSave, onCancel }: { thesis: Thesis; onSave: 
       </div>
       <div className="field">
         <label htmlFor={`edit-rationale-${id}`}>Rationale</label>
-        <textarea id={`edit-rationale-${id}`} className="textarea" value={rationale} onChange={(e) => setRationale(e.target.value)} maxLength={4000} />
+        <textarea id={`edit-rationale-${id}`} className="textarea" value={rationale} onChange={(e) => setRationale(e.target.value)} maxLength={LIMITS.rationaleMax} />
       </div>
       <div className="field">
         <label htmlFor={`edit-risks-${id}`}>Risks / what would prove you wrong (optional)</label>
-        <textarea id={`edit-risks-${id}`} className="textarea" value={risks} onChange={(e) => setRisks(e.target.value)} maxLength={2000} />
+        <textarea id={`edit-risks-${id}`} className="textarea" value={risks} onChange={(e) => setRisks(e.target.value)} maxLength={LIMITS.risksMax} />
       </div>
       {error ? (
         <span className="form-error" role="alert">

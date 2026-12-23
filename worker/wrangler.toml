@@ -65,9 +65,20 @@ class_name = "LeagueRoom"
 name = "DAY_TALLY"
 class_name = "DayTally"
 
+# One per account (named by the account id): that account's cloud saves and trade-log appends run
+# one at a time, so two devices can never both be told "saved" (F05). Writes through to SENTIA_KV.
+# Added Dec 23, 2026 (migration v2).
+[[durable_objects.bindings]]
+name = "ACCOUNT_VAULT"
+class_name = "AccountVault"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["LeagueRoom", "DayTally"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AccountVault"]
 
 # Optional background price alerts: un-comment to check stored alerts every 15 minutes.
 # Does nothing until the VAPID keys are set (see README.md → "Background price alerts").

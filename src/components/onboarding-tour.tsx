@@ -16,6 +16,7 @@ import { SIM_DISCLAIMER } from "@/lib/site";
 import { useApp } from "@/lib/store";
 import type { PracticeGoal } from "@/lib/types";
 import { MultiChoice } from "./multi-choice";
+import { LIMITS } from "@/lib/validation";
 
 /**
  * Guided first session (~60 seconds): 1) pick a practice goal, 2) make a first
@@ -221,7 +222,7 @@ function GuidedSession() {
                 </span>
                 <div className="field">
                   <label htmlFor="guided-why">Why this one? (the reason in your trade plan)</label>
-                  <input id="guided-why" className="input" maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. I use their products every day" />
+                  <input id="guided-why" className="input" maxLength={LIMITS.planTextMax} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. I use their products every day" />
                   <span className="small dim">We&apos;ll fill in a starter exit plan (review in a week, or sell after a 10% drop) and a 10% risk amount.</span>
                 </div>
                 {error ? (

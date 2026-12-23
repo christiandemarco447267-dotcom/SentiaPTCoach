@@ -1,5 +1,5 @@
 import { nameForSymbol } from "./market";
-import { computeBuy, computeSell, round2 } from "./portfolio";
+import { computeBuy, computeSell, round2, TradeError } from "./portfolio";
 import {
   AppState,
   AppStateSchema,
@@ -17,7 +17,7 @@ import {
   type TradePlan,
   type WeeklyReport,
 } from "./types";
-import { LIMITS } from "./validation";
+import { isTradableSymbol, LIMITS } from "./validation";
 import { cleanPicks } from "./multi-pick";
 import { emptyHistory, rollActivity } from "./ledger";
 
@@ -249,8 +249,12 @@ export function buy(
   meta?: TradeMeta,
 ): AppState {
   const now = nowIso();
-  const result = computeBuy(state, input, now, newId);
   const sym = input.symbol.trim().toUpperCase();
+  // F29: a new position needs a ticker the price service can quote (an older holding can still be added to).
+  if (!isTradableSymbol(sym) && !state.holdings.some((h) => h.symbol.toUpperCase() === sym)) {
+    throw new TradeError("Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.");
+  }
+  const result = computeBuy(state, input, now, newId);
   // A brand-new position picks up the latest thesis already written for its symbol.
   const existingThesis = [...state.theses].reverse().find((t) => t.symbol.toUpperCase() === sym);
   if (existingThesis) {
@@ -267,7 +271,7 @@ export function buy(
     price: input.price,
     amount: round2(input.shares * input.price),
     cashAfter: result.cash,
-    note: note.slice(0, 200),
+    note: note.slice(0, LIMITS.txNoteMax),
     ...metaFields(meta),
     ...(thesisId ? { thesisId } : {}),
     ...(cleanPlan(meta?.plan) ? { plan: cleanPlan(meta?.plan) as TradePlan } : {}),
@@ -299,7 +303,7 @@ export function sell(
     amount: round2(input.shares * input.price),
     realizedGain: result.realizedGain,
     cashAfter: result.cash,
-    note: note.slice(0, 200),
+    note: note.slice(0, LIMITS.txNoteMax),
     ...metaFields(meta),
     ...(thesisId ? { thesisId } : {}),
     createdAt: now,

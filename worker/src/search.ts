@@ -5,6 +5,7 @@
 // OTC-only tickers have no data from Finnhub or Yahoo, so they are dropped).
 import type { Env } from "./env";
 import { finnhubAllowed, isKnownUnpriceable } from "./quote";
+import { SEARCH_QUERY_RE } from "./limits";
 
 /** Checks which symbols have a real price right now (uses the shared quote cache). */
 export type PriceCheck = (symbols: string[]) => Promise<Set<string>>;
@@ -15,7 +16,7 @@ export type SearchResult = { symbol: string; name: string };
 
 // Share classes like BRK.B keep a one-letter suffix; foreign listings (AAPL.MX, SHOP.TO) are dropped.
 const SYMBOL_RE = /^[A-Z][A-Z0-9]{0,5}([.-][A-Z])?$/;
-const QUERY_RE = /^[A-Za-z0-9 .&'-]{1,30}$/;
+const QUERY_RE = SEARCH_QUERY_RE;
 const TYPES = new Set(["common stock", "etp", "etf", "adr", "reit"]);
 const TTL_MS = 10 * 60_000;
 const cache = new Map<string, { results: SearchResult[]; expires: number }>();

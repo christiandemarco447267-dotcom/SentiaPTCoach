@@ -32,14 +32,15 @@ import { errorJson, json, readJson } from "./http";
 import { effectivePlan } from "./plans";
 import { kvCounter, MemoryRateLimiter } from "./ratelimit";
 import type { Env } from "./env";
+import { LEAGUE_CODE_RE, LIMITS } from "./limits";
 
 export const LEAGUE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export const LEAGUE_CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
-export const LEAGUE_NAME_MAX = 40;
-export const DISPLAY_NAME_MAX = 30;
+export { LEAGUE_CODE_RE };
+export const LEAGUE_NAME_MAX = LIMITS.leagueNameMax;
+export const DISPLAY_NAME_MAX = LIMITS.leagueDisplayNameMax;
 export const MAX_MEMBERS = 50;
 /** Matches LIMITS.maxLeagues in the app. */
-export const MAX_LEAGUES_PER_ACCOUNT = 10;
+export const MAX_LEAGUES_PER_ACCOUNT = LIMITS.maxLeagues;
 export const CREATES_PER_DAY = 10;
 /** New leagues an account can join per day (abuse guard now that joining is free; rejoins don't count). */
 export const JOINS_PER_DAY = 20;

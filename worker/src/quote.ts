@@ -3,6 +3,7 @@
 // price is reported in `errors`; it is NEVER filled with a made-up number.
 import type { Env } from "./env";
 import { sessionFromClock } from "./market-calendar";
+import { LIMITS, QUOTABLE_SYMBOL_RE } from "./limits";
 
 export type MarketState = "open" | "closed" | "pre" | "post";
 
@@ -27,8 +28,8 @@ export type QuoteResponse = {
   asOf: string;
 };
 
-export const MAX_SYMBOLS = 25;
-const SYMBOL_RE = /^[A-Z][A-Z0-9]{0,5}([.-][A-Z]{1,2})?$/;
+export const MAX_SYMBOLS = LIMITS.quoteBatchMax;
+const SYMBOL_RE = QUOTABLE_SYMBOL_RE;
 /** A live-market quote older than this is labelled delayed. */
 const STALE_MS = 20 * 60_000;
 

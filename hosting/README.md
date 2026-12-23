@@ -23,7 +23,9 @@ Unchanged: `api.sentiacoach.com` (Worker `sentia-api`, `worker/`), all email DNS
 ```sh
 bash hosting/verify-live.sh https://sentiacoach.com                     # live
 bash hosting/verify-live.sh https://sentia-site.sentiacoach.workers.dev # preview
+bash hosting/verify-billing.sh            # live billing endpoints, read-only: signed-out checkout/portal 401, unsigned webhook 400
 ```
+Both run after every site release (deploy-site.yml); verify-billing.sh also runs after every Worker deploy.
 
 ## Roll back to GitHub Pages (minutes, no DNS change)
 The apex DNS records still point at GitHub Pages (proxied), so the Worker routes sit in front of it.

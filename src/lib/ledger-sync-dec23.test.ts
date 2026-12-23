@@ -477,7 +477,9 @@ test("F08: a failed save retries on a timer while online, and a save that can't 
 
 test("F09: unreadable data that couldn't be backed up is left untouched and the message says so", () => {
   const src = readFileSync(path.join(__dirname, "store.tsx"), "utf8");
-  assert.match(src, /guestWritesBlocked = !backedUp;/);
+  // recoverSavedState (storage.ts) reports "blocked" when the backup copy couldn't be made; its behaviour is
+  // tested in mobile-upgrade-dec23.test.ts.
+  assert.match(src, /guestWritesBlocked = outcome === "blocked";/);
   assert.match(src, /if \(guestWritesBlocked\) return;/);
   assert.match(src, /won't save changes made now/);
 });

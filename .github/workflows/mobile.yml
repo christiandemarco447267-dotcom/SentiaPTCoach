@@ -1,0 +1,119 @@
+name: Mobile apps
+
+# Builds the native app shells from this commit so a change that breaks the Android (or iOS) app is
+# caught before release, not when someone next opens Android Studio / Xcode (F30).
+#  - "Android build (Gradle assemble + unit tests)" runs on every pull request and push to main, so it
+#    can be made a required check: the app-store web bundle (npm run build:mobile = static export with
+#    --target=native, then cap sync), a check that the synced bundle and Capacitor settings are the
+#    ones the app ships with, then ./gradlew assembleDebug testDebugUnitTest. Nothing is signed or
+#    uploaded to a store.
+#  - "iOS simulator build (optional)" runs on pushes to main, weekly and on demand (macOS runner;
+#    unsigned simulator build). Not meant to be a required check.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    name: Android build (Gradle assemble + unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle (cache)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app bundle and sync it into the native projects (npm run build:mobile)
+        run: npm run build:mobile
+
+      - name: Check the synced bundle and Capacitor settings
+        run: |
+          set -eu
+          a=android/app/src/main/assets
+          test -f "$a/public/index.html" || { echo "::error::no index.html in the Android bundle"; exit 1; }
+          test -f "$a/public/app/index.html" || { echo "::error::no app/index.html in the Android bundle"; exit 1; }
+          test -f "$a/capacitor.config.json" || { echo "::error::cap sync wrote no capacitor.config.json"; exit 1; }
+          node -e '
+            const c = require("./android/app/src/main/assets/capacitor.config.json");
+            const bad = [];
+            if (c.server && (c.server.url || c.server.cleartext)) bad.push("server.url / server.cleartext must not be set (the app would load a remote site)");
+            if (c.server && c.server.hostname && c.server.hostname !== "localhost") bad.push("server.hostname changed (saved data lives under the old origin)");
+            if (c.server && c.server.androidScheme && c.server.androidScheme !== "https") bad.push("server.androidScheme changed (saved data lives under https://localhost)");
+            if (c.webDir !== "out") bad.push("webDir is not out");
+            if (bad.length) { for (const b of bad) console.log("::error::" + b); process.exit(1); }
+            console.log("ok capacitor.config.json", c.appId);
+          '
+
+      - name: Gradle assemble + unit tests
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest
+
+      - name: Upload the debug APK and test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-debug
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ios:
+    name: iOS simulator build (optional)
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app bundle and sync it into the native projects (npm run build:mobile)
+        run: npm run build:mobile
+
+      - name: Unsigned simulator build
+        working-directory: ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 60

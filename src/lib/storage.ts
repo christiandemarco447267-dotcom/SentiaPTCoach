@@ -666,6 +666,49 @@ export function parseStoredState(raw: string | null): AppState | null {
   }
 }
 
+type SavedStore = Pick<Storage, "getItem" | "setItem">;
+
+/**
+ * The guest workspace saved on this device: the current key first, then the pre-rebrand keys, so an
+ * upgrade from an older build carries the data over. Storage that throws (site data blocked) reads as
+ * "nothing saved".
+ */
+export function readSavedState(store: Pick<Storage, "getItem"> | null): string | null {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(STORAGE_KEY);
+    if (raw) return raw;
+    for (const key of LEGACY_STORAGE_KEYS) {
+      const legacy = store.getItem(key);
+      if (legacy) return legacy;
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+export type SavedStateOutcome = "empty" | "loaded" | "backed-up" | "blocked";
+
+/**
+ * Load saved guest data. Data this version can't read (corrupt, or written by a newer Sentia) is copied
+ * to UNREADABLE_BACKUP_KEY before a fresh workspace replaces it ("backed-up"). When the copy can't be
+ * made ("blocked"), the caller must not write over the original, so the only copy is never destroyed.
+ */
+export function recoverSavedState(raw: string | null, store: SavedStore | null): { state: AppState; outcome: SavedStateOutcome } {
+  if (!raw) return { state: createInitialState(), outcome: "empty" };
+  const parsed = parseStoredState(raw);
+  if (parsed) return { state: parsed, outcome: "loaded" };
+  let backedUp = false;
+  try {
+    store?.setItem(UNREADABLE_BACKUP_KEY, raw);
+    backedUp = store?.getItem(UNREADABLE_BACKUP_KEY) === raw;
+  } catch {
+    backedUp = false;
+  }
+  return { state: createInitialState(), outcome: backedUp ? "backed-up" : "blocked" };
+}
+
 export function loadStateFromString(raw: string | null): AppState {
   return parseStoredState(raw) ?? createInitialState();
 }

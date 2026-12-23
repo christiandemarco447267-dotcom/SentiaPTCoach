@@ -45,7 +45,7 @@ import { formatCurrency, formatNumber, formatPercent } from "./format";
 import { processMarketTick, type TickResult } from "./market-tick";
 import { portfolioSymbols, summarizePortfolio, type PortfolioSummary } from "./portfolio";
 import * as mutations from "./storage";
-import { createInitialState, LEGACY_STORAGE_KEYS, parseStoredState, serializeState, STORAGE_KEY, UNREADABLE_BACKUP_KEY } from "./storage";
+import { createInitialState, LEGACY_STORAGE_KEYS, parseStoredState, readSavedState, recoverSavedState, serializeState, STORAGE_KEY } from "./storage";
 import {
   AppStateSchema,
   type AppState,
@@ -359,19 +359,14 @@ function setCurrent(next: AppState) {
 }
 
 function readStoredRaw(): string | null {
-  // Reading storage can throw (e.g. cookies/site data blocked); treat that as "no saved data".
+  // Reading storage can throw (e.g. cookies/site data blocked); readSavedState treats that as "no saved data".
+  let store: Storage | null = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return raw;
-    // Fall back to a pre-rebrand key so existing data carries over.
-    for (const key of LEGACY_STORAGE_KEYS) {
-      const legacy = localStorage.getItem(key);
-      if (legacy) return legacy;
-    }
+    store = localStorage;
   } catch {
-    // fall through
+    store = null;
   }
-  return null;
+  return readSavedState(store);
 }
 
 /**
@@ -380,19 +375,17 @@ function readStoredRaw(): string | null {
  * fresh demo replaces it, so it is never silently destroyed.
  */
 function loadGuestState(raw: string | null): AppState {
-  guestWritesBlocked = false;
-  if (!raw) return createInitialState();
-  const parsed = parseStoredState(raw);
-  if (parsed) return parsed;
-  let backedUp = false;
+  let store: Storage | null = null;
   try {
-    localStorage.setItem(UNREADABLE_BACKUP_KEY, raw);
-    backedUp = localStorage.getItem(UNREADABLE_BACKUP_KEY) === raw;
+    store = localStorage;
   } catch {
-    backedUp = false;
+    store = null;
   }
+  const { state, outcome } = recoverSavedState(raw, store);
   // Without a backup the unreadable data stays where it is and this session doesn't write over it.
-  guestWritesBlocked = !backedUp;
+  guestWritesBlocked = outcome === "blocked";
+  if (outcome !== "backed-up" && outcome !== "blocked") return state;
+  const backedUp = outcome === "backed-up";
   pushToast(
     backedUp
       ? { title: "Saved data couldn't be read", body: "Sentia started a fresh demo workspace. Your previous data was kept as a backup on this device.", tone: "loss" }
@@ -402,7 +395,7 @@ function loadGuestState(raw: string | null): AppState {
           tone: "loss",
         },
   );
-  return createInitialState();
+  return state;
 }
 
 function installStorageListener() {

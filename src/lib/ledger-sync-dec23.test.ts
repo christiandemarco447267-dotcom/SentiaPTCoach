@@ -16,6 +16,7 @@ import * as tradeLog from "./trade-log";
 import { flushOutbox, markLogged, queueNewRecords, resetTradeLogCache } from "./trade-log";
 import type { AppState, PerfSnapshot, Quote, ReplaySession } from "./types";
 import { workerTestGate } from "./worker-test-gate";
+import { must } from "./test-must";
 
 // ---- the Worker, in-process (same harness as trade-log-dec20.test.ts) ------------------------------
 
@@ -220,7 +221,7 @@ test("F59: plans and reviews stay in the journal after 1,000 later deposits", ()
   let s = account(10_000);
   s = buy(s, { symbol: "ACME", shares: 1, price: 100 }, "", { plan: { why: "Earnings momentum", exit: "Below $90", risk: 10 } });
   s = sell(s, { symbol: "ACME", shares: 1, price: 105 });
-  const sellId = s.transactions[s.transactions.length - 1].id;
+  const sellId = must(s.transactions[s.transactions.length - 1]).id;
   s = reviewTrade(s, sellId, { rating: 4, lesson: "Stuck to the plan" });
   for (let i = 0; i < 1000; i += 1) s = deposit(s, 1);
   const journal = optional<(st: AppState) => AppState["transactions"]>(storageMod, "journalTrades")?.(s) ?? s.transactions;
@@ -294,19 +295,25 @@ test("F26: ghost line for 500 buy/sell pairs is fast and matches the straightfor
   const obs = priceObservations(txs, quotes, now);
   const est = (t: number) => {
     const list = obs.get("ACME")!;
-    if (t <= list[0].t) return list[0].price;
-    for (let i = 1; i < list.length; i += 1) if (t <= list[i].t) return list[i - 1].price + ((list[i].price - list[i - 1].price) * (t - list[i - 1].t)) / (list[i].t - list[i - 1].t || 1);
-    return list[list.length - 1].price;
+    const first = must(list[0]);
+    if (t <= first.t) return first.price;
+    for (let i = 1; i < list.length; i += 1) {
+      const a = must(list[i - 1]);
+      const b = must(list[i]);
+      if (t <= b.t) return a.price + ((b.price - a.price) * (t - a.t)) / (b.t - a.t || 1);
+    }
+    return must(list[list.length - 1]).price;
   };
   const values = snaps.map((s) => s.value + txs.filter((x) => x.type === "sell" && Date.parse(x.createdAt) <= Date.parse(s.t)).reduce((sum, x) => sum + (x.shares ?? 0) * est(Date.parse(s.t)) - x.amount, 0));
   let index = 100;
   const ref = [100];
   for (let i = 1; i < values.length; i += 1) {
-    const growth = values[i - 1] > 0 ? (values[i] - snaps[i].flow) / values[i - 1] : 1;
+    const prev = must(values[i - 1]);
+    const growth = prev > 0 ? (must(values[i]) - must(snaps[i]).flow) / prev : 1;
     if (Number.isFinite(growth) && growth > 0) index *= growth;
     ref.push(index);
   }
-  for (let i = 0; i < ref.length; i += 1) assert.ok(Math.abs(fast[i] - ref[i]) < 1e-6, `point ${i}`);
+  for (let i = 0; i < ref.length; i += 1) assert.ok(Math.abs(must(fast[i]) - must(ref[i])) < 1e-6, `point ${i}`);
   assert.ok(took < 30, `took ${took.toFixed(1)} ms`);
 });
 
@@ -326,8 +333,8 @@ test("F38: a 2-for-1 split turns 2 shares at $100 into 4 at $50 (same $200), onc
   const event = { symbol: "ACME", date: "2026-06-01T13:30:00.000Z", ratio: 2, label: "2-for-1" };
   const after = splits ? splits.applySplitEvents(s, [event]).state : s;
   const summary = summarizePortfolio(after, quotes);
-  assert.equal(summary.holdings[0].shares, 4);
-  assert.equal(summary.holdings[0].marketValue, 200);
+  assert.equal(must(summary.holdings[0]).shares, 4);
+  assert.equal(must(summary.holdings[0]).marketValue, 200);
   assert.equal(Math.round(summary.gain * 100) / 100, 0);
   assert.equal(after.cash, s.cash);
   // Applying the same split again (or on another device with the same history) changes nothing.
@@ -560,7 +567,7 @@ test("F29: the app and the Worker share the ledger rules, the save limit and the
 
 test("F42: panic-sell detection matches the per-sale rebuild and doesn't repeat it", async () => {
   const tm = await import("./time-machine");
-  const scenario = tm.listScenarios()[0];
+  const scenario = must(tm.listScenarios()[0]);
   const data = tm.getScenario(scenario.id)!;
   const sym = tm.scenarioSymbols(data).find((x) => x !== "SPY") ?? "SPY";
   const trades: ReplaySession["trades"] = [];

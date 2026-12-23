@@ -13,6 +13,7 @@ import {
   type LiveMessage,
 } from "./coach-history";
 import { isSentiaKey } from "./data-deletion";
+import { must } from "./test-must";
 
 class MemoryStorage {
   map = new Map<string, string>();
@@ -57,8 +58,8 @@ test("history survives a save/load round trip (simulated reload)", () => {
     loaded.map((m) => m.id),
     [1, 2, 3, 4],
   );
-  assert.equal(loaded[1].reply?.links?.[0].href, "/app/allocate");
-  assert.equal(loaded[3].mode, "ai");
+  assert.equal(must(loaded[1]).reply?.links?.[0]?.href, "/app/allocate");
+  assert.equal(must(loaded[3]).mode, "ai");
   assert.equal(nextMessageId(loaded), 5);
 });
 
@@ -67,7 +68,7 @@ test("each account scope has its own history", () => {
   saveCoachHistory(storage, "cloud:alice", convo);
   saveCoachHistory(storage, "cloud:bob", [welcome, { id: 1, role: "user", text: "bob's question" }]);
   assert.equal(loadCoachHistory(storage, "cloud:alice").length, 4);
-  assert.equal(loadCoachHistory(storage, "cloud:bob")[0].text, "bob's question");
+  assert.equal(must(loadCoachHistory(storage, "cloud:bob")[0]).text, "bob's question");
   assert.equal(loadCoachHistory(storage, "guest").length, 0);
 });
 
@@ -109,8 +110,8 @@ test("tampered links (non in-app hrefs) are rejected", () => {
   assert.deepEqual(parseStoredHistory(raw), []);
   // When saving, a bad reply is dropped but the text is kept.
   const stored = toStoredMessages([{ id: 1, role: "coach", text: "kept", reply: { intent: "x", text: "x", links: [{ href: "https://evil.example", label: "bad" }] } }]);
-  assert.equal(stored[0].text, "kept");
-  assert.equal(stored[0].reply, undefined);
+  assert.equal(must(stored[0]).text, "kept");
+  assert.equal(must(stored[0]).reply, undefined);
 });
 
 test("clear removes the history; an empty chat removes the key", () => {

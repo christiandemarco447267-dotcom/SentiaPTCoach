@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { buildInsights } from "./insights";
 import { summarizePortfolio } from "./portfolio";
 import { buy, createInitialState } from "./storage";
+import { must } from "./test-must";
 
 test("buildInsights flags unlinked holdings in thesis coverage", () => {
   // Seeded holdings all ship with a linked thesis, so add a bare one to flag.
@@ -48,7 +49,7 @@ test("concentration and sizing state their basis so the two numbers agree", asyn
   const withVxus = buy(state, { symbol: "VXUS", shares: 10, price: 100 });
   const summary = summarizePortfolio(withVxus, []);
   const vti = summary.holdings.find((h) => h.symbol === "VTI");
-  assert.ok(vti && summary.holdings[0].symbol === "VTI");
+  assert.ok(vti && must(summary.holdings[0]).symbol === "VTI");
   const ofInvested = Math.round((vti.marketValue / summary.investments) * 100);
   const ofTotal = Math.round((vti.marketValue / summary.total) * 100);
   assert.notEqual(ofInvested, ofTotal);

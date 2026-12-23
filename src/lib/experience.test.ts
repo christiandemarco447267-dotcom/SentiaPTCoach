@@ -12,6 +12,7 @@ import { DEFAULT_AMOUNT, picksForGoals } from "./goals";
 import { cleanPicks, pickCounter, pickLocked, togglePick } from "./multi-pick";
 import { buy, createInitialState, migrateUnknown, migrateV5, saveProfile, sell, setPracticeGoals } from "./storage";
 import { AppStateSchema, EXPERIENCE_LEVELS, MAX_SETUP_PICKS, PRACTICE_GOALS, SCHEMA_VERSION, type Profile } from "./types";
+import { must } from "./test-must";
 
 const P = (p: Partial<Pick<Profile, "experiences" | "focuses" | "goals">>) => ({ experiences: [], focuses: [], goals: [], ...p });
 
@@ -111,7 +112,7 @@ test("supporting answers nudge but never outweigh the self-report", () => {
   const a = assessExperience(P({ experiences: ["experienced"], focuses: ["learn"], goals: ["learn"] }));
   assert.equal(a.score, 64);
   assert.equal(a.tier, "intermediate");
-  assert.match(a.reasons[1], /simple/);
+  assert.match(must(a.reasons[1]), /simple/);
   const b = assessExperience(P({ experiences: ["new"], focuses: ["growth", "discipline"], goals: ["beat-market"] }));
   assert.equal(b.score, 20);
   assert.equal(b.tier, "beginner");
@@ -121,7 +122,7 @@ test("contradictory picks land in the middle with a reason", () => {
   const a = assessExperience(P({ experiences: ["new", "experienced"] }));
   assert.equal(a.score, 45);
   assert.equal(a.tier, "developing");
-  assert.match(a.reasons[0], /both/);
+  assert.match(must(a.reasons[0]), /both/);
   assert.equal(assessExperience(P({ experiences: ["new", "experienced", "active"] })).tier, "intermediate");
 });
 

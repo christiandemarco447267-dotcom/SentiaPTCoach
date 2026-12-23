@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { knownRevision, saveAccountState, resetRevision } from "./account-sync";
 import { toCloudPayload } from "./cloud-sync";
 import { createInitialState } from "./storage";
+import { must } from "./test-must";
 
 type Call = { url: string; body: Record<string, unknown> | null };
 
@@ -53,7 +54,7 @@ test("a 409 for an older copy from another device still backs it up and saves th
     restore();
   }
   assert.equal(calls.length, 3);
-  assert.match(calls[1].url, /\/account\/backup$/);
-  assert.equal(calls[2].body?.force, true);
+  assert.match(must(calls[1]).url, /\/account\/backup$/);
+  assert.equal(must(calls[2]).body?.force, true);
   assert.equal(knownRevision(uid), 4);
 });

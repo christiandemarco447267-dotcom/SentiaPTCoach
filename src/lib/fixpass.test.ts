@@ -99,10 +99,11 @@ test("parseInline handles bold, italic, code and leaves stray markers literal", 
 test("parseMarkdown builds paragraphs, lists and line breaks; HTML stays text", () => {
   const blocks = parseMarkdown("Intro line\nsecond line\n\n- one\n- **two**\n\n1. first\n2. second\n\n<script>x</script>");
   assert.equal(blocks.length, 4);
-  assert.equal(blocks[0].t, "p");
-  assert.ok(blocks[0].t === "p" && blocks[0].c.some((n) => n.t === "br"));
-  assert.ok(blocks[1].t === "ul" && blocks[1].items.length === 2);
-  assert.ok(blocks[2].t === "ol" && blocks[2].items.length === 2 && blocks[2].start === 1);
+  assert.equal(must(blocks[0]).t, "p");
+  const [b0, b1, b2] = [must(blocks[0]), must(blocks[1]), must(blocks[2])];
+  assert.ok(b0.t === "p" && b0.c.some((n) => n.t === "br"));
+  assert.ok(b1.t === "ul" && b1.items.length === 2);
+  assert.ok(b2.t === "ol" && b2.items.length === 2 && b2.start === 1);
   assert.deepEqual(blocks[3], { t: "p", c: [{ t: "text", v: "<script>x</script>" }] });
   assert.equal(stripMarkdown("**Bold** and *it*\n- a\n- b"), "Bold and it a; b");
 });
@@ -113,7 +114,7 @@ test("followUpChips gives generic chips plus a topical one within the length cap
   assert.deepEqual(chips.slice(0, 3).map((c) => c.label), ["Show me how", "What should I do next?", "Explain simpler"]);
   assert.equal(chips.length, 4);
   assert.ok(chips.every((c) => c.question.length <= 300));
-  assert.ok(!chips[0].question.includes("**"));
+  assert.ok(!must(chips[0]).question.includes("**"));
 });
 
 // Items 6, 11, 17: nav visibility, search palette, shortcuts.
@@ -128,10 +129,10 @@ test("Leagues is hidden from nav without accounts", () => {
 
 test("paletteResults finds tickers (to Trade) and pages", () => {
   const aapl = paletteResults("AAPL", false);
-  assert.equal(aapl[0].kind, "ticker");
-  assert.equal(aapl[0].href, "/app/trade?symbol=AAPL");
+  assert.equal(must(aapl[0]).kind, "ticker");
+  assert.equal(must(aapl[0]).href, "/app/trade?symbol=AAPL");
   const watch = paletteResults("watch", false);
-  assert.equal(watch[0].href, "/app/watchlist");
+  assert.equal(must(watch[0]).href, "/app/watchlist");
   assert.ok(paletteResults("", false).length > 0);
 });
 
@@ -180,8 +181,8 @@ test("starter portfolio notice, Starter labels and Start fresh", () => {
   assert.equal(fresh.holdings.length, 0);
   assert.equal(fresh.theses.length, 0);
   assert.equal(fresh.transactions.length, 1);
-  assert.equal(fresh.transactions[0].type, "deposit");
-  assert.equal(isStarterTx(fresh.transactions[0]), false);
+  assert.equal(must(fresh.transactions[0]).type, "deposit");
+  assert.equal(isStarterTx(must(fresh.transactions[0])), false);
   assert.equal(fresh.profileName, "Alex");
   assert.deepEqual(fresh.watchlist, ["AAPL"]);
   assert.equal(showStarterNotice(fresh), false);
@@ -239,6 +240,7 @@ test("beat-SPY progress is 0 while tied or behind, never a default 50%", () => {
 
 // Item 14: alerts explanation on the Watchlist.
 import { alertsHelp } from "./notify";
+import { must } from "./test-must";
 
 test("alertsHelp explains when alerts fire and how to enable them", () => {
   const def = alertsHelp({ permission: "default", iosHomeScreen: false, pushConfigured: false, enabled: false });

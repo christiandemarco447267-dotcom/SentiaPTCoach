@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createDebouncedSaver, fromCloudPayload, isRemoteNewer, toCloudPayload } from "./cloud-sync";
 import { buy, createInitialState } from "./storage";
+import { must } from "./test-must";
 
 test("toCloudPayload strips undefined and round-trips through fromCloudPayload", () => {
   const state = createInitialState();
-  state.holdings[0] = { ...state.holdings[0], thesisId: undefined };
+  state.holdings[0] = { ...must(state.holdings[0]), thesisId: undefined };
   const payload = toCloudPayload(state);
-  assert.equal("thesisId" in payload.state.holdings[0], false);
+  assert.equal("thesisId" in must(payload.state.holdings[0]), false);
   assert.equal(payload.updatedAt, state.updatedAt);
   const back = fromCloudPayload(payload);
   assert.ok(back);

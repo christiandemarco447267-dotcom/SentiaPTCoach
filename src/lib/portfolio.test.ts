@@ -9,6 +9,7 @@ import {
 } from "./portfolio";
 import { createInitialState } from "./storage";
 import type { AppState, Quote } from "./types";
+import { must } from "./test-must";
 
 function emptyState(cash = 10_000): AppState {
   const base = createInitialState();
@@ -42,7 +43,7 @@ test("summarizePortfolio falls back to avg cost when a quote is missing", () => 
   const summary = summarizePortfolio(state, []);
   assert.equal(summary.investments, 100);
   assert.equal(summary.gain, 0);
-  assert.equal(summary.holdings[0].hasQuote, false);
+  assert.equal(must(summary.holdings[0]).hasQuote, false);
 });
 
 test("computeBuy merges into an existing lot with weighted-average cost", () => {
@@ -53,8 +54,8 @@ test("computeBuy merges into an existing lot with weighted-average cost", () => 
 
   const second = computeBuy(state, { symbol: "AAPL", shares: 10, price: 200 }, now, id);
   assert.equal(second.holdings.length, 1);
-  assert.equal(second.holdings[0].shares, 20);
-  assert.equal(second.holdings[0].avgCost, 150); // (10*100 + 10*200)/20
+  assert.equal(must(second.holdings[0]).shares, 20);
+  assert.equal(must(second.holdings[0]).avgCost, 150); // (10*100 + 10*200)/20
   assert.equal(second.cash, 7_000);
 });
 

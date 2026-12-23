@@ -6,6 +6,7 @@ import { summarizePortfolio } from "./portfolio";
 import { buy, createInitialState } from "./storage";
 import { setStressTest } from "./stress-test";
 import type { AppState, Quote } from "./types";
+import { must } from "./test-must";
 
 const quotes = (s: AppState): Quote[] => s.holdings.map((h) => ({ symbol: h.symbol, price: h.avgCost, previousClose: h.avgCost, changePercent: 0, source: "demo" }));
 const score = (s: AppState) => disciplineScore(s, summarizePortfolio(s, quotes(s)));
@@ -15,9 +16,9 @@ test("seeded demo account scores well but leaves room for alerts/stops", () => {
   assert.equal(result.parts.length, 5);
   assert.equal(result.parts.reduce((s, p) => s + p.max, 0), 100);
   const by = Object.fromEntries(result.parts.map((p) => [p.key, p]));
-  assert.equal(by.thesis.points, 20);
-  assert.equal(by.biases.points, 20);
-  assert.equal(by.riskTools.points, 0);
+  assert.equal(must(by.thesis).points, 20);
+  assert.equal(must(by.biases).points, 20);
+  assert.equal(must(by.riskTools).points, 0);
   assert.ok(result.score >= 60 && result.score <= 85, `score ${result.score}`);
   assert.equal(weakestPart(result)?.key, "riskTools");
 });
@@ -38,8 +39,8 @@ test("an oversized, undocumented position is penalised", () => {
   s = buy(s, { symbol: "TSLA", shares: 100, price: 240 }); // ~$24k, no thesis
   const result = score(s);
   const by = Object.fromEntries(result.parts.map((p) => [p.key, p]));
-  assert.ok(by.sizing.points < 20);
-  assert.ok(by.thesis.points < 20);
+  assert.ok(must(by.sizing).points < 20);
+  assert.ok(must(by.thesis).points < 20);
   assert.ok(result.score < score(createInitialState()).score);
 });
 

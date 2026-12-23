@@ -17,6 +17,7 @@ import { summarizePortfolio } from "./portfolio";
 import { buy, createInitialState, saveProfile, sell } from "./storage";
 import { shouldShowSurvey, SURVEY_DELAY_MS } from "./survey";
 import type { AppState, PerfSnapshot, Quote } from "./types";
+import { must } from "./test-must";
 
 const demo = (symbol: string, price: number): Quote => ({ symbol, price, previousClose: price, changePercent: 0, source: "demo" });
 const live = (symbol: string, price: number, source: Quote["source"] = "live"): Quote => ({
@@ -69,7 +70,7 @@ test("parseQuoteResponse keeps valid real quotes, labels delayed ones, and lists
   );
   assert.ok(parsed);
   assert.deepEqual(parsed.quotes.map((q) => [q.symbol, q.source]), [["AAPL", "live"], ["MSFT", "delayed"]]);
-  assert.equal(parsed.quotes[1].changePercent, 1.18); // computed when absent
+  assert.equal(must(parsed.quotes[1]).changePercent, 1.18); // computed when absent
   assert.deepEqual(parsed.missing, ["BAD", "NOTS", "ZZZ"]);
   assert.equal(parsed.marketState, "open");
   assert.equal(parseQuoteResponse({ nope: true }, []), null);
@@ -113,7 +114,7 @@ test("pending orders fill at live quotes through the normal fill engine", () => 
   const fresh = (q: Quote): Quote => ({ ...q, asOf: new Date(Date.now() - 30_000).toISOString() });
   const r = processMarketTick(s, [fresh(live("AAPL", 204.1)), fresh(live("MSFT", 400)), fresh(live("SPY", 500))], Date.now());
   assert.equal(r.fills.length, 1);
-  assert.equal(r.fills[0].price, 204.1);
+  assert.equal(must(r.fills[0]).price, 204.1);
 });
 
 // ---- Never mix demo and live ----------------------------------------------------------

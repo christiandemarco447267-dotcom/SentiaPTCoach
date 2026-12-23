@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { moodExtremes, moodStats } from "./moods";
 import type { Transaction } from "./types";
+import { must } from "./test-must";
 
 let n = 0;
 const at = (h: number) => new Date(Date.parse("2026-10-01T14:00:00Z") + h * 3_600_000).toISOString();
@@ -21,19 +22,19 @@ test("moodStats attributes closed trades to the entry mood by default", () => {
   ];
   const stats = moodStats(list);
   const by = Object.fromEntries(stats.map((s) => [s.mood, s]));
-  assert.equal(by.excited.closed, 1);
-  assert.equal(by.excited.realized, -30);
-  assert.equal(by.excited.winRate, 0);
-  assert.equal(by.calm.closed, 2);
-  assert.equal(by.calm.realized, 40);
-  assert.equal(by.calm.winRate, 50);
-  assert.equal(by.anxious.trades, 1);
-  assert.equal(by.anxious.closed, 0);
-  assert.equal(by.anxious.winRate, null);
+  assert.equal(must(by.excited).closed, 1);
+  assert.equal(must(by.excited).realized, -30);
+  assert.equal(must(by.excited).winRate, 0);
+  assert.equal(must(by.calm).closed, 2);
+  assert.equal(must(by.calm).realized, 40);
+  assert.equal(must(by.calm).winRate, 50);
+  assert.equal(must(by.anxious).trades, 1);
+  assert.equal(must(by.anxious).closed, 0);
+  assert.equal(must(by.anxious).winRate, null);
 
   const exit = Object.fromEntries(moodStats(list, "exit").map((s) => [s.mood, s]));
-  assert.equal(exit.anxious.closed, 1);
-  assert.equal(exit.calm.closed, 0);
+  assert.equal(must(exit.anxious).closed, 1);
+  assert.equal(must(exit.calm).closed, 0);
 
   const { best, worst } = moodExtremes(stats);
   assert.equal(best?.mood, "calm");

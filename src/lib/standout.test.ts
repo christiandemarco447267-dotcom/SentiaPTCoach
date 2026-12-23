@@ -8,6 +8,7 @@ import { holdLabel, tradeCardData } from "./share-card";
 import { buy, createInitialState, sell } from "./storage";
 import { clearStressTest, setStressTest } from "./stress-test";
 import { AppStateSchema, type PerfSnapshot, type Quote, type Transaction } from "./types";
+import { must } from "./test-must";
 
 const q = (symbol: string, price: number): Quote => ({ symbol, price, previousClose: price, changePercent: 0, source: "demo" });
 const T = (h: number) => new Date(Date.parse("2026-10-01T14:00:00Z") + h * 3_600_000).toISOString();
@@ -30,12 +31,12 @@ test("'If you never sold' ghost adds back the sold shares' move since the sale",
   const now = Date.parse(T(2));
   const ghost = neverSoldIndex(snaps, [sellTx], [q("AAA", 150)], null, now)!;
   assert.equal(ghost[0], 100);
-  assert.equal(Math.round(ghost[2]), 150); // shares went 100 → 150 after the sale
+  assert.equal(Math.round(must(ghost[2])), 150); // shares went 100 → 150 after the sale
   assert.equal(neverSoldIndex(snaps, [], [], null, now), null);
   const series = seriesWithGhost(snaps, [sellTx], [q("AAA", 150)], null, now);
   assert.equal(series.length, 3);
-  assert.equal(Math.round(series[2].ghost ?? 0), 150);
-  assert.equal(series[2].portfolio, 100);
+  assert.equal(Math.round(must(series[2]).ghost ?? 0), 150);
+  assert.equal(must(series[2]).portfolio, 100);
 });
 
 test("trailingReturnPct covers the window from the last snapshot before it", () => {
@@ -70,11 +71,11 @@ test("coach: intent routing and answers grounded in the account", async () => {
 
 test("stress test saves on the thesis and can create/remove a linked price alert", () => {
   let s = createInitialState();
-  const thesis = s.theses[0];
+  const thesis = must(s.theses[0]);
   assert.throws(() => setStressTest(s, thesis.id, { disproof: "  " }), /prove/);
   assert.throws(() => setStressTest(s, thesis.id, { disproof: "x", createAlert: true }), /exit price/);
   s = setStressTest(s, thesis.id, { disproof: "US earnings shrink two years running", exitPrice: 200, exitDirection: "below", exitCondition: "Recession", createAlert: true });
-  const st = s.theses[0].stressTest!;
+  const st = must(s.theses[0]).stressTest!;
   assert.equal(st.exitPrice, 200);
   assert.ok(st.alertId);
   const alert = s.alerts.find((a) => a.id === st.alertId)!;
@@ -85,20 +86,20 @@ test("stress test saves on the thesis and can create/remove a linked price alert
   assert.equal(s.alerts.length, 1);
   assert.ok(AppStateSchema.safeParse(s).success);
   s = clearStressTest(s, thesis.id);
-  assert.equal(s.theses[0].stressTest, undefined);
+  assert.equal(must(s.theses[0]).stressTest, undefined);
   assert.equal(s.alerts.length, 0);
 });
 
 test("share-card data: result %, hold length, thesis title", () => {
   let s = createInitialState();
   s = sell(s, { symbol: "VTI", shares: 2, price: 270.05 });
-  const tx = s.transactions[s.transactions.length - 1];
+  const tx = must(s.transactions[s.transactions.length - 1]);
   const card = tradeCardData(s, tx.id)!;
   assert.equal(card.symbol, "VTI");
   assert.equal(card.thesisTitle, "Own the entire US market");
   assert.equal(card.resultPct.toFixed(1), "10.0");
   assert.equal(card.resultDollars, 49.1);
-  assert.equal(tradeCardData(s, s.transactions[0].id), null);
+  assert.equal(tradeCardData(s, must(s.transactions[0]).id), null);
   assert.equal(holdLabel(3 * 3_600_000), "3 hours");
   assert.equal(holdLabel(5 * 86_400_000), "5 days");
   assert.equal(holdLabel(120 * 86_400_000), "4 months");

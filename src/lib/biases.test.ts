@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { biasReport, closedTrades, detectBiasEvents, dispositionEffect, previewTradeBiases } from "./biases";
 import type { Transaction } from "./types";
+import { must } from "./test-must";
 
 const T0 = Date.parse("2026-10-01T14:00:00Z");
 const H = 3_600_000;
@@ -31,8 +32,8 @@ test("FOMO: buying on a +3% day, or at a fresh recent high after a run-up", () =
   ]);
   const fomo = events.filter((e) => e.bias === "fomo");
   assert.equal(fomo.length, 2);
-  assert.equal(fomo[0].symbol, "NVDA");
-  assert.equal(fomo[1].symbol, "AAPL");
+  assert.equal(must(fomo[0]).symbol, "NVDA");
+  assert.equal(must(fomo[1]).symbol, "AAPL");
 });
 
 test("seeded opening positions are never flagged", () => {
@@ -49,7 +50,7 @@ test("revenge trade: a buy within 24h of a realized loss", () => {
   ]);
   const revenge = events.filter((e) => e.bias === "revenge");
   assert.equal(revenge.length, 1);
-  assert.equal(revenge[0].symbol, "GME");
+  assert.equal(must(revenge[0]).symbol, "GME");
 });
 
 test("panic sell: selling at a loss on a −3% day (not at a gain)", () => {
@@ -98,7 +99,7 @@ test("previewTradeBiases nudges before a trade without recording anything", () =
   const nudges = previewTradeBiases(history, { side: "buy", symbol: "gme", shares: 1, price: 30, dayChange: 12 }, T0 + 3 * H);
   const keys = nudges.map((n) => n.bias).sort();
   assert.deepEqual(keys, ["fomo", "revenge"]);
-  assert.match(nudges[0].body, /Buying|after/);
+  assert.match(must(nudges[0]).body, /Buying|after/);
   const panic = previewTradeBiases(history, { side: "sell", symbol: "AAPL", shares: 1, price: 90, avgCost: 100, dayChange: -6 }, T0 + 3 * H);
   assert.deepEqual(panic.map((n) => n.bias), ["panic"]);
   assert.equal(history.length, 2);
@@ -143,7 +144,7 @@ test("trade-page nudge uses the scored rule: planned and starter buys get no FOM
   const soft = previewTradeBiases(history, { ...cand, checklistPending: true }, now);
   assert.deepEqual(soft.map((n) => n.bias).sort(), ["fomo", "revenge"]);
   assert.ok(soft.every((n) => n.soft === true));
-  assert.match(soft[0].body, /won't count/);
+  assert.match(must(soft[0]).body, /won't count/);
 
   // Unplanned (checklist off or skipped): a real bias check, and Insights counts it too.
   const hard = previewTradeBiases(history, cand, now);

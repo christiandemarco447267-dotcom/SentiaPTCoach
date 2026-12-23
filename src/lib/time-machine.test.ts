@@ -16,6 +16,7 @@ import {
   type ScenarioData,
 } from "./time-machine";
 import { AppStateSchema, type ReplaySession } from "./types";
+import { must } from "./test-must";
 
 const tiny: ScenarioData = {
   dates: ["2020-01-01", "2020-01-02", "2020-01-03", "2020-01-06"],
@@ -46,7 +47,8 @@ test("bundled scenarios load with real SPY data and a consistent calendar", () =
   assert.equal(getScenario("gfc-2008")?.prices.TSLA, undefined, "no invented pre-IPO TSLA");
   // COVID crash: SPY fell >25% peak-to-trough inside the window.
   const covid = getScenario("covid-2020")!;
-  assert.ok(Math.min(...covid.prices.SPY) < Math.max(...covid.prices.SPY) * 0.75);
+  const spy = must(covid.prices.SPY);
+  assert.ok(Math.min(...spy) < Math.max(...spy) * 0.75);
 });
 
 test("trades fill at the day's close; book and equity curve follow", () => {
@@ -56,13 +58,13 @@ test("trades fill at the day's close; book and equity curve follow", () => {
   ]);
   const book = replayBook(s, tiny);
   assert.equal(book.cash, 6000);
-  assert.equal(book.positions[0].shares, 250);
+  assert.equal(must(book.positions[0]).shares, 250);
   assert.equal(book.realized, -1500);
   const curve = equityCurve(s, tiny);
   assert.deepEqual(curve.map((c) => c.value), [10000, 7500, 7000, 9000]);
   const points = replayChartPoints(curve, 10_000);
-  assert.equal(points[0].portfolio, 100);
-  assert.equal(points[3].spy, 90);
+  assert.equal(must(points[0]).portfolio, 100);
+  assert.equal(must(points[3]).spy, 90);
   assert.equal(closeOn(tiny, "aaa", 3), 12);
 });
 

@@ -30,6 +30,6 @@ test("thesis picker shows the full thesis and is sized for 360px phones", async 
   assert.match(view, /className="select thesis-select"/);
   assert.match(view, /title=\{`\$\{thesis\.symbol\} · \$\{thesis\.title\}`\}/);
   assert.doesNotMatch(view, /maxWidth: 220/);
-  const css = readFileSync("src/app/polish.css", "utf8");
+  const css = readFileSync("src/app/app/app.css", "utf8"); // in-app styles since the F32 split
   assert.match(css, /\.thesis-select \{[^}]*min-width: 0;[^}]*max-width: 100%;/);
 });

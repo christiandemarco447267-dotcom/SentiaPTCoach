@@ -59,13 +59,6 @@
 }
 
 /* ---------- Shimmer skeletons (prices + charts) ---------- */
-.skeleton {
-  position: relative;
-  overflow: hidden;
-  display: block;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
-}
 html[data-theme="light"] .skeleton {
   background: rgba(15, 23, 42, 0.07);
 }
@@ -77,61 +70,13 @@ html[data-theme="light"] .skeleton {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
   animation: sk-shimmer 1.4s ease-in-out infinite;
 }
-html[data-theme="light"] .skeleton::after {
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
-}
 @keyframes sk-shimmer {
   to {
     transform: translateX(100%);
   }
 }
-.skeleton-text {
-  height: 0.9em;
-  margin: 0.25em 0;
-}
-.skeleton-price {
-  display: inline-block;
-  width: 4.5em;
-  height: 1em;
-  vertical-align: middle;
-}
-.skeleton-chart {
-  width: 100%;
-  aspect-ratio: 16 / 7;
-  min-height: 160px;
-}
-.skeleton-row {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 72px;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-}
-.skeleton-row .skeleton-dot {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-}
 
 /* ---------- Friendly empty states ---------- */
-.empty-cta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 10px;
-  padding: 28px 16px;
-}
-.empty-cta-icon {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 18px;
-  background: var(--grad-primary);
-  color: #fff;
-  box-shadow: var(--glow-primary);
-}
 .empty-cta h2 {
   margin: 4px 0 0;
   font-size: 1.05rem;
@@ -140,11 +85,6 @@ html[data-theme="light"] .skeleton::after {
   margin: 0;
   max-width: 34ch;
   color: var(--text-muted);
-}
-.empty-cta .row {
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 6px;
 }
 
 /* ---------- Trade + badge animations ---------- */
@@ -203,20 +143,8 @@ html[data-theme="light"] .skeleton::after {
   pointer-events: none;
   animation: fx-rise 1.3s var(--ease, ease) forwards;
 }
-.trade-fx-buy {
-  background: linear-gradient(180deg, #10b981, #047857);
-}
-.trade-fx-sell {
-  background: linear-gradient(180deg, #f43f5e, #be123c);
-}
 .fx-pulse {
   animation: fx-ring 0.7s ease-out 1;
-}
-.fx-pulse-buy {
-  --fx-color: rgba(16, 185, 129, 0.55);
-}
-.fx-pulse-sell {
-  --fx-color: rgba(244, 63, 94, 0.55);
 }
 .badge-earned-fx {
   animation: fx-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
@@ -241,27 +169,6 @@ html[data-theme="light"] .skeleton::after {
 }
 
 /* ---------- Keyboard shortcuts sheet ---------- */
-.kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  border-bottom-width: 2px;
-  background: var(--panel-strong);
-  font: 600 12px/1 var(--font-dm-sans, system-ui), system-ui, sans-serif;
-  color: var(--text);
-}
-.shortcut-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .shortcut-list li {
   display: flex;
   align-items: center;
@@ -269,15 +176,6 @@ html[data-theme="light"] .skeleton::after {
   gap: 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
-}
-.shortcut-list li:last-child {
-  border-bottom: none;
-}
-.shortcut-keys {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  flex: none;
 }
 
 /* ---------- Landing: What's inside ---------- */
@@ -327,12 +225,6 @@ html[data-theme="light"] .skeleton::after {
   }
   .panel {
     padding: 12px;
-  }
-  .page-header {
-    flex-wrap: wrap;
-  }
-  .value-xl {
-    font-size: 1.6rem;
   }
   .btn {
     padding-left: 12px;
@@ -392,22 +284,6 @@ html[data-theme="light"] .skeleton::after {
   .sidebar {
     display: none;
   }
-  .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 45;
-    height: calc(56px + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) 14px 0;
-    background: rgba(12, 15, 36, 0.62);
-    border-bottom: 1px solid var(--border);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-  }
   html[data-theme="light"] .topbar {
     background: rgba(255, 255, 255, 0.78);
   }
@@ -416,99 +292,13 @@ html[data-theme="light"] .skeleton::after {
     margin: 0;
     padding: calc(72px + env(safe-area-inset-top)) 16px 28px;
   }
-  .fold-split,
-  .trade-layout {
-    display: grid !important;
-    grid-template-columns: calc(var(--fold-left) - var(--fold-inset, 16px)) minmax(0, 1fr) !important;
-    column-gap: calc(var(--fold-gap) + 16px) !important;
-    align-items: start;
-  }
   /* Keep content off the hinge: each pane stops 8px short of it. */
-  .fold-split > .fold-pane-a,
-  .trade-layout .trade-sizer,
-  .trade-layout > .trade-activity {
-    margin-right: 8px;
-  }
-  .fold-split > .fold-pane-a {
-    grid-column: 1;
-    min-width: 0;
-  }
-  .fold-split > .fold-pane-b {
-    grid-column: 2;
-    grid-row: 1 / span 20;
-    min-width: 0;
-    margin-left: -8px;
-    position: sticky;
-    top: 72px;
-  }
-  .fold-split > :not(.fold-pane-a):not(.fold-pane-b) {
-    grid-column: 1;
-  }
   /* Trade: sizer + activity on the left pane, the order ticket on the right. */
-  .trade-layout > .trade-col-main {
-    display: contents;
-  }
-  .trade-layout .trade-order {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    margin-left: -8px;
-    position: sticky;
-    top: 72px;
-  }
-  .trade-layout .trade-sizer {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .trade-layout > .trade-activity {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .trade-layout .trade-sizer:empty {
-    display: none;
-  }
 }
 
 /* Vertical span (tabletop / flip): content above the fold, controls below it. */
 @media (vertical-viewport-segments: 2), (spanning: single-fold-horizontal) {
-  .fold-split {
-    display: flex !important;
-    flex-direction: column;
-  }
-  .fold-split > .fold-pane-b {
-    order: -1;
-    min-height: calc(var(--fold-top) - 72px);
-    margin-bottom: var(--fold-vgap);
-  }
-  .fold-split.fold-content-a > .fold-pane-a {
-    order: -2;
-  }
-  .fold-split.fold-content-a > .fold-pane-b {
-    order: 0;
-    min-height: 0;
-  }
-  .fold-split.fold-content-a > .fold-pane-a {
-    min-height: calc(var(--fold-top) - 72px);
-    margin-bottom: var(--fold-vgap);
-  }
   /* Trade: activity (content) on top, the order ticket (controls) below the fold. */
-  .trade-layout {
-    display: flex !important;
-    flex-direction: column;
-  }
-  .trade-layout > .trade-col-main {
-    display: contents;
-  }
-  .trade-layout > .trade-activity {
-    order: -2;
-    min-height: calc(var(--fold-top) - 72px);
-    margin-bottom: var(--fold-vgap);
-  }
-  .trade-layout .trade-order {
-    order: 0;
-  }
-  .trade-layout .trade-sizer {
-    order: 1;
-  }
 }
 
 /* Same layouts when only the JS segments API is available (FoldWatcher sets data-fold). */
@@ -534,152 +324,21 @@ html[data-fold="h"] .topbar {
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
 }
-html[data-fold="h"][data-theme="light"] .topbar {
-    background: rgba(255, 255, 255, 0.78);
-}
 html[data-fold="h"] .main {
     max-width: none;
     margin: 0;
     padding: calc(72px + env(safe-area-inset-top)) 16px 28px;
-}
-html[data-fold="h"] .fold-split,
-html[data-fold="h"] .trade-layout {
-    display: grid !important;
-    grid-template-columns: calc(var(--fold-left) - var(--fold-inset, 16px)) minmax(0, 1fr) !important;
-    column-gap: calc(var(--fold-gap) + 16px) !important;
-    align-items: start;
-}
-html[data-fold="h"] .fold-split > .fold-pane-a,
-html[data-fold="h"] .trade-layout .trade-sizer,
-html[data-fold="h"] .trade-layout > .trade-activity {
-    margin-right: 8px;
-}
-html[data-fold="h"] .fold-split > .fold-pane-a {
-    grid-column: 1;
-    min-width: 0;
-}
-html[data-fold="h"] .fold-split > .fold-pane-b {
-    grid-column: 2;
-    grid-row: 1 / span 20;
-    min-width: 0;
-    margin-left: -8px;
-    position: sticky;
-    top: 72px;
-}
-html[data-fold="h"] .fold-split > :not(.fold-pane-a):not(.fold-pane-b) {
-    grid-column: 1;
-}
-html[data-fold="h"] .trade-layout > .trade-col-main {
-    display: contents;
-}
-html[data-fold="h"] .trade-layout .trade-order {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    margin-left: -8px;
-    position: sticky;
-    top: 72px;
-}
-html[data-fold="h"] .trade-layout .trade-sizer {
-    grid-column: 1;
-    grid-row: 1;
-}
-html[data-fold="h"] .trade-layout > .trade-activity {
-    grid-column: 1;
-    grid-row: 2;
-}
-html[data-fold="h"] .trade-layout .trade-sizer:empty {
-    display: none;
-}
-html[data-fold="v"] .fold-split {
-    display: flex !important;
-    flex-direction: column;
-}
-html[data-fold="v"] .fold-split > .fold-pane-b {
-    order: -1;
-    min-height: calc(var(--fold-top) - 72px);
-    margin-bottom: var(--fold-vgap);
-}
-html[data-fold="v"] .fold-split.fold-content-a > .fold-pane-a {
-    order: -2;
-}
-html[data-fold="v"] .fold-split.fold-content-a > .fold-pane-b {
-    order: 0;
-    min-height: 0;
-}
-html[data-fold="v"] .fold-split.fold-content-a > .fold-pane-a {
-    min-height: calc(var(--fold-top) - 72px);
-    margin-bottom: var(--fold-vgap);
-}
-html[data-fold="v"] .trade-layout {
-    display: flex !important;
-    flex-direction: column;
-}
-html[data-fold="v"] .trade-layout > .trade-col-main {
-    display: contents;
-}
-html[data-fold="v"] .trade-layout > .trade-activity {
-    order: -2;
-    min-height: calc(var(--fold-top) - 72px);
-    margin-bottom: var(--fold-vgap);
-}
-html[data-fold="v"] .trade-layout .trade-order {
-    order: 0;
-}
-html[data-fold="v"] .trade-layout .trade-sizer {
-    order: 1;
 }
 
 
 
 /* Unfolded inner screens (~700–900px, near-square): keep two columns where they fit
    instead of collapsing everything to one long column. */
-@media (min-width: 700px) and (max-width: 900px) and (min-aspect-ratio: 4/5) {
-  .trade-layout,
-  .fold-split {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
-    align-items: start;
-  }
-  .fold-split > :not(.fold-pane-a):not(.fold-pane-b) {
-    grid-column: 1 / -1;
-  }
-  .coach-split {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  }
-}
 
 /* Coach: the chat panel has its own padding, so its panes start further in. */
-.coach-split {
-  --fold-inset: 33px;
-}
-@media (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
-  .coach-split {
-    padding: 16px;
-  }
-  .coach-split > .fold-pane-a {
-    max-height: calc(100dvh - 200px);
-  }
-}
 html[data-fold="h"] .coach-split {
   padding: 16px;
 }
 
 /* Portfolio "Link a thesis": wide enough on desktop to read the thesis, never overflows
    a 360px phone; the full linked thesis wraps on the line below. */
-.thesis-select {
-  flex: 1 1 220px;
-  min-width: 0;
-  width: 100%;
-  max-width: 100%;
-  text-overflow: ellipsis;
-}
-@media (min-width: 768px) {
-  .thesis-select {
-    max-width: 460px;
-  }
-}
-.thesis-full {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}

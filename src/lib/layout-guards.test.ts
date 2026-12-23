@@ -18,7 +18,8 @@ test("bench-stats grids never set inline gridTemplateColumns (keeps mobile colla
 });
 
 test("stylesheet collapses 4-column stat grids to 2 columns on narrow screens", () => {
-  const css = readFileSync(join(process.cwd(), "src", "app", "globals.css"), "utf8");
+  // In-app styles live in app/app.css since the F32 split (the rules keep their order there).
+  const css = readFileSync(join(process.cwd(), "src", "app", "app", "app.css"), "utf8");
   assert.match(css, /\.bench-stats-4\s*\{\s*grid-template-columns:\s*repeat\(4/);
   assert.match(css, /@media \(max-width: 900px\)\s*\{\s*\.bench-stats,\s*\.bench-stats-4\s*\{\s*grid-template-columns:\s*repeat\(2/);
 });

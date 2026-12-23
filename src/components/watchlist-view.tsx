@@ -7,7 +7,7 @@ import { alertCrossed } from "@/lib/alerts";
 import { formatCurrency, formatPercent, formatRelativeDay } from "@/lib/format";
 import { nameForSymbol } from "@/lib/market";
 import { quoteMap } from "@/lib/portfolio";
-import { useApp } from "@/lib/store";
+import { useApp, useQuoteWatch } from "@/lib/store";
 import type { PriceAlert } from "@/lib/types";
 import { isTradableSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
 import { DemoPricesBadge, EmptyState, Loading, PageHeader, Panel, QuoteBadge, Sparkline, StarButton } from "./ui";
@@ -125,6 +125,9 @@ function focusFirstAlertButton() {
 export function WatchlistView() {
   const { ready, state, quotes, actions } = useApp();
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
+  // Every name on the list (and every alert) is priced while this screen is open, even when a large
+  // portfolio fills the background refresh (F14).
+  useQuoteWatch(useMemo(() => (state ? [...state.watchlist, ...state.alerts.filter((a) => a.status === "active").map((a) => a.symbol)] : []), [state]));
   const [addSymbol, setAddSymbol] = useState("");
   const [addError, setAddError] = useState("");
   const [alertFor, setAlertFor] = useState<string | null>(null);

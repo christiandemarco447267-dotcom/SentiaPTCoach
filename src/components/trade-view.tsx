@@ -17,7 +17,7 @@ import { demoQuote, nameForSymbol, priceSourceOf } from "@/lib/market";
 import { resolveMarketFill } from "@/lib/market-fill";
 import { orderCondition, orderLabel } from "@/lib/orders";
 import { quoteMap, round2 } from "@/lib/portfolio";
-import { useApp } from "@/lib/store";
+import { useApp, useQuoteWatch } from "@/lib/store";
 import { isStarterTx } from "@/lib/storage";
 import { isTradableSymbol, isValidSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
 import type { PendingOrder, TradePlan } from "@/lib/types";
@@ -96,7 +96,7 @@ function orderHelp(mode: Mode, kind: OrderKind, live: boolean): string | string[
 const NOTICE_MS = 6000;
 
 export function TradeView() {
-  const { ready, state, quotes, market, actions, summary, watchQuote } = useApp();
+  const { ready, state, quotes, market, actions, summary } = useApp();
   const { can } = usePlan();
   const searchParams = useSearchParams();
   // The checklist / review dialogs load once the page has settled (or the moment one is needed).
@@ -146,18 +146,9 @@ export function TradeView() {
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
   // A ticker typed here that isn't held, watched or on an order still gets a live quote: the store
   // adds it to the price refresh while it's selected (after a short pause in typing).
+  // (Also when it came from a link, e.g. /app/trade?symbol=CRWD, rather than the ticker box.)
   const typedSymbol = normalizeSymbol(symbol);
-  useEffect(() => {
-    if (!isValidSymbol(typedSymbol)) return;
-    let stop: (() => void) | null = null;
-    const t = window.setTimeout(() => {
-      stop = watchQuote(typedSymbol);
-    }, 400);
-    return () => {
-      window.clearTimeout(t);
-      stop?.();
-    };
-  }, [typedSymbol, watchQuote]);
+  useQuoteWatch(typedSymbol, 400);
 
   if (!ready || !state) return <Loading header={false} />;
 

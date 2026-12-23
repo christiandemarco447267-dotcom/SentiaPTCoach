@@ -7,7 +7,7 @@ import { FlaskConical, Lightbulb, Pencil, Trash2 } from "lucide-react";
 import { formatCurrency, formatDate, formatNumber, formatPercent, formatSignedCurrency } from "@/lib/format";
 import { nameForSymbol } from "@/lib/market";
 import { quoteMap, type HoldingValue } from "@/lib/portfolio";
-import { useApp } from "@/lib/store";
+import { useApp, useQuoteWatch } from "@/lib/store";
 import { isValidSymbol, LIMITS, normalizeSymbol } from "@/lib/validation";
 import { StressTestForm, StressTestSummary } from "./stress-test-form";
 import type { Thesis } from "@/lib/types";
@@ -16,6 +16,8 @@ import { EmptyState, Loading, Panel, PageHeader, Sparkline } from "./ui";
 
 export function ThesisView() {
   const { ready, state, summary, quotes, actions } = useApp();
+  // Each thesis's ticker is priced while this screen is open (F14).
+  useQuoteWatch(useMemo(() => (state ? state.theses.map((t) => t.symbol) : []), [state]));
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
   // Map each thesis to its linked position so the card can show real numbers.
   const positionByThesis = useMemo(() => {

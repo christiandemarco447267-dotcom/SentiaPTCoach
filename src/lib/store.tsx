@@ -18,14 +18,17 @@ import { track } from "./analytics";
 import { reportError, setErrorReportAccount } from "./error-report";
 import { commitState, keepUnchanged, runIsolated, setFeatureErrorReporter, TRADING_SECTIONS } from "./state-commit";
 import { feedChangeNotice, type Feed } from "./feed-notice";
-import { fetchLiveQuotes, loadQuoteCache, MAX_LIVE_SYMBOLS, saveQuoteCache, snapshotFromShared, type LiveSnapshot, type WorkerMarketState } from "./live-quotes";
+import { fetchLiveQuotes, loadQuoteCache, MAX_LIVE_SYMBOLS, saveQuoteCache, snapshotFromShared, type LiveSnapshot, type PrimaryStatus, type WorkerMarketState } from "./live-quotes";
 import {
   claimPollerLease,
+  createQuoteWatchers,
+  mergeTopUp,
   createSequenceGuard,
   MAX_REQUEST_SYMBOLS,
   QUOTE_CHANNEL,
   releasePollerLease,
   requestSymbols,
+  topUpSymbols,
   uncoveredSymbols,
 } from "./quote-feed";
 import { snapshotFeed } from "./benchmark";
@@ -809,6 +812,8 @@ export type MarketState = {
    * when a refresh failed). They are labelled delayed, and orders, alerts and snapshots wait for live prices.
    */
   cached?: boolean;
+  /** How the price service's main source did for the newest answer (F25; see feedHealth). */
+  primary?: PrimaryStatus;
 };
 
 // Newest live answer this session, kept so a failed refresh shows it (labelled delayed) instead of demo prices.
@@ -875,6 +880,8 @@ export type AppApi = {
    * Returns the function that stops asking.
    */
   watchQuote: (symbol: string) => () => void;
+  /** Same for several tickers at once (a list a screen shows). Returns the function that stops asking. */
+  watchQuotes: (symbols: readonly string[]) => () => void;
   /** In-app notifications for order fills and price alerts. */
   toasts: Toast[];
   dismissToast: (id: number) => void;
@@ -933,8 +940,6 @@ const AppContext = createContext<AppApi | null>(null);
 // Symbol priority lives in quote-feed.ts (re-exported for existing callers).
 export { requestSymbols };
 
-/** At most this many extra tickers a screen can ask to have quoted (e.g. the one typed on Trade). */
-const MAX_EXTRA_SYMBOLS = 5;
 
 /**
  * `mode` null = the account check is still running (and in the prerendered HTML): nothing is
@@ -953,12 +958,10 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   const [manualTourOpen, setManualTourOpen] = useState(false);
   const [manualProfileOpen, setManualProfileOpen] = useState(false);
   const [extraSymbols, setExtraSymbols] = useState<string[]>([]);
-  const watchQuote = useCallback((raw: string) => {
-    const symbol = normalizeSymbol(raw);
-    if (!isValidSymbol(symbol)) return () => undefined;
-    setExtraSymbols((list) => (list.includes(symbol) ? list : [...list, symbol].slice(-MAX_EXTRA_SYMBOLS)));
-    return () => setExtraSymbols((list) => list.filter((s) => s !== symbol));
-  }, []);
+  // Tickers screens asked for (reference-counted, so two screens asking for one ticker keep it).
+  const [watchers] = useState(() => createQuoteWatchers((list) => setExtraSymbols(list)));
+  const watchQuotes = useCallback((symbols: readonly string[]) => watchers.watch(symbols), [watchers]);
+  const watchQuote = useCallback((raw: string) => watchers.watch([raw]), [watchers]);
 
   const modeKey = storageMode === null ? null : storageMode.kind === "cloud" ? `cloud:${storageMode.uid}` : "guest";
   const backend: CloudBackend = "sentia";
@@ -1014,6 +1017,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
         feed: "live",
         session: live.marketState,
         missing: live.missing,
+        ...(live.primary ? { primary: live.primary } : {}),
       });
     },
     [publish],
@@ -1041,6 +1045,24 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
         if (!poller && lastShared && now - lastShared.at < POLLER_LEASE_MS && uncoveredSymbols(liveSymbols, lastShared.covered).length === 0) {
           // Another tab is polling and its last answer covers everything this tab shows.
           if (!poll) publishLive(lastShared.snapshot);
+          return;
+        }
+        // A screen just asked for a few new tickers (e.g. one typed in a ticker box): fetch only those
+        // and merge them into the last answer, instead of asking for every symbol again (F14).
+        const topUp = poll ? null : topUpSymbols(liveSymbols, lastLive, now, MARKET_REFRESH_MS);
+        if (topUp && topUp.length > 0 && lastLive) {
+          const baseAt = lastLive.at;
+          fetchLiveQuotes(topUp)
+            .then((add) => {
+              // A newer full answer arrived meanwhile (it asked for these tickers too): keep it.
+              // Top-ups don't take a request number, so they never make a full answer look stale.
+              const current = lastLive;
+              if (!current || current.at !== baseAt) return;
+              publishLive(mergeTopUp(current.snapshot, add, topUp));
+              // Keep the full answer's age, so the regular refresh isn't put off by top-ups.
+              if (lastLive) lastLive = { ...lastLive, at: baseAt };
+            })
+            .catch(() => undefined); // the next regular refresh asks again
           return;
         }
         const seq = quoteSeq.next();
@@ -1300,12 +1322,13 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       closeProfileSetup: () => setManualProfileOpen(false),
       refreshMarket: () => void refreshMarket(),
       watchQuote,
+      watchQuotes,
       toasts: toastList,
       dismissToast,
       storageScope: scope,
       actions,
     }),
-    [state, summary, market, syncState, tourOpen, profileSetupOpen, refreshMarket, watchQuote, toastList, scope, actions, setManualTourOpen, setManualProfileOpen],
+    [state, summary, market, syncState, tourOpen, profileSetupOpen, refreshMarket, watchQuote, watchQuotes, toastList, scope, actions, setManualTourOpen, setManualProfileOpen],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
@@ -1315,4 +1338,31 @@ export function useApp(): AppApi {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error("useApp must be used within an AppProvider.");
   return ctx;
+}
+
+/**
+ * Keep these tickers in the price refresh while the calling screen shows them (F14): the ticker typed
+ * in a ticker box, or the list a screen draws. A typed ticker is asked for after a short pause in
+ * typing (`delayMs`) so every keystroke doesn't start a request.
+ */
+export function useQuoteWatch(symbols: string | readonly string[], delayMs = 0): void {
+  const { watchQuotes } = useApp();
+  const list = typeof symbols === "string" ? [symbols] : symbols;
+  const key = [...new Set(list.map(normalizeSymbol))].filter((s) => isValidSymbol(s)).join(",");
+  useEffect(() => {
+    if (!key) return;
+    let stop: (() => void) | null = null;
+    const start = () => {
+      stop = watchQuotes(key.split(","));
+    };
+    if (delayMs <= 0) {
+      start();
+      return () => stop?.();
+    }
+    const t = window.setTimeout(start, delayMs);
+    return () => {
+      window.clearTimeout(t);
+      stop?.();
+    };
+  }, [key, delayMs, watchQuotes]);
 }

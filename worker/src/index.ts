@@ -61,6 +61,8 @@ export function resetSupportLimiter() {
 
 type Ctx = Pick<ExecutionContext, "waitUntil">;
 
+/** The API's public origin (the cron has no request URL to take it from). */
+const SENTIA_API_ORIGIN = "https://api.sentiacoach.com";
 // Tests can swap in a fake shared quote board (production uses the Cache API).
 let boardStore: QuoteBoardStore | undefined;
 export function setQuoteBoardStoreForTests(store: QuoteBoardStore | undefined) {
@@ -120,6 +122,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
         board: boardStore ?? cacheApiBoardStore(url.origin),
         defer: (p) => ctx.waitUntil(p),
       });
+      for (const symbol of parsed.invalid) body.errors.push({ symbol, error: "unsupported ticker format" });
       return json(body, 200, {
         ...cors,
         "Cache-Control": "no-store",
@@ -291,7 +294,8 @@ export async function scheduled(env: Env, f: typeof fetch = fetch, now: number =
     async (symbols) => {
       const prices = new Map<string, number>();
       for (let i = 0; i < symbols.length; i += 25) {
-        const res = await getQuotes(symbols.slice(i, i + 25), env, f, now);
+        // Shares the quote board with visitors' requests, so recently fetched prices aren't fetched again.
+        const res = await getQuotes(symbols.slice(i, i + 25), env, f, now, { board: boardStore ?? cacheApiBoardStore(SENTIA_API_ORIGIN) });
         for (const q of res.quotes) prices.set(q.symbol, q.price);
       }
       return prices;

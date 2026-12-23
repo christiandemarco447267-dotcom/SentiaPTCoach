@@ -272,9 +272,13 @@ export function livePoint(state: AppState, quotes: Quote[], now: number = Date.n
   if (!spy || !last || now <= ms(last.t)) return null;
   // Don't draw a "now" point priced on a different feed than the saved line.
   if (snapshotFeed(last) !== quotesFeed(quotes)) return null;
+  // Same rule as saved points: a held symbol without a price would be drawn at cost, which looks
+  // like a market move. Leave the "now" point out until every holding is priced.
+  const summary = summarizePortfolio(state, quotes);
+  if (summary.unpriced.length > 0) return null;
   return {
     t: new Date(now).toISOString(),
-    value: round2(summarizePortfolio(state, quotes).total),
+    value: round2(summary.total),
     spy: spy.price,
     flow: netFlowSince(state.transactions, last.t),
     src: snapshotFeed(last),

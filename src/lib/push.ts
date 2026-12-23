@@ -6,6 +6,7 @@
 import { apiConfigured, apiUrl } from "./api-config";
 import { currentToken } from "./sentia-accounts";
 import type { PriceAlert } from "./types";
+import { LIMITS } from "./validation";
 
 // Public by design (it identifies the server to push services); the private half lives only in the Worker.
 const DEFAULT_VAPID_PUBLIC_KEY = "BPvDAqkd7yxn_Y6G3dZeQwBDHnOsRH_CFGCMq8Ya5ljQgD6w0wP7S6e2wdRtEJ4jBKzpiRVLHMziqiOYfv8knsI";
@@ -32,11 +33,16 @@ export function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** The alerts worth sending: active ones only, at most 50. */
+/**
+ * The alerts worth sending: every active one (the account allows 100, and so does the server since
+ * Dec 23, 2026; it used to keep only 50, so alerts past the 50th were never checked in the background).
+ */
+export const MAX_PUSH_ALERTS = LIMITS.maxAlerts;
+
 export function pushPayloadAlerts(alerts: PriceAlert[]): PushAlert[] {
   return alerts
     .filter((a) => a.status === "active")
-    .slice(0, 50)
+    .slice(0, MAX_PUSH_ALERTS)
     .map((a) => ({ id: a.id, symbol: a.symbol, direction: a.direction, price: a.price }));
 }
 

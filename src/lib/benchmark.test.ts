@@ -100,7 +100,10 @@ test("capSnapshots keeps the anchor and latest points, carrying flows", () => {
 
 test("processMarketTick fills orders, then snapshots in one step", () => {
   const start = placeOrder(createInitialState(), { symbol: "AAPL", side: "buy", type: "limit", shares: 2, triggerPrice: 300 });
-  const quotes = [q("SPY", 500), q("VTI", 250), q("VXUS", 60), q("BND", 72), q("AAPL", 210)];
+  // Orders fill only on real, current prices (Dec 23, 2026: never on simulated ones).
+  const fresh = new Date(Date.now() - 30_000).toISOString();
+  const quotes = [q("SPY", 500), q("VTI", 250), q("VXUS", 60), q("BND", 72), q("AAPL", 210)].map((x) => ({ ...x, source: "live" as const, asOf: fresh }));
+  assert.equal(processMarketTick(start, [q("SPY", 500), q("AAPL", 210)], Date.now()).fills.length, 0, "no fill on demo prices");
   const result = processMarketTick(start, quotes, Date.now());
   assert.equal(result.changed, true);
   assert.equal(result.fills.length, 1);

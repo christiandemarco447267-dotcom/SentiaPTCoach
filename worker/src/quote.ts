@@ -2,6 +2,7 @@
 // Yahoo Finance's public chart API as a fallback. A symbol neither source can
 // price is reported in `errors`; it is NEVER filled with a made-up number.
 import type { Env } from "./env";
+import { sessionFromClock } from "./market-calendar";
 
 export type MarketState = "open" | "closed" | "pre" | "post";
 
@@ -31,7 +32,11 @@ const SYMBOL_RE = /^[A-Z][A-Z0-9]{0,5}([.-][A-Z]{1,2})?$/;
 /** A live-market quote older than this is labelled delayed. */
 const STALE_MS = 20 * 60_000;
 
-export function parseSymbols(raw: string | null, env: Env): { symbols: string[] } | { error: string } {
+/**
+ * Parse ?symbols=. A ticker the service can't quote (e.g. seven letters) is returned in `invalid` and
+ * reported per symbol, instead of failing the request for every other symbol in it.
+ */
+export function parseSymbols(raw: string | null, env: Env): { symbols: string[]; invalid: string[] } | { error: string } {
   if (!raw) return { error: "Pass ?symbols=AAPL,MSFT" };
   if (raw.length > 400) return { error: "Too many symbols." };
   const allow = (env.SYMBOL_ALLOWLIST ?? "")
@@ -39,37 +44,29 @@ export function parseSymbols(raw: string | null, env: Env): { symbols: string[] 
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean);
   const out: string[] = [];
+  const invalid: string[] = [];
   for (const part of raw.split(",")) {
     const symbol = part.trim().toUpperCase();
     if (!symbol) continue;
-    if (!SYMBOL_RE.test(symbol)) return { error: `Invalid symbol: ${symbol.slice(0, 12)}` };
+    if (!SYMBOL_RE.test(symbol)) {
+      const shown = symbol.slice(0, 12);
+      if (!invalid.includes(shown)) invalid.push(shown);
+      continue;
+    }
     if (allow.length && !allow.includes(symbol)) return { error: `Symbol not allowed: ${symbol}` };
     if (!out.includes(symbol)) out.push(symbol);
   }
-  if (out.length === 0) return { error: "Pass ?symbols=AAPL,MSFT" };
-  if (out.length > MAX_SYMBOLS) return { error: `At most ${MAX_SYMBOLS} symbols per request.` };
-  return { symbols: out };
+  // Nothing quotable at all is still a bad request.
+  if (out.length === 0) return { error: invalid.length ? `Invalid symbol: ${invalid[0]}` : "Pass ?symbols=AAPL,MSFT" };
+  if (out.length + invalid.length > MAX_SYMBOLS) return { error: `At most ${MAX_SYMBOLS} symbols per request.` };
+  return { symbols: out, invalid };
 }
 
 const round = (v: number, d = 2) => Math.round((v + Number.EPSILON) * 10 ** d) / 10 ** d;
 
-/** US regular-session state from the New York clock (weekends; holidays NOT known). */
+/** US regular-session state from the New York clock (weekends, market holidays and 1 PM early closes). */
 export function clockMarketState(now: Date = new Date()): MarketState {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  const weekday = get("weekday");
-  const minutes = (Number(get("hour")) % 24) * 60 + Number(get("minute"));
-  if (weekday === "Sat" || weekday === "Sun") return "closed";
-  if (minutes >= 570 && minutes < 960) return "open";
-  if (minutes >= 240 && minutes < 570) return "pre";
-  if (minutes >= 960 && minutes < 1200) return "post";
-  return "closed";
+  return sessionFromClock(now);
 }
 
 export function isDelayed(source: LiveQuote["source"], timestampMs: number, state: MarketState, now: number): boolean {

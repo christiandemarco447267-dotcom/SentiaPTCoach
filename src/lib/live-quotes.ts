@@ -54,19 +54,46 @@ export function parseQuoteResponse(body: unknown, requested: string[]): LiveSnap
 }
 
 const CHUNK = 25;
-const MAX_LIVE_SYMBOLS = 100;
+/**
+ * Most symbols one refresh asks for (10 requests of 25). Enough for the benchmark, every open order
+ * (max 50) and every holding (max 200) to come first; anything past it is reported as missing,
+ * never silently dropped.
+ */
+export const MAX_LIVE_SYMBOLS = 250;
 
-/** Fetch real quotes (in chunks of 25). Throws when the API is unreachable or returns nothing usable. */
-export async function fetchLiveQuotes(symbols: string[], signal?: AbortSignal): Promise<LiveSnapshot> {
+/**
+ * Tickers the price service accepts (the same rule as worker/src/quote.ts). Saved data allows longer
+ * names (validation.ts); those are reported as missing instead of breaking the whole request.
+ */
+export const QUOTABLE_SYMBOL_RE = /^[A-Z][A-Z0-9]{0,5}([.-][A-Z]{1,2})?$/;
+
+export function isQuotableSymbol(symbol: string): boolean {
+  return QUOTABLE_SYMBOL_RE.test(normalizeSymbol(symbol));
+}
+
+export type FetchQuotesOptions = { signal?: AbortSignal; fetchImpl?: typeof fetch; max?: number };
+
+/**
+ * Fetch real quotes in groups of 25. One failed or unreadable group only marks its own symbols as
+ * missing; the other groups' prices are still used. Throws only when no group returned a price.
+ */
+export async function fetchLiveQuotes(symbols: string[], opts: FetchQuotesOptions | AbortSignal = {}): Promise<LiveSnapshot> {
+  const o: FetchQuotesOptions = opts instanceof AbortSignal ? { signal: opts } : opts;
   if (!apiConfigured()) throw new Error("No live price service configured.");
-  const list = symbols.slice(0, MAX_LIVE_SYMBOLS);
+  const f = o.fetchImpl ?? fetch;
+  const unique = [...new Set(symbols.map(normalizeSymbol).filter(Boolean))];
+  const quotable = unique.filter(isQuotableSymbol);
+  const list = quotable.slice(0, o.max ?? MAX_LIVE_SYMBOLS);
+  const listed = new Set(list);
+  // Never "0 missing" when something was left out: unquotable or over-the-cap symbols are missing too.
+  const notAsked = unique.filter((s) => !listed.has(s));
   const chunks: string[][] = [];
   for (let i = 0; i < list.length; i += CHUNK) chunks.push(list.slice(i, i + CHUNK));
-  const parts = await Promise.all(
+  const settled = await Promise.allSettled(
     chunks.map(async (chunk) => {
-      const res = await fetch(apiUrl(`/quote?symbols=${encodeURIComponent(chunk.join(","))}`), {
+      const res = await f(apiUrl(`/quote?symbols=${encodeURIComponent(chunk.join(","))}`), {
         cache: "no-store",
-        signal: signal ?? AbortSignal.timeout(8000),
+        signal: o.signal ?? AbortSignal.timeout(8000),
       });
       if (!res.ok) throw new Error(`Live price service responded ${res.status}.`);
       const parsed = parseQuoteResponse(await res.json(), chunk);
@@ -74,14 +101,68 @@ export async function fetchLiveQuotes(symbols: string[], signal?: AbortSignal): 
       return parsed;
     }),
   );
+  const parts = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const failedSymbols = settled.flatMap((r, i) => (r.status === "rejected" ? chunks[i]! : []));
   const quotes = parts.flatMap((p) => p.quotes);
-  if (quotes.length === 0) throw new Error("Live price service returned no prices.");
+  if (quotes.length === 0) {
+    const firstError = settled.find((r): r is PromiseRejectedResult => r.status === "rejected")?.reason;
+    throw firstError instanceof Error ? firstError : new Error("Live price service returned no prices.");
+  }
   return {
     quotes,
-    missing: parts.flatMap((p) => p.missing),
+    missing: [...parts.flatMap((p) => p.missing), ...failedSymbols, ...notAsked],
     marketState: parts[0]?.marketState ?? "closed",
     asOf: parts[0]?.asOf ?? new Date().toISOString(),
   };
+}
+
+// ---- freshness rules (one place) ---------------------------------------------------------------
+
+/** A live quote older than this is treated as delayed (the same 20 minutes the price service uses). */
+export const ORDER_QUOTE_MAX_AGE_MS = 20 * 60_000;
+
+function quoteAgeMs(q: Pick<Quote, "asOf">, now: number): number {
+  const t = q.asOf ? Date.parse(q.asOf) : NaN;
+  return Number.isFinite(t) ? now - t : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * May a pending order execute on this quote? Only a real, current price during the regular session:
+ * never a simulated (demo) price, a delayed one, a price saved on this device, or one older than
+ * 20 minutes. Market orders the user places by hand follow their own rule (trade-fx.ts).
+ */
+export function canFillOrder(q: Quote | undefined, now: number, session?: WorkerMarketState): boolean {
+  if (!q || q.source !== "live") return false;
+  if (session !== undefined && session !== "open") return false;
+  const age = quoteAgeMs(q, now);
+  return age <= ORDER_QUOTE_MAX_AGE_MS && age >= -60_000;
+}
+
+/** May a price alert fire on this quote? Any real price (live or delayed), never a simulated one. */
+export function canTriggerAlert(q: Quote | undefined): boolean {
+  return Boolean(q) && q!.source !== "demo";
+}
+
+/**
+ * Re-check an answer another Sentia tab shared (BroadcastChannel) exactly like an API answer.
+ * Returns null for anything malformed.
+ */
+export function snapshotFromShared(data: unknown): { snapshot: LiveSnapshot; symbols: string[] } | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as { snapshot?: Partial<LiveSnapshot>; symbols?: unknown };
+  const snap = d.snapshot;
+  if (!snap || !Array.isArray(snap.quotes) || !Array.isArray(d.symbols)) return null;
+  const symbols = d.symbols.filter((x): x is string => typeof x === "string").map(normalizeSymbol).filter(isQuotableSymbol).slice(0, MAX_LIVE_SYMBOLS);
+  const parsed = parseQuoteResponse(
+    {
+      quotes: snap.quotes.filter((q) => q && (q.source === "live" || q.source === "delayed")).map((q) => ({ ...q, timestamp: q?.asOf, source: q?.provider, delayed: q?.source === "delayed" })),
+      marketState: snap.marketState,
+      asOf: snap.asOf,
+    },
+    symbols,
+  );
+  if (!parsed || parsed.quotes.length === 0 || typeof snap.asOf !== "string" || Number.isNaN(Date.parse(snap.asOf))) return null;
+  return { snapshot: parsed, symbols };
 }
 
 /** "3:42 PM ET" — quote times are always shown on the New York clock. */
@@ -133,7 +214,9 @@ export const QUOTE_CACHE_KEY = "sentia.lastQuotes.v1";
 export const QUOTE_CACHE_MAX_AGE_MS = 4 * 86_400_000;
 const QUOTE_CACHE_MAX_SYMBOLS = 150;
 
-type CachedQuotes = { v: 1; savedAt: number; marketState: WorkerMarketState; asOf: string; quotes: Quote[] };
+/** `at` = when this one price was fetched (older saves lack it; their quote time is used instead). */
+type CachedQuote = Quote & { at?: number };
+type CachedQuotes = { v: 1; savedAt: number; marketState: WorkerMarketState; asOf: string; quotes: CachedQuote[] };
 
 function storageOrNull(): Storage | null {
   try {
@@ -149,12 +232,21 @@ export function saveQuoteCache(snapshot: LiveSnapshot, now: number = Date.now(),
   try {
     const prev = readQuoteCacheRaw(storage);
     const fresh = new Set(snapshot.quotes.map((q) => q.symbol));
-    const quotes = [...snapshot.quotes.filter((q) => q.source !== "demo"), ...(prev?.quotes ?? []).filter((q) => !fresh.has(q.symbol))].slice(0, QUOTE_CACHE_MAX_SYMBOLS);
+    // Each price keeps the time it was fetched, so saving one symbol never makes another one look recent.
+    const older = (prev?.quotes ?? []).filter((q) => !fresh.has(q.symbol) && now - cachedAt(q, prev!.savedAt) <= QUOTE_CACHE_MAX_AGE_MS);
+    const quotes: CachedQuote[] = [...snapshot.quotes.filter((q) => q.source !== "demo").map((q) => ({ ...q, at: now })), ...older].slice(0, QUOTE_CACHE_MAX_SYMBOLS);
     const body: CachedQuotes = { v: 1, savedAt: now, marketState: snapshot.marketState, asOf: snapshot.asOf, quotes };
     storage.setItem(QUOTE_CACHE_KEY, JSON.stringify(body));
   } catch {
     // storage full or blocked: the app simply waits for the live refresh
   }
+}
+
+/** When a saved price was fetched: its own stamp, else (older saves) the earlier of its quote time and the save. */
+function cachedAt(q: CachedQuote, savedAt: number): number {
+  if (typeof q.at === "number" && Number.isFinite(q.at)) return q.at;
+  const t = q.asOf ? Date.parse(q.asOf) : NaN;
+  return Number.isFinite(t) ? Math.min(t, savedAt) : savedAt;
 }
 
 function readQuoteCacheRaw(storage: Storage): CachedQuotes | null {
@@ -176,7 +268,7 @@ export function loadQuoteCache(now: number = Date.now(), storage: Storage | null
   // Re-validate exactly like an API answer, then mark every price as not live.
   const parsed = parseQuoteResponse(
     {
-      quotes: body.quotes.map((q) => ({ symbol: q.symbol, price: q.price, previousClose: q.previousClose, change: q.change, changePercent: q.changePercent, timestamp: q.asOf, source: q.provider, delayed: true })),
+      quotes: body.quotes.filter((q) => now - cachedAt(q, body.savedAt) <= QUOTE_CACHE_MAX_AGE_MS).map((q) => ({ symbol: q.symbol, price: q.price, previousClose: q.previousClose, change: q.change, changePercent: q.changePercent, timestamp: q.asOf, source: q.provider, delayed: true })),
       marketState: body.marketState,
       asOf: body.asOf,
     },

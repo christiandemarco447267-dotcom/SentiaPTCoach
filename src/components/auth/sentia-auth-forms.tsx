@@ -25,6 +25,7 @@ import {
 import { AuthCard, FormMessage } from "./auth-card";
 import { OrDivider, SocialSignIn } from "./social-sign-in";
 import { VerifyEmailStep } from "./sentia-verify";
+import { LIMITS } from "@/lib/validation";
 
 export function nextFromLocation(): string {
   if (typeof window === "undefined") return "/app";
@@ -86,7 +87,7 @@ export function PasswordField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required
-          maxLength={128}
+          maxLength={LIMITS.passwordMax}
           aria-invalid={error ? true : undefined}
           aria-describedby={describe}
           spellCheck={false}
@@ -289,7 +290,7 @@ export function SentiaSignInForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            maxLength={254}
+            maxLength={LIMITS.emailMax}
           />
         </div>
         <PasswordField id={`${ids}-password`} label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
@@ -391,7 +392,7 @@ export function SentiaSignUpForm() {
           <label htmlFor={`${ids}-name`}>
             Name <span className="muted">(optional)</span>
           </label>
-          <input id={`${ids}-name`} className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+          <input id={`${ids}-name`} className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.accountNameMax} />
         </div>
         <div className="field">
           <label htmlFor={`${ids}-email`}>Email</label>
@@ -406,7 +407,7 @@ export function SentiaSignUpForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            maxLength={254}
+            maxLength={LIMITS.emailMax}
             aria-invalid={emailError ? true : undefined}
             aria-describedby={emailError ? `${ids}-email-error` : undefined}
           />

@@ -200,7 +200,7 @@ describe("opt-in and unsubscribe", () => {
     const a = await account("cy@example.com");
     await call("/account/recap", { token: a.token, body: { enabled: true } });
     const t = (await unsubscribeToken(env, a.uid))!;
-    expect((await call(`/recap/unsubscribe?u=${a.uid}&t=${t.slice(0, -1)}x`, { origin: null })).status).toBe(400);
+    expect((await call(`/recap/unsubscribe?u=${a.uid}&t=${t.slice(0, -1)}${t.endsWith("x") ? "y" : "x"}`, { origin: null })).status).toBe(400);
     expect(kv.store.has(`recap:u:${a.uid}`)).toBe(true);
     const ok = await call(`/recap/unsubscribe?u=${a.uid}&t=${t}`, { origin: null });
     expect(ok.status).toBe(200);

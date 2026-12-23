@@ -6,8 +6,9 @@
 import faq from "./support-faq.json";
 import { resolveProvider, type Provider } from "./coach";
 import type { Env } from "./env";
+import { LIMITS } from "./limits";
 
-export const SUPPORT_QUESTION_MAX = 400;
+export const SUPPORT_QUESTION_MAX = LIMITS.supportQuestionMax;
 export const SUPPORT_HISTORY_MAX = 4; // earlier turns the client may send for context
 export const SUPPORT_TURN_MAX = 600;
 export const SUPPORT_MAX_OUTPUT_TOKENS = 300;

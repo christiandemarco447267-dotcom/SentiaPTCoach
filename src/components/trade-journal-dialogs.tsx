@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ClipboardCheck, NotebookPen, Star } from "lucide-react";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import type { TradePlan, Transaction } from "@/lib/types";
-import { parseAmount } from "@/lib/validation";
+import { LIMITS, parseAmount } from "@/lib/validation";
 import { Dialog } from "./dialog";
 
 export type ChecklistDraft = {
@@ -73,11 +73,11 @@ function ChecklistForm({ draft, onConfirm, onSkip, onCancel }: { draft: Checklis
       </p>
       <div className="field">
         <label htmlFor="cl-why">1. Why are you buying?</label>
-        <textarea id="cl-why" className="textarea" rows={2} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Strong earnings growth, and I've written a thesis" data-autofocus />
+        <textarea id="cl-why" className="textarea" rows={2} maxLength={LIMITS.planTextMax} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Strong earnings growth, and I've written a thesis" data-autofocus />
       </div>
       <div className="field">
         <label htmlFor="cl-exit">2. What&apos;s your exit plan?</label>
-        <textarea id="cl-exit" className="textarea" rows={2} maxLength={300} value={exit} onChange={(e) => setExit(e.target.value)} placeholder="e.g. Sell if it closes below $180 or the thesis breaks" />
+        <textarea id="cl-exit" className="textarea" rows={2} maxLength={LIMITS.planTextMax} value={exit} onChange={(e) => setExit(e.target.value)} placeholder="e.g. Sell if it closes below $180 or the thesis breaks" />
       </div>
       <div className="field">
         <label htmlFor="cl-risk">3. How much are you willing to lose? ($)</label>
@@ -181,7 +181,7 @@ function ReviewForm({ tx, onSave, onClose }: { tx: Transaction; onSave: (rating:
       <StarRating value={rating} onChange={setRating} idPrefix={`rate-${tx.id}`} />
       <div className="field">
         <label htmlFor="review-lesson">One lesson for next time</label>
-        <textarea id="review-lesson" className="textarea" rows={3} maxLength={500} value={lesson} onChange={(e) => setLesson(e.target.value)} placeholder="e.g. I sold early because I was nervous. Next time, stick to the exit plan." />
+        <textarea id="review-lesson" className="textarea" rows={3} maxLength={LIMITS.reviewLessonMax} value={lesson} onChange={(e) => setLesson(e.target.value)} placeholder="e.g. I sold early because I was nervous. Next time, stick to the exit plan." />
       </div>
       {error ? (
         <span className="form-error" role="alert">

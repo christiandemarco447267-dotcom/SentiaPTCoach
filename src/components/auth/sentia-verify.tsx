@@ -29,6 +29,7 @@ import {
 } from "@/lib/sentia-accounts";
 import { AuthCard, FormMessage } from "./auth-card";
 import { messageOf, PasskeyOffer, PasswordField, RememberMe, useAfterSignIn, usePlatformPasskey } from "./sentia-auth-forms";
+import { LIMITS } from "@/lib/validation";
 
 /** Ticks once a second until `at`, returning the seconds left (0 = ready). */
 function useCountdown(at: number): number {
@@ -202,7 +203,7 @@ export function VerifyEmailStep({
               spellCheck={false}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              maxLength={254}
+              maxLength={LIMITS.emailMax}
             />
           </div>
         ) : null}
@@ -458,7 +459,7 @@ export function SentiaForgotPassword() {
             spellCheck={false}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            maxLength={254}
+            maxLength={LIMITS.emailMax}
             required
           />
         </div>

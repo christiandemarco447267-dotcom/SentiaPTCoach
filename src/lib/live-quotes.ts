@@ -2,7 +2,7 @@
 // is separated from the network call so it can be unit-tested.
 import { apiConfigured, apiUrl } from "./api-config";
 import type { Quote } from "./types";
-import { isValidSymbol, normalizeSymbol } from "./validation";
+import { isValidSymbol, LIMITS, normalizeSymbol, QUOTABLE_SYMBOL_RE } from "./validation";
 
 export type WorkerMarketState = "open" | "closed" | "pre" | "post";
 
@@ -53,19 +53,19 @@ export function parseQuoteResponse(body: unknown, requested: string[]): LiveSnap
   };
 }
 
-const CHUNK = 25;
+const CHUNK = LIMITS.quoteBatchMax;
 /**
  * Most symbols one refresh asks for (10 requests of 25). Enough for the benchmark, every open order
  * (max 50) and every holding (max 200) to come first; anything past it is reported as missing,
  * never silently dropped.
  */
-export const MAX_LIVE_SYMBOLS = 250;
+export const MAX_LIVE_SYMBOLS = LIMITS.maxLiveSymbols;
 
 /**
  * Tickers the price service accepts (the same rule as worker/src/quote.ts). Saved data allows longer
  * names (validation.ts); those are reported as missing instead of breaking the whole request.
  */
-export const QUOTABLE_SYMBOL_RE = /^[A-Z][A-Z0-9]{0,5}([.-][A-Z]{1,2})?$/;
+export { QUOTABLE_SYMBOL_RE };
 
 export function isQuotableSymbol(symbol: string): boolean {
   return QUOTABLE_SYMBOL_RE.test(normalizeSymbol(symbol));

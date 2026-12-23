@@ -132,17 +132,37 @@ export type AccountPayload = ReturnType<typeof toCloudPayload> & { extras?: { co
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export function buildPayload(state: AppState, uid: string, storage: KV | null): AccountPayload {
-  const payload: AccountPayload = toCloudPayload(state);
+/**
+ * The extras saved with the account (coach chat, Discipline Scores) and a cheap key that changes
+ * whenever they do. A problem reading either one never fails the account's save (F28).
+ */
+export function buildExtras(uid: string, storage: KV | null): { extras: AccountPayload["extras"]; key: string } {
+  let extras: AccountPayload["extras"];
+  let raw: string | null = null;
   try {
-    const raw = storage?.getItem(coachHistoryKey(`cloud:${uid}`));
-    if (raw) payload.extras = { coachHistory: JSON.parse(raw) as unknown };
+    raw = storage?.getItem(coachHistoryKey(`cloud:${uid}`)) ?? null;
+    if (raw) extras = { coachHistory: JSON.parse(raw) as unknown };
   } catch {
     // unreadable history isn't worth failing a save over
   }
   // Daily Discipline Scores for the opt-in weekly recap email ("change vs last week"); tiny (≤21 entries).
-  const days = readDisciplineDays(storage, uid);
-  if (days.length) payload.extras = { ...payload.extras, discipline: { days } };
+  let daysText = "";
+  try {
+    const days = readDisciplineDays(storage, uid);
+    if (days.length) {
+      extras = { ...extras, discipline: { days } };
+      daysText = JSON.stringify(days);
+    }
+  } catch {
+    // same: the account's save goes ahead without them
+  }
+  return { extras, key: `${raw ?? ""}\u0000${daysText}` };
+}
+
+export function buildPayload(state: AppState, uid: string, storage: KV | null): AccountPayload {
+  const payload: AccountPayload = toCloudPayload(state);
+  const { extras } = buildExtras(uid, storage);
+  if (extras) payload.extras = extras;
   return payload;
 }
 
@@ -330,6 +350,7 @@ export function resetRevision(uid: string) {
   revisions.delete(uid);
   logStamps.delete(uid);
   lastSent.delete(uid);
+  baselines.delete(uid);
 }
 
 function noteLogStamp(uid: string, logAt: unknown) {
@@ -339,6 +360,7 @@ function noteLogStamp(uid: string, logAt: unknown) {
 export async function fetchAccountState(uid: string, token: string | null): Promise<RemoteCopy> {
   const res = await accountApi<{ exists: boolean; revision: number; payload?: unknown; logAt?: string }>("/account/state", { token });
   revisions.set(uid, res.revision ?? 0);
+  baselines.delete(uid);
   noteLogStamp(uid, res.logAt);
   if (!res.exists) return { exists: false, unreadable: false, state: null, revision: 0, payload: null };
   const state = fromCloudPayload(res.payload);
@@ -367,6 +389,8 @@ export async function pollAccountState(uid: string, token: string | null): Promi
 export function adoptRevision(uid: string, revision: number, logAt?: string) {
   revisions.set(uid, revision);
   noteLogStamp(uid, logAt);
+  // The adopted copy isn't one this device sent: the next save is a whole one (F27).
+  baselines.delete(uid);
 }
 
 export async function saveBackup(state: AppState, uid: string, token: string | null, reason: string, storage: KV | null): Promise<void> {
@@ -386,7 +410,14 @@ export async function fetchBackup(token: string | null): Promise<BackupInfo> {
  * saved something newer (this copy is moved to the backup slot first), AccountError otherwise.
  */
 export async function saveAccountState(state: AppState, uid: string, token: string | null, storage: KV | null, opts: { keepalive?: boolean } = {}): Promise<void> {
-  const fit = fitPayload(buildPayload(state, uid, storage));
+  // F27: when the server holds exactly what this device saved last, send only what changed.
+  const delta = await trySectionSave(state, uid, token, storage, opts);
+  if (delta === "saved") return;
+  baselines.delete(uid);
+  const built: AccountPayload = toCloudPayload(state);
+  const ex = buildExtras(uid, storage);
+  if (ex.extras) built.extras = ex.extras;
+  const fit = fitPayload(built);
   const payload = fit.payload;
   // Measured in UTF-8 bytes like the Worker (F04); a save that can't fit isn't retried (F08).
   if (fit.bytes > ACCOUNT_STATE_MAX_BYTES - 2000) throw new AccountError(TOO_LARGE_MESSAGE, 413, { tooLarge: true });
@@ -399,6 +430,7 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
     const res = await saveRequest<{ revision: number; merged?: boolean; payload?: unknown }>({ payload, baseRevision: base }, token, opts.keepalive);
     revisions.set(uid, res.revision);
     lastSent.set(uid, { revision: res.revision, text });
+    if (!res.merged && !fit.compacted) recordBaseline(uid, res.revision, state, payload, ex.key);
     adoptMerged(res, state);
   } catch (error) {
     if (error instanceof RemoteNewerError) throw error;
@@ -442,12 +474,131 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
     }
     revisions.set(uid, res.revision);
     lastSent.set(uid, { revision: res.revision, text });
+    if (!res.merged && !fit.compacted) recordBaseline(uid, res.revision, state, payload, ex.key);
     adoptMerged(res, state);
   }
 }
 
 /** What this device last saved, per account (to skip re-sending an identical copy). */
 const lastSent = new Map<string, { revision: number; text: string }>();
+
+// ---- section saves (F27) ---------------------------------------------------------------------
+//
+// After a whole save the device remembers, per top-level section of the account, the object it sent
+// and that object's JSON. The next save compares sections by identity first (the store keeps
+// untouched sections as the same object, state-commit.ts) and by JSON only when the identity
+// changed, then sends { patch: { set, unset, extras?, length } } for the sections that differ, on
+// top of the exact revision it saved. `length` (JSON length of the whole account after the patch)
+// lets the server check both sides hold the same copy. Anything unexpected (another device saved,
+// a length mismatch, an older Worker that doesn't know patches, a copy near the size limit) falls
+// back to the whole-copy save, which keeps every existing conflict rule.
+
+type Section = { ref: unknown; text: string; bytes: number };
+type Baseline = { revision: number; sections: Map<string, Section>; extrasKey: string; extrasBytes: number };
+const baselines = new Map<string, Baseline>();
+/** Off for the rest of the session once a Worker without patch support refuses one. */
+let patchSaves = true;
+/** Tests only. */
+export function resetSectionSaves(): void {
+  baselines.clear();
+  patchSaves = true;
+}
+export const hasBaseline = (uid: string) => baselines.has(uid);
+
+const keyLength = (key: string) => JSON.stringify(key).length + 1;
+
+function recordBaseline(uid: string, revision: number, state: AppState, sent: AccountPayload, extrasKey: string): void {
+  try {
+    const sections = new Map<string, Section>();
+    const live = state as unknown as Record<string, unknown>;
+    const plain = sent.state as unknown as Record<string, unknown>;
+    for (const key of Object.keys(plain)) {
+      const text = JSON.stringify(plain[key]);
+      sections.set(key, { ref: live[key], text, bytes: utf8Bytes(text) });
+    }
+    baselines.set(uid, { revision, sections, extrasKey, extrasBytes: sent.extras ? utf8Bytes(JSON.stringify(sent.extras)) : 0 });
+  } catch {
+    baselines.delete(uid);
+  }
+}
+
+type Diff = { set: Record<string, unknown>; unset: string[]; extras?: AccountPayload["extras"] | null; extrasKey: string; next: Map<string, Section>; length: number; bytes: number; extrasBytes: number };
+
+/** The sections of `state` that differ from what the server holds; null when the diff can't be trusted. */
+function diffSections(bl: Baseline, state: AppState, uid: string, storage: KV | null): Diff | null {
+  const live = state as unknown as Record<string, unknown>;
+  const set: Record<string, unknown> = {};
+  const unset: string[] = [];
+  const next = new Map<string, Section>();
+  let length = 2;
+  let bytes = 0;
+  for (const key of Object.keys(live)) {
+    const value = live[key];
+    if (value === undefined) continue;
+    const before = bl.sections.get(key);
+    let section: Section;
+    if (before && before.ref === value) section = before;
+    else {
+      const text = JSON.stringify(value);
+      if (text === undefined) continue;
+      if (before && before.text === text) section = { ...before, ref: value };
+      else {
+        section = { ref: value, text, bytes: utf8Bytes(text) };
+        set[key] = JSON.parse(text) as unknown;
+      }
+    }
+    next.set(key, section);
+    length += keyLength(key) + section.text.length;
+    bytes += section.bytes;
+  }
+  for (const key of bl.sections.keys()) if (!next.has(key)) unset.push(key);
+  if (next.size > 1) length += next.size - 1;
+  const ex = buildExtras(uid, storage);
+  let extras: Diff["extras"];
+  let extrasBytes = bl.extrasBytes;
+  if (ex.key !== bl.extrasKey) {
+    extras = ex.extras ?? null;
+    extrasBytes = ex.extras ? utf8Bytes(JSON.stringify(ex.extras)) : 0;
+  }
+  return { set, unset, ...(extras !== undefined ? { extras } : {}), extrasKey: ex.key, next, length, bytes: bytes + extrasBytes + 200, extrasBytes };
+}
+
+/** "saved" when the change went up as a section patch (or nothing changed); "full" = do a whole save. */
+async function trySectionSave(state: AppState, uid: string, token: string | null, storage: KV | null, opts: { keepalive?: boolean }): Promise<"saved" | "full"> {
+  const bl = baselines.get(uid);
+  const base = knownRevision(uid);
+  if (!patchSaves || !bl || bl.revision !== base) return "full";
+  const diff = diffSections(bl, state, uid, storage);
+  if (!diff || diff.bytes > ACCOUNT_SAVE_BUDGET_BYTES) return "full";
+  if (!Object.keys(diff.set).length && !diff.unset.length && diff.extras === undefined) {
+    // Nothing new since the last save at this revision: no upload (F27).
+    bl.sections = diff.next;
+    return "saved";
+  }
+  const patch = { set: diff.set, unset: diff.unset, ...(diff.extras !== undefined ? { extras: diff.extras } : {}), length: diff.length };
+  try {
+    const res = await accountApi<{ revision: number; merged?: boolean; patched?: boolean; payload?: unknown }>("/account/state", {
+      body: { patch, baseRevision: base },
+      token,
+      // Browsers cap keepalive bodies at 64 KB; a patch is usually far smaller.
+      keepalive: Boolean(opts.keepalive && utf8Bytes(JSON.stringify(patch)) < KEEPALIVE_MAX_BYTES),
+    });
+    revisions.set(uid, res.revision);
+    lastSent.delete(uid);
+    if (res.merged || !res.patched) baselines.delete(uid);
+    else baselines.set(uid, { revision: res.revision, sections: diff.next, extrasKey: diff.extrasKey, extrasBytes: diff.extrasBytes });
+    adoptMerged(res, state);
+    return "saved";
+  } catch (error) {
+    baselines.delete(uid);
+    if (!(error instanceof AccountError)) throw error;
+    const body = error.body as { needFull?: boolean } | null;
+    // A Worker from before Dec 23, 2026 answers a patch with a plain 400: whole saves from now on.
+    if (error.status === 400 && !body?.needFull) patchSaves = false;
+    if (error.status === 400 || error.status === 409 || error.status === 412) return "full";
+    throw error;
+  }
+}
 
 /** Gzip is used when the browser can and the Worker understands it (turned off for the session after a refusal). */
 let gzipBodies = typeof CompressionStream !== "undefined";

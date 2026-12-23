@@ -11,6 +11,7 @@ import type { ExperienceSignal, FocusArea, Profile } from "@/lib/types";
 import { LevelSummary } from "./level-summary";
 import { MultiChoice } from "./multi-choice";
 import { SIM_DISCLAIMER } from "@/lib/site";
+import { LIMITS } from "@/lib/validation";
 
 export function ProfileSetup() {
   const { profileSetupOpen, closeProfileSetup, state, actions } = useApp();
@@ -122,7 +123,7 @@ function ProfileSetupDialog({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Alex"
-                maxLength={40}
+                maxLength={LIMITS.profileNameMax}
                 autoFocus
               />
             </div>

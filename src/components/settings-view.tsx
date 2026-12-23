@@ -24,6 +24,7 @@ import { RecapEmailSettings } from "./recap-email-settings";
 import { ReferralPanel } from "./referral-panel";
 import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
 import { exportSizeWarning, importSizeError } from "@/lib/backup-file";
+import { LIMITS } from "@/lib/validation";
 
 const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
 
@@ -142,7 +143,7 @@ export function SettingsView() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Alex"
-              maxLength={40}
+              maxLength={LIMITS.profileNameMax}
             />
           </div>
           <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-end" }}>

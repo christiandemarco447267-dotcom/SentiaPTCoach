@@ -9,6 +9,7 @@
 // Framework-free so the parsing can be unit-tested.
 import { accountApi, AccountError, currentToken } from "./sentia-accounts";
 import type { LeagueMember, MemberSummary } from "./leagues";
+import { LIMITS } from "./validation";
 
 export type LeagueInfo = { code: string; name: string };
 /** A leaderboard as the API returns it. `youId` is the member id of the signed-in account (if it's a member). */
@@ -38,7 +39,7 @@ export function parseBoard(raw: unknown): LeagueBoardData | null {
   let youId: string | null = null;
   for (const m of raw.members) {
     if (!isObj(m) || typeof m.id !== "string" || !m.id) continue;
-    const name = typeof m.displayName === "string" ? m.displayName.trim().slice(0, 30) : "";
+    const name = typeof m.displayName === "string" ? m.displayName.trim().slice(0, LIMITS.leagueDisplayNameMax) : "";
     const score = m.disciplineScore;
     const ret = m.monthlyReturnPct;
     if (!name || typeof score !== "number" || !Number.isInteger(score) || score < 0 || score > 100) continue;

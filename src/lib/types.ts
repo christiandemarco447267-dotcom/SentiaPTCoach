@@ -1,6 +1,6 @@
 import { z } from "@/lib/zod";
 import { lazyParser } from "./lazy-schema";
-import { LIMITS, SYMBOL_REGEX } from "./validation";
+import { LEAGUE_CODE_RE, LIMITS, SYMBOL_REGEX } from "./validation";
 
 export const SCHEMA_VERSION = 6 as const;
 
@@ -34,7 +34,7 @@ export const ORDER_SIDES = ["buy", "sell"] as const;
 export const ORDER_TYPES = ["limit", "stop"] as const;
 export const ORDER_STATUSES = ["open", "filled", "cancelled", "rejected"] as const;
 
-export const LEAGUE_CODE_REGEX = /^[A-HJ-NP-Z2-9]{6}$/;
+export const LEAGUE_CODE_REGEX = LEAGUE_CODE_RE;
 
 // Plain literal (no Profile annotation) so the schema builder can use it without a type cycle.
 const PROFILE_DEFAULTS = { experiences: [], focuses: [], avatarColor: "#0d9488", goals: [] };
@@ -92,7 +92,7 @@ function buildSchemas() {
     exitPrice: z.number().positive().max(LIMITS.maxPrice).optional(),
     exitDirection: z.enum(["above", "below"]).default("below"),
     /** Free-text exit condition (e.g. "two quarters of falling margins"). */
-    exitCondition: z.string().trim().max(300).default(""),
+    exitCondition: z.string().trim().max(LIMITS.planTextMax).default(""),
     /** Price alert created from this stress test, if any. */
     alertId: uuid.optional(),
     createdAt: isoDate,
@@ -114,16 +114,16 @@ function buildSchemas() {
 
   const TradePlanSchema = z.object({
     /** Why am I buying? */
-    why: z.string().trim().min(1).max(300),
+    why: z.string().trim().min(1).max(LIMITS.planTextMax),
     /** Exit plan: when will I sell (target, stop, or thesis break)? */
-    exit: z.string().trim().min(1).max(300),
+    exit: z.string().trim().min(1).max(LIMITS.planTextMax),
     /** Dollars I'm prepared to lose on this trade. */
     risk: z.number().nonnegative().max(LIMITS.maxMoney),
   });
 
   const TradeReviewSchema = z.object({
     rating: z.number().int().min(1).max(5),
-    lesson: z.string().trim().max(500).default(""),
+    lesson: z.string().trim().max(LIMITS.reviewLessonMax).default(""),
     reviewedAt: isoDate,
   });
 
@@ -136,7 +136,7 @@ function buildSchemas() {
     amount: z.number().nonnegative().max(LIMITS.maxMoney),
     realizedGain: z.number().optional(),
     cashAfter: z.number().nonnegative().max(LIMITS.maxMoney),
-    note: z.string().trim().max(200).default(""),
+    note: z.string().trim().max(LIMITS.txNoteMax).default(""),
     /** v4: optional mood the user tagged the trade with. */
     mood: z.enum(MOODS).optional(),
     /** v4: the symbol's day change (%) when the trade was placed, if a quote was available (used by Bias Radar). */
@@ -209,7 +209,7 @@ function buildSchemas() {
     updatedAt: isoDate,
     filledAt: isoDate.optional(),
     fillPrice: z.number().nonnegative().max(LIMITS.maxPrice).optional(),
-    reason: z.string().trim().max(200).optional(),
+    reason: z.string().trim().max(LIMITS.orderReasonMax).optional(),
     /** Pre-trade checklist answers for a limit/stop buy, saved on the buy when it fills. */
     plan: TradePlanSchema.optional(),
   });
@@ -296,7 +296,7 @@ function buildSchemas() {
     best: ReportTradeSchema.nullable(),
     worst: ReportTradeSchema.nullable(),
     notes: z.array(z.string().trim().max(240)).max(6),
-    tip: z.string().trim().min(1).max(900),
+    tip: z.string().trim().min(1).max(LIMITS.reportTipMax),
     tipSource: z.enum(["coach", "ai"]),
     createdAt: isoDate,
   });
@@ -318,7 +318,7 @@ function buildSchemas() {
 
   const AppStateSchema = z.object({
     version: z.literal(SCHEMA_VERSION),
-    profileName: z.string().trim().max(40).default(""),
+    profileName: z.string().trim().max(LIMITS.profileNameMax).default(""),
     onboardedAt: isoDate.nullable().default(null),
     profileSetupAt: isoDate.nullable().default(null),
     profile: ProfileSchema.default({ ...PROFILE_DEFAULTS }),

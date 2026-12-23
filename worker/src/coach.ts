@@ -4,8 +4,9 @@
 // only here, so a client can't loosen the rules.
 import type { Env } from "./env";
 import { COACH_MAX_TOKENS, type PlanId } from "./plans";
+import { LIMITS } from "./limits";
 
-export const QUESTION_MAX = 300;
+export const QUESTION_MAX = LIMITS.coachQuestionMax;
 export const CONTEXT_MAX = 6000;
 export const MAX_OUTPUT_TOKENS = 500;
 

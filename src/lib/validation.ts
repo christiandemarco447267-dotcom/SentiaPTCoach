@@ -1,32 +1,7 @@
-// Shared validation rules so the client forms and the persistence layer agree.
-export const SYMBOL_REGEX = /^[A-Za-z][A-Za-z.\-]{0,11}$/;
-
-export const LIMITS = {
-  symbolMax: 12,
-  nameMax: 80,
-  titleMax: 100,
-  noteMax: 500,
-  rationaleMax: 4000,
-  risksMax: 2000,
-  maxShares: 1_000_000_000,
-  maxMoney: 1_000_000_000,
-  maxPrice: 1_000_000,
-  maxHoldings: 200,
-  maxGoals: 50,
-  maxTheses: 100,
-  maxCheckIns: 365,
-  maxTransactions: 1000,
-  maxJournal: 1000,
-  maxWatchlist: 50,
-  maxAlerts: 100,
-  maxOrders: 200,
-  maxSnapshots: 500,
-  maxReplayTrades: 500,
-  maxReplayHistory: 20,
-  maxLeagues: 10,
-  maxReports: 52,
-  maxBadges: 200,
-} as const;
+// Shared validation rules so the client forms, the saved-data schema and the Worker agree (F29).
+// The numbers live in one file compiled into both builds: worker/src/limits.ts.
+export { LIMITS, SYMBOL_REGEX, QUOTABLE_SYMBOL_RE, SEARCH_QUERY_RE, LEAGUE_CODE_RE, SYNC_MAX_BYTES } from "../../worker/src/limits";
+import { QUOTABLE_SYMBOL_RE, SYMBOL_REGEX } from "../../worker/src/limits";
 
 export function normalizeSymbol(raw: string): string {
   return raw.trim().toUpperCase();
@@ -34,6 +9,15 @@ export function normalizeSymbol(raw: string): string {
 
 export function isValidSymbol(raw: string): boolean {
   return SYMBOL_REGEX.test(raw.trim());
+}
+
+/**
+ * A ticker a NEW trade, order, alert or watchlist entry may use: saved-data format AND one the price
+ * service can quote (F29). Older saved tickers outside this rule still load (isValidSymbol).
+ */
+export function isTradableSymbol(raw: string): boolean {
+  const s = normalizeSymbol(raw);
+  return SYMBOL_REGEX.test(s) && QUOTABLE_SYMBOL_RE.test(s);
 }
 
 /** Parse a user-entered money/number string into a finite positive-or-zero number. */

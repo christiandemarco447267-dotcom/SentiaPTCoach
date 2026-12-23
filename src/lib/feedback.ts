@@ -3,6 +3,7 @@ import { apiConfigured, apiUrl, APP_VERSION } from "./api-config";
 import { formatCurrency, formatNumber } from "./format";
 import { SUPPORT_EMAIL } from "./support";
 import type { PortfolioSummary } from "./portfolio";
+import { LIMITS } from "./validation";
 
 export const FEEDBACK_KINDS = [
   { key: "bug", label: "Bug", emoji: "🐞" },
@@ -11,7 +12,7 @@ export const FEEDBACK_KINDS = [
 ] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number]["key"];
 
-export const FEEDBACK_MAX = 2000;
+export const FEEDBACK_MAX = LIMITS.feedbackMax;
 /** Public contact address (support page, legal pages, the no-API feedback fallback). NEXT_PUBLIC_FEEDBACK_EMAIL overrides the support inbox. */
 export const FEEDBACK_EMAIL = (process.env.NEXT_PUBLIC_FEEDBACK_EMAIL ?? "").trim() || SUPPORT_EMAIL;
 export const GITHUB_ISSUES_URL = "https://github.com/christiandemarco447267-dotcom/SentiaPTCoach/issues/new";

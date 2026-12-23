@@ -1,9 +1,10 @@
 // /feedback (public POST) and /feedback/list (owner only).
 import type { Env } from "./env";
+import { LIMITS } from "./limits";
 
 export const FEEDBACK_TYPES = ["bug", "idea", "praise", "survey"] as const;
 export type FeedbackType = (typeof FEEDBACK_TYPES)[number];
-export const MESSAGE_MAX = 2000;
+export const MESSAGE_MAX = LIMITS.feedbackMax;
 
 export type FeedbackRecord = {
   id: string;

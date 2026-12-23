@@ -230,7 +230,7 @@ test("coach context formats the user's numbers exactly and marks missing data", 
 
 test("coach context says when a holding has no price and stays under the size cap", () => {
   let s = account();
-  for (let i = 0; i < 40; i += 1) s = buy(s, { symbol: `T${String.fromCharCode(65 + (i % 26))}${i}`.slice(0, 5), shares: 1, price: 1 });
+  for (let i = 0; i < 40; i += 1) s = buy(s, { symbol: `T${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`, shares: 1, price: 1 });
   const quotes = [live("AAPL", 205.5)];
   const ctx = buildCoachContext({ state: s, summary: summarizePortfolio(s, quotes), quotes });
   assert.match(ctx, /Prices: real market quotes/);

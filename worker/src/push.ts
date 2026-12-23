@@ -9,19 +9,20 @@
 // update): the browser's push subscription (endpoint + public keys) and the user's
 // ACTIVE alerts only (id, ticker, above/below, price). No names, no portfolio.
 import type { Env } from "./env";
+import { LIMITS, QUOTABLE_SYMBOL_RE } from "./limits";
 
 export type PushSubscriptionJSON = { endpoint: string; keys: { p256dh: string; auth: string } };
 export type PushAlert = { id: string; symbol: string; direction: "above" | "below"; price: number };
 export type PushRecord = { sub: PushSubscriptionJSON; alerts: PushAlert[]; updatedAt: string };
 
 /** The app allows 100 alerts per account (src/lib/validation.ts LIMITS.maxAlerts); keep every one. */
-export const MAX_ALERTS = 100;
+export const MAX_ALERTS = LIMITS.maxAlerts;
 /** Symbols one cron run prices. More than this rotate: every symbol is checked within a few runs. */
 export const CRON_SYMBOLS_PER_RUN = 100;
 /** The alert cron runs every 15 minutes (wrangler.toml). */
 export const CRON_INTERVAL_MS = 15 * 60_000;
 export const RECORD_TTL_SECONDS = 60 * 86_400;
-const SYMBOL_RE = /^[A-Z][A-Z0-9]{0,5}([.-][A-Z]{1,2})?$/;
+const SYMBOL_RE = QUOTABLE_SYMBOL_RE;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -87,7 +88,7 @@ export function validateSubscribe(body: unknown): { ok: true; sub: PushSubscript
     const symbol = typeof x.symbol === "string" ? x.symbol.trim().toUpperCase() : "";
     const price = Number(x.price);
     if (typeof x.id !== "string" || !UUID_RE.test(x.id)) continue;
-    if (!SYMBOL_RE.test(symbol) || !(price > 0) || price > 1_000_000) continue;
+    if (!SYMBOL_RE.test(symbol) || !(price > 0) || price > LIMITS.maxPrice) continue;
     if (x.direction !== "above" && x.direction !== "below") continue;
     alerts.push({ id: x.id, symbol, direction: x.direction, price: Math.round(price * 100) / 100 });
   }

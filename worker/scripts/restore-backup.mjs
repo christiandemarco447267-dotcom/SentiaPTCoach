@@ -14,6 +14,10 @@
 //
 // Credentials (never printed): CLOUDFLARE_ACCOUNT_ID, and CLOUDFLARE_API_TOKEN (Workers KV edit)
 // or CLOUDFLARE_EMAIL + CLOUDFLARE_API_KEY. Namespace: KV_NAMESPACE_ID or the id in wrangler.toml.
+// Since Dec 23, 2026 each account's writes go through its AccountVault Durable Object, which keeps
+// its own copy: after writing KV the script asks the Worker (POST /admin/account/resync, needs
+// SENTIA_ADMIN_TOKEN = the Worker's ADMIN_TOKEN; SENTIA_API defaults to https://api.sentiacoach.com)
+// to adopt the restored copy, retrying until KV shows it at the vault's location (up to ~2 minutes).
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -135,3 +139,24 @@ log.records.push({ k: "epoch", id: `epoch:${anchor}`, at: at ?? now, d: { anchor
 log.updatedAt = now;
 await kvPut(`acct:log:${uid}`, JSON.stringify(log));
 console.log(`Restored ${date} as revision ${(current?.revision ?? 0) + 1}. The previous copy is in the backup slot (Settings → Other saved copy).`);
+
+// The account's vault (Durable Object) must adopt the restored copy, or later saves are checked
+// against the copy it already holds.
+const adminToken = process.env.SENTIA_ADMIN_TOKEN;
+if (!adminToken) {
+  console.log("Warning: SENTIA_ADMIN_TOKEN is not set, so the account's vault still holds the pre-restore copy. Run again with it set, or the next save from the app resolves it as a conflict (nothing is lost; the other copy goes to the backup slot).");
+} else {
+  const api = process.env.SENTIA_API ?? "https://api.sentiacoach.com";
+  let done = false;
+  for (let i = 0; i < 12 && !done; i += 1) {
+    const res = await fetch(`${api}/admin/account/resync`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, revision: (current?.revision ?? 0) + 1, logAt: log.updatedAt }),
+    });
+    if (res.ok) done = true;
+    else if (res.status === 409) await new Promise((r) => setTimeout(r, 10_000));
+    else fail(`Vault resync failed (${res.status}). The restored copy is in KV; run the restore again to retry.`);
+  }
+  console.log(done ? "The account's vault now holds the restored copy." : "The vault didn't see the restored copy within 2 minutes; run the restore again to retry.");
+}

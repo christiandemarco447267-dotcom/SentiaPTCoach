@@ -21,6 +21,8 @@
 //   POST /auth/oauth/verify              { provider, idToken, nonceId, remember?, name? } → session like /auth/signin
 //   GET  /account/state?known=<rev>      (Bearer)                              → { exists, revision, updatedAt, payload } | { unchanged }
 //   POST /account/state                  (Bearer) { payload, baseRevision, force? } → { revision } | 409 { conflict }
+//                                        or { patch: { set, unset, extras?, length }, baseRevision } (changed sections only, F27)
+//                                        → { revision, patched } | 409 { conflict } | 412 { needFull } (send the whole copy)
 //                                        (a copy missing logged trades gets them merged back: { merged: true, payload };
 //                                         a different / older copy can't replace an account with progress: 409 { conflict, protected })
 //   POST /account/log                    (Bearer) { records: [{ k, id?, at?, d }] } → { ok, accepted, changed } (append-only, idempotent by id)
@@ -55,8 +57,10 @@ import {
   verifyPassword,
   type UserRecord,
 } from "./auth";
-import { readBackup, readState, saveState, STATE_MAX_BYTES, validatePayload, writeBackup, type StatePayload, type StateRecord } from "./account-state";
-import { absorbSnapshot, appendRecords, cleanRecord, judgeSnapshot, logKey, logStamp, mergeLogIntoState, parseLog, readLog, RECORDS_PER_REQUEST, seedLogFromState, writeLog, type LogDoc, type LogRecord } from "./trade-log";
+import { readBackup, readState } from "./account-state";
+import { kvAccountStore, loadLogIn, mergedPayload, readWriteBody, runAccountWrite, stripNew, type WriteOp } from "./account-writes";
+import { callVault } from "./account-vault";
+import { logKey, logStamp, writeLog } from "./trade-log";
 import { errorJson, json, readJson } from "./http";
 import { deleteAccountEverywhere } from "./account-deletion";
 import { emailConfigured, passwordResetEmail, sendEmail, verificationEmail } from "./mailer";
@@ -127,31 +131,7 @@ function sessionResponse(user: UserRecord, session: { token: string; expiresAt: 
 
 const rememberFlag = (body: Record<string, unknown> | null) => body?.remember === true;
 
-type LoadedLog = LogDoc & { __new?: true };
-
-/** The account's trade log; accounts saved before logs existed get one started from their copy. */
-async function loadLog(kv: KVNamespace, uid: string, existing: StateRecord | null | undefined, now: number, raw?: string | null): Promise<LoadedLog> {
-  const doc = raw !== undefined ? parseLog(raw) : await readLog(kv, uid);
-  if (doc) return doc;
-  const record = existing === undefined ? await readState(kv, uid) : existing;
-  const seeded: LoadedLog = seedLogFromState(record?.payload.state ?? null, now);
-  if (seeded.records.length) seeded.__new = true;
-  return seeded;
-}
-
-function stripNew(doc: LoadedLog): LogDoc {
-  const { __new: _new, ...rest } = doc;
-  void _new;
-  return rest;
-}
-
-/** The payload with any logged trades / orders / setup it lacks merged back in. */
-function mergedPayload(payload: StatePayload, doc: LogDoc, now: number): { payload: StatePayload; merged: boolean } {
-  const result = mergeLogIntoState(payload.state, doc, now);
-  if (!result.changed) return { payload, merged: false };
-  const updatedAt = String(result.state.updatedAt);
-  return { payload: { ...payload, updatedAt, state: result.state }, merged: true };
-}
+const WRITE_ROUTES: Record<string, WriteOp | undefined> = { "/account/state": "state", "/account/log": "log", "/account/backup": "backup" };
 
 /** Handles /auth/* and /account/*; returns null for any other path. */
 export async function handleAccountRoute(args: RouteArgs): Promise<Response | null> {
@@ -452,7 +432,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     }
     // Billing is stopped (and confirmed) before anything is removed; see account-deletion.ts.
     const result = await deleteAccountEverywhere(env, kv, user, token, now, f);
-    if (!result.ok) return json({ error: result.error, billingPending: true }, 502, noStore(cors));
+    if (!result.ok) return json({ error: result.error, ...("billingPending" in result ? { billingPending: true } : { retry: true }) }, 502, noStore(cors));
     return json({ ok: true, canceledSubscriptions: result.canceledSubscriptions }, 200, noStore(cors));
   }
 
@@ -490,7 +470,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
       return json({ exists: true, unchanged: true, revision: record.revision, updatedAt: record.updatedAt, logAt }, 200, noStore(cors));
     }
     // Trades in the log that this copy lacks are merged back before the app sees it.
-    const doc = await loadLog(kv, user.id, record, now, logRaw);
+    const doc = await loadLogIn(kvAccountStore(kv, user.id), record, now, logRaw);
     if (doc.__new) await writeLog(kv, user.id, stripNew(doc)); // one-time start of the log (accounts before Dec 20, 2026)
     const view = mergedPayload(record.payload, doc, now);
     return json(
@@ -500,67 +480,25 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     );
   }
 
-  if (path === "/account/log" && method === "POST") {
-    const body = (await readJson(request, 600_000)) as Record<string, unknown> | null;
-    if (!body || !Array.isArray(body.records)) return errorJson(400, "Invalid records.", cors);
-    if (body.records.length > RECORDS_PER_REQUEST) return errorJson(413, `Send at most ${RECORDS_PER_REQUEST} records at a time.`, cors);
-    const records = body.records.map(cleanRecord).filter((r): r is LogRecord => r !== null);
-    const doc = await loadLog(kv, user.id, undefined, now);
-    const changed = appendRecords(doc, records, now);
-    if (changed || doc.__new) await writeLog(kv, user.id, stripNew(doc));
-    return json({ ok: true, accepted: records.length, rejected: body.records.length - records.length, changed }, 200, noStore(cors));
-  }
-
-  if (path === "/account/state" && method === "POST") {
-    const body = (await readJson(request, STATE_MAX_BYTES + 2000)) as Record<string, unknown> | null;
-    if (!body) return errorJson(413, "Your saved data is too large to sync (max 1 MB).", cors);
-    const payload = validatePayload(body.payload);
-    if (!payload) return errorJson(400, "Invalid save data.", cors);
-    const base = typeof body.baseRevision === "number" && Number.isInteger(body.baseRevision) && body.baseRevision >= 0 ? body.baseRevision : -1;
-    if (base < 0) return errorJson(400, "Invalid save data.", cors);
-    const existing = await readState(kv, user.id);
-    const doc = await loadLog(kv, user.id, existing, now);
-    const conflictBody = (c: StateRecord, extra: Record<string, unknown> = {}) => {
-      const view = mergedPayload(c.payload, doc, now);
-      return { conflict: { revision: c.revision, updatedAt: view.payload.updatedAt, savedAt: c.savedAt, payload: view.payload }, ...extra };
-    };
-    // A copy from another account lineage (a fresh demo, an older phone) never replaces an
-    // account holding the user's trades: it's kept in the backup slot and the account wins.
-    const verdict = judgeSnapshot(payload.state, doc);
-    if (verdict.kind === "blocked" && existing) {
-      const prev = await readBackup(kv, user.id);
-      if (prev?.updatedAt !== payload.updatedAt) await writeBackup(kv, user.id, payload, "blocked-overwrite", now);
-      if (doc.__new) await writeLog(kv, user.id, stripNew(doc));
-      return json({ error: "This device had a different copy of your account; your saved account was kept.", protected: true, reason: verdict.reason, ...conflictBody(existing) }, 409, noStore(cors));
+  // Writes run one at a time per account in its AccountVault Durable Object (F05); without the
+  // binding (local tests, an older deploy) they run here against KV.
+  const writeOp = method === "POST" ? WRITE_ROUTES[path] : undefined;
+  if (writeOp) {
+    const body = await readWriteBody(writeOp, request);
+    // Too large / unreadable bodies are answered here (runAccountWrite returns before any storage).
+    if (body !== null) {
+      const viaVault = await callVault(env, user.id, writeOp, { body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, now }).catch(() => undefined);
+      if (viaVault === undefined) return errorJson(503, "We couldn't save just now. Your changes are kept on this device; we'll try again.", cors);
+      if (viaVault) return json(await viaVault.json(), viaVault.status, noStore(cors));
     }
-    if (existing && existing.revision !== base && body.force !== true) {
-      if (doc.__new) await writeLog(kv, user.id, stripNew(doc));
-      return json({ error: "A newer copy was saved from another device.", ...conflictBody(existing) }, 409, noStore(cors));
-    }
-    const view = mergedPayload(payload, doc, now);
-    const logChanged = absorbSnapshot(doc, view.payload.state, verdict, now);
-    if (logChanged || doc.__new) await writeLog(kv, user.id, stripNew(doc));
-    const result = await saveState(kv, user.id, view.payload, base, body.force === true, now, { existing });
-    if (!result.ok) {
-      return json({ error: "A newer copy was saved from another device.", ...conflictBody(result.conflict) }, 409, noStore(cors));
-    }
-    return json({ ok: true, revision: result.revision, savedAt: result.savedAt, ...(view.merged ? { merged: true, payload: view.payload } : {}) }, 200, noStore(cors));
+    const result = await runAccountWrite(writeOp, body, kvAccountStore(kv, user.id), now);
+    return json(result.body, result.status, noStore(cors));
   }
 
   if (path === "/account/backup" && method === "GET") {
     const record = await readBackup(kv, user.id);
     if (!record) return json({ exists: false }, 200, noStore(cors));
     return json({ exists: true, ...record }, 200, noStore(cors));
-  }
-
-  if (path === "/account/backup" && method === "POST") {
-    const body = (await readJson(request, STATE_MAX_BYTES + 2000)) as Record<string, unknown> | null;
-    if (!body) return errorJson(413, "Your saved data is too large to sync (max 1 MB).", cors);
-    const payload = validatePayload(body.payload);
-    if (!payload) return errorJson(400, "Invalid save data.", cors);
-    const reason = typeof body.reason === "string" ? body.reason.replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "other-device" : "other-device";
-    const record = await writeBackup(kv, user.id, payload, reason, now);
-    return json({ ok: true, updatedAt: record.updatedAt, savedAt: record.savedAt }, 200, noStore(cors));
   }
 
   return errorJson(404, "Not found.", cors);

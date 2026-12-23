@@ -16,6 +16,7 @@
 // batch brings something new, so a trade costs one extra write; other saves cost none.
 
 import { applyLedgerTx, readHistory, rejectionText, rollActivity, round2, type Rejection } from "./ledger-core";
+import { LIMITS } from "./limits";
 
 export const LOG_MAX_RECORDS = 3000;
 export const LOG_MAX_BYTES = 2_000_000;
@@ -58,7 +59,7 @@ export function cleanTx(raw: unknown): Obj | null {
   if (!finite(tx.amount) || tx.amount < 0 || !finite(tx.cashAfter) || tx.cashAfter < 0) return null;
   if (!isIso(tx.createdAt)) return null;
   for (const k of ["shares", "price", "realizedGain", "dayChange", "ratio"]) if (tx[k] !== undefined && !finite(tx[k])) return null;
-  if (tx.symbol !== undefined && (typeof tx.symbol !== "string" || tx.symbol.length > 12)) return null;
+  if (tx.symbol !== undefined && (typeof tx.symbol !== "string" || tx.symbol.length > LIMITS.symbolMax)) return null;
   if ((tx.type === "buy" || tx.type === "sell" || tx.type === "split") && (typeof tx.symbol !== "string" || !finite(tx.shares) || (tx.shares as number) <= 0)) return null;
   if (tx.type === "split" && (!finite(tx.ratio) || (tx.ratio as number) <= 0)) return null;
   if (JSON.stringify(tx).length > 4000) return null;
@@ -69,7 +70,7 @@ export function cleanOrder(raw: unknown): Obj | null {
   if (!isObj(raw)) return null;
   const o = pick(raw, ORDER_KEYS);
   if (typeof o.id !== "string" || !ID_RE.test(o.id)) return null;
-  if (typeof o.symbol !== "string" || o.symbol.length > 12) return null;
+  if (typeof o.symbol !== "string" || o.symbol.length > LIMITS.symbolMax) return null;
   if (o.side !== "buy" && o.side !== "sell") return null;
   if (!finite(o.shares) || !finite(o.triggerPrice)) return null;
   if (!isIso(o.createdAt) || !isIso(o.updatedAt)) return null;

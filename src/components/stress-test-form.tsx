@@ -5,7 +5,7 @@ import { BellRing, FlaskConical, Trash2 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Thesis } from "@/lib/types";
-import { parseAmount } from "@/lib/validation";
+import { LIMITS, parseAmount } from "@/lib/validation";
 
 /** Summary of a saved stress test, shown on the thesis card. */
 export function StressTestSummary({ thesis }: { thesis: Thesis }) {
@@ -77,7 +77,7 @@ export function StressTestForm({ thesis, onDone }: { thesis: Thesis; onDone: () 
           className="textarea"
           value={disproof}
           onChange={(e) => setDisproof(e.target.value)}
-          maxLength={2000}
+          maxLength={LIMITS.risksMax}
           placeholder="e.g. Two straight quarters of shrinking margins, or losing the key customer."
         />
       </div>
@@ -94,7 +94,7 @@ export function StressTestForm({ thesis, onDone }: { thesis: Thesis; onDone: () 
         </div>
         <div className="field">
           <label htmlFor={`st-cond-${id}`}>Exit condition (optional)</label>
-          <input id={`st-cond-${id}`} className="input" value={condition} onChange={(e) => setCondition(e.target.value)} maxLength={300} placeholder="e.g. CEO leaves, guidance cut" />
+          <input id={`st-cond-${id}`} className="input" value={condition} onChange={(e) => setCondition(e.target.value)} maxLength={LIMITS.planTextMax} placeholder="e.g. CEO leaves, guidance cut" />
         </div>
       </div>
       <label className="row gap-sm small" style={{ cursor: "pointer" }}>

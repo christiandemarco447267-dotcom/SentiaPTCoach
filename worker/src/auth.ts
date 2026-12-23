@@ -21,14 +21,15 @@
 
 import { effectivePlan, publicBilling, type BillingRecord, type PlanId } from "./plans";
 import type { Env } from "./env";
+import { LIMITS } from "./limits";
 
 export const PBKDF2_ITERATIONS = 100_000;
 export const SESSION_REMEMBER_S = 30 * 24 * 3600; // "Remember me": 30 days
 export const SESSION_SHORT_S = 12 * 3600; // unchecked: 12 hours
-export const PASSWORD_MIN = 8;
-export const PASSWORD_MAX = 128;
-export const EMAIL_MAX = 254;
-export const NAME_MAX = 60;
+export const PASSWORD_MIN = LIMITS.passwordMin;
+export const PASSWORD_MAX = LIMITS.passwordMax;
+export const EMAIL_MAX = LIMITS.emailMax;
+export const NAME_MAX = LIMITS.accountNameMax;
 export const MAX_FAILED_SIGNINS = 10;
 export const FAIL_WINDOW_S = 15 * 60;
 /** Unverified sign-ups older than this are deleted the next time anyone touches them. */

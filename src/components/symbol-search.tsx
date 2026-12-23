@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { searchRemoteSymbols, searchSymbols, type SymbolEntry } from "@/lib/symbols";
 import { nameForSymbol } from "@/lib/market";
 import { useApp } from "@/lib/store";
+import { LIMITS } from "@/lib/validation";
 
 type Props = {
   id?: string;
@@ -114,7 +115,7 @@ export function SymbolSearch({ id, value, onChange, onPick, placeholder = "e.g. 
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        maxLength={30}
+        maxLength={LIMITS.searchQueryMax}
         autoComplete="off"
         autoCapitalize="characters"
         spellCheck={false}

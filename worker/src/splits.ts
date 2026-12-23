@@ -8,10 +8,11 @@
 // cached per symbol for 12 hours in this Worker instance.
 
 import { MemoryRateLimiter } from "./ratelimit";
+import { SYMBOL_REGEX } from "./limits";
 
 export type SplitEvent = { symbol: string; date: string; ratio: number; label: string };
 
-const SPLIT_SYMBOL_RE = /^[A-Z][A-Z.-]{0,11}$/;
+const SPLIT_SYMBOL_RE = SYMBOL_REGEX;
 export const SPLIT_SYMBOLS_MAX = 25;
 const CACHE_MS = 12 * 3_600_000;
 const cache = new Map<string, { at: number; events: SplitEvent[] }>();

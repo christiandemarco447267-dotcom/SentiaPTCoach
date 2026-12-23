@@ -258,7 +258,7 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
         <strong>Create a league</strong>
       </label>
       <div className="row gap-sm">
-        <input id="league-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Weekend Warriors" />
+        <input id="league-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.leagueNameMax} placeholder="Weekend Warriors" />
         <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()}>
           Create
         </button>

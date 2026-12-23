@@ -15,7 +15,8 @@ import {
 import { demoSnapshot } from "./market";
 import { apiConfigured, probeSentiaCoachApi, usingSentiaCoachApi } from "./api-config";
 import { track } from "./analytics";
-import { setErrorReportAccount } from "./error-report";
+import { reportError, setErrorReportAccount } from "./error-report";
+import { commitState, keepUnchanged, runIsolated, setFeatureErrorReporter, TRADING_SECTIONS } from "./state-commit";
 import { feedChangeNotice, type Feed } from "./feed-notice";
 import { fetchLiveQuotes, loadQuoteCache, MAX_LIVE_SYMBOLS, saveQuoteCache, snapshotFromShared, type LiveSnapshot, type WorkerMarketState } from "./live-quotes";
 import {
@@ -263,10 +264,13 @@ export function announceBadge(id: string) {
   });
 }
 
-/** A state that passes the account's rules (limits, shapes), or null. */
+// One feature's failing side effect is reported (once) and skipped; it never blocks trading or saving (F28).
+setFeatureErrorReporter((feature, error) => reportError("error", new Error(`Feature "${feature}" failed and was skipped: ${error instanceof Error ? error.message : String(error)}`)));
+
+/** A state that passes the account's rules (limits, shapes), or null. Untouched sections keep their identity (F27). */
 function validState(next: AppState): AppState | null {
   const parsed = AppStateSchema.safeParse(next);
-  return parsed.success ? parsed.data : null;
+  return parsed.success ? keepUnchanged(current, next, parsed.data) : null;
 }
 
 /** Run the fill engine, alerts and snapshotting against the newest quotes. */
@@ -275,15 +279,16 @@ function applyMarketTick(quotes: Quote[], session?: WorkerMarketState) {
   const now = Date.now();
   // Each step is validated on its own, so one that would break a limit never cancels the others.
   const result = processMarketTick(current, quotes, now, { session, validate: validState });
-  // "Hold through a dip" challenge tracking rides on the same price update.
-  const dips = trackDips(result.state, quotes, now);
+  // "Hold through a dip" challenge tracking rides on the same price update, isolated so a problem
+  // there never holds back fills, alerts or the saved portfolio (F28).
+  const dips = runIsolated("dip-watch", () => trackDips(result.state, quotes, now), { state: result.state, earned: false });
   const withDips = dips.state === result.state ? result.state : (validState(dips.state) ?? result.state);
   if (withDips === current) return;
   const prev = current;
   setCurrent(withDips);
-  if (result.changed) announceTick(result);
-  if (dips.earned && withDips !== result.state) announceBadge("hold-dip");
-  celebrateThesisWins(prev, withDips);
+  if (result.changed) runIsolated("order-alert-toasts", () => announceTick(result), undefined);
+  if (dips.earned && withDips !== result.state) runIsolated("badges", () => announceBadge("hold-dip"), undefined);
+  runIsolated("celebrations", () => celebrateThesisWins(prev, withDips), undefined);
 }
 
 
@@ -324,7 +329,9 @@ function persist(state: AppState) {
     if (mode.backend === "sentia") {
       writePending(accountStorage(), mode.uid, state);
       // Each new trade / order change / setup also goes to the account's trade log (trade-log.ts).
-      queueNewRecords(accountStorage(), mode.uid, state);
+      // Isolated: the whole-account save below still runs if the log can't take this change (F28).
+      const uid = mode.uid;
+      runIsolated("trade-log", () => queueNewRecords(accountStorage(), uid, state), undefined);
     }
     saver?.schedule(state);
     return;
@@ -340,8 +347,12 @@ function noteReset(next: AppState, reason: "reset" | "import"): AppState {
 
 function setCurrent(next: AppState) {
   current = next;
-  persist(next);
-  emit();
+  try {
+    persist(next);
+  } finally {
+    // The screen always shows the accepted change, even if saving it hit a problem (F28).
+    emit();
+  }
 }
 
 function readStoredRaw(): string | null {
@@ -724,17 +735,20 @@ export function deactivateStore() {
  * action, and validates the result against the schema so a bug can never
  * persist out-of-range/corrupt state (which would otherwise wipe data on reload).
  */
-function mutate(fn: (state: AppState) => AppState) {
+function mutate(fn: (state: AppState) => AppState, owns?: readonly string[]) {
   if (!current) throw new Error("Store not ready yet.");
   const next = fn(current);
-  const parsed = AppStateSchema.safeParse(next);
-  if (!parsed.success) {
+  // `owns`: the sections this action is about. A feature section it doesn't own that fails its
+  // check is kept as it was instead of cancelling the action (F28); see state-commit.ts.
+  const result = commitState(current, next, (s) => AppStateSchema.safeParse(s), owns);
+  if (!result.ok) {
     throw new Error("That action was canceled because it would exceed allowed limits.");
   }
+  if (result.dropped.length) reportError("error", new Error(`Kept sections unchanged during an action: ${result.dropped.join(", ")}`));
   const prev = current;
   markUrgent();
-  setCurrent(parsed.data);
-  celebrateThesisWins(prev, parsed.data);
+  setCurrent(result.state);
+  runIsolated("celebrations", () => celebrateThesisWins(prev, result.state), undefined);
 }
 
 /**
@@ -1210,16 +1224,17 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
 
   const actions = useMemo<AppApi["actions"]>(
     () => ({
-      buy: ({ mood, dayChange, plan, ...input }) => mutate((s) => mutations.buy(s, input, "", { mood, dayChange, plan })),
-      sell: ({ mood, dayChange, ...input }) => mutate((s) => mutations.sell(s, input, "", { mood, dayChange })),
-      placeOrder: (input) => mutate((s) => orderOps.placeOrder(s, input)),
-      cancelOrder: (id) => mutate((s) => orderOps.cancelOrder(s, id)),
-      clearClosedOrders: () => mutate((s) => orderOps.clearClosedOrders(s)),
+      // Trades, cash moves and orders own only the ledger: a failing feature section never cancels them (F28).
+      buy: ({ mood, dayChange, plan, ...input }) => mutate((s) => mutations.buy(s, input, "", { mood, dayChange, plan }), TRADING_SECTIONS),
+      sell: ({ mood, dayChange, ...input }) => mutate((s) => mutations.sell(s, input, "", { mood, dayChange }), TRADING_SECTIONS),
+      placeOrder: (input) => mutate((s) => orderOps.placeOrder(s, input), TRADING_SECTIONS),
+      cancelOrder: (id) => mutate((s) => orderOps.cancelOrder(s, id), TRADING_SECTIONS),
+      clearClosedOrders: () => mutate((s) => orderOps.clearClosedOrders(s), TRADING_SECTIONS),
       toggleWatch: (symbol) => mutate((s) => alertOps.toggleWatch(s, symbol)),
       addAlert: (input) => mutate((s) => alertOps.addAlert(s, input)),
       removeAlert: (id) => mutate((s) => alertOps.removeAlert(s, id)),
-      deposit: (amount, note) => mutate((s) => mutations.deposit(s, amount, note)),
-      withdraw: (amount, note) => mutate((s) => mutations.withdraw(s, amount, note)),
+      deposit: (amount, note) => mutate((s) => mutations.deposit(s, amount, note), TRADING_SECTIONS),
+      withdraw: (amount, note) => mutate((s) => mutations.withdraw(s, amount, note), TRADING_SECTIONS),
       addThesis: (input) => mutate((s) => mutations.addThesis(s, input)),
       updateThesis: (id, patch) => mutate((s) => mutations.updateThesis(s, id, patch)),
       removeThesis: (id) => mutate((s) => mutations.removeThesis(s, id)),

@@ -3,6 +3,7 @@
 import { z } from "@/lib/zod";
 import { lazyParser, lazySchema } from "./lazy-schema";
 import { LEAGUE_CODE_REGEX } from "./types";
+import { LIMITS } from "./validation";
 
 /** No 0/O/1/I to keep codes easy to read aloud. */
 export const LEAGUE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -40,7 +41,7 @@ export type MemberSummary = z.infer<ReturnType<typeof memberSummarySchema>>;
 export type LeagueMember = MemberSummary & { uid: string; updatedAt?: number };
 
 export function buildMemberSummary(input: { displayName: string; disciplineScore: number; monthlyReturnPct: number | null }): MemberSummary {
-  const name = input.displayName.trim().replace(/\s+/g, " ").slice(0, 30) || "Investor";
+  const name = input.displayName.trim().replace(/\s+/g, " ").slice(0, LIMITS.leagueDisplayNameMax) || "Investor";
   const ret = input.monthlyReturnPct;
   return {
     displayName: name,

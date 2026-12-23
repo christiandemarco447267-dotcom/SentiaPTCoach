@@ -297,6 +297,15 @@ For local secrets during `wrangler dev`, create a `.dev.vars` file (git-ignored)
 - KV counters (rate limits, coach allowances) are approximate under heavy simultaneous use. League
   changes and daily usage totals are exact: they run one at a time in Durable Objects (`LeagueRoom`,
   `DayTally`, SQLite-backed, free plan) and are written through to KV.
+- Account saves are exact too (Dec 23, 2026): every cloud save, trade-log append and other-copy backup
+  for one account runs in that account's `AccountVault` Durable Object (migration `v2`), so two devices
+  can never both be told "saved". The vault keeps its own copy and writes through to KV (reads,
+  backups, leagues and the recap read KV). Saves may send only the changed sections (`patch`); a
+  mismatch answers 412 `needFull` and the app sends the whole copy. After an admin restore,
+  `scripts/restore-backup.mjs` calls `POST /admin/account/resync` (needs `SENTIA_ADMIN_TOKEN`) so the
+  vault adopts the restored copy.
+- Data limits shared with the app (text lengths, list sizes, ticker rules, the 1 MB save) live in
+  `src/limits.ts`; the app imports the same file (`src/lib/validation.ts`).
 - Daily backups run in steps of 200 accounts per cron invocation (each under Cloudflare's 1,000
   KV-operation limit), chunks are measured in UTF-8 bytes and kept under 20 MB, 14 days are kept, and a
   deleted account is cut out of every day right away (`bkgone:<uid>` tombstone blocks restores).

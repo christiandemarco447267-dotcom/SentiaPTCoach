@@ -10,6 +10,7 @@ import { analyticsAvailable, readConsent, setConsent, subscribeConsent, trackPag
 import { feedbackApiAvailable, sendFeedback } from "@/lib/feedback";
 import { useApp } from "@/lib/store";
 import { ensureFirstSeen, setSurveyStatus, shouldShowSurvey, subscribeSurvey, SURVEY_FOLLOWUP, SURVEY_QUESTION, surveyStatus } from "@/lib/survey";
+import { LIMITS } from "@/lib/validation";
 
 const serverConsent = (): Consent => "denied"; // never render the notice during prerender
 
@@ -119,7 +120,7 @@ export function MicroSurvey() {
         <label className="small muted" htmlFor="survey-answer">
           {SURVEY_FOLLOWUP} <span className="dim">(optional)</span>
         </label>
-        <input id="survey-answer" className="input" maxLength={500} value={answer} onChange={(e) => setAnswer(e.target.value)} />
+        <input id="survey-answer" className="input" maxLength={LIMITS.noteMax} value={answer} onChange={(e) => setAnswer(e.target.value)} />
         {state === "error" ? (
           <span className="form-error" role="alert">
             Couldn&apos;t send — try again in a moment.

@@ -3,10 +3,11 @@
 // CoachFallback so the UI can answer with the built-in coach instead.
 import { apiConfigured, apiUrl } from "./api-config";
 import { currentToken } from "./sentia-accounts";
+import { LIMITS } from "./validation";
 
 export const FIRST_BYTE_TIMEOUT_MS = 15_000;
 export const TOTAL_TIMEOUT_MS = 40_000;
-export const AI_QUESTION_MAX = 300;
+export const AI_QUESTION_MAX = LIMITS.coachQuestionMax;
 
 export class CoachFallback extends Error {
   constructor(

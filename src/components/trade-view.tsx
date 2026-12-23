@@ -19,7 +19,7 @@ import { orderCondition, orderLabel } from "@/lib/orders";
 import { quoteMap, round2 } from "@/lib/portfolio";
 import { useApp } from "@/lib/store";
 import { isStarterTx } from "@/lib/storage";
-import { isValidSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
+import { isTradableSymbol, isValidSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
 import type { PendingOrder, TradePlan } from "@/lib/types";
 import { EmptyState, Loading, Panel, QuoteBadge, StarButton } from "./ui";
 import { SymbolSearch } from "./symbol-search";
@@ -227,6 +227,11 @@ export function TradeView() {
 
     if (!isValidSymbol(symbol)) {
       setError("Enter a valid ticker symbol (letters, up to 12 chars).");
+      return;
+    }
+    // A new position must be a ticker the price service can quote (F29); selling an older one is fine.
+    if (mode === "buy" && !isTradableSymbol(symbol) && !state?.holdings.some((h) => h.symbol.toUpperCase() === normalizeSymbol(symbol))) {
+      setError("Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.");
       return;
     }
     if (sharesNum === null || sharesNum <= 0) {

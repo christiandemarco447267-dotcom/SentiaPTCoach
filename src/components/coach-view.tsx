@@ -22,6 +22,7 @@ import { Loading, Panel, PageHeader } from "./ui";
 import { fetchCoachUsage } from "@/lib/billing-client";
 import { usePlan } from "@/lib/use-plan";
 import { PlanPill, UpgradeCard } from "./plan-gate";
+import { LIMITS } from "@/lib/validation";
 
 type Mode = "ai" | "builtin";
 type Message = {
@@ -260,7 +261,7 @@ function CoachChat({ scope }: { scope: string }) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about your portfolio…"
-            maxLength={300}
+            maxLength={LIMITS.coachQuestionMax}
             aria-label="Your question"
           />
           <button type="submit" className="btn btn-primary" disabled={busy || !input.trim()} aria-label="Send">

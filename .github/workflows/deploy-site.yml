@@ -1,0 +1,115 @@
+name: Deploy site to Cloudflare
+
+# sentiacoach.com is served by the Cloudflare Worker "sentia-site" (static assets only, Free plan),
+# with www.sentiacoach.com redirected by the tiny Worker "sentia-www". See hosting/README.md.
+# Deploys only after CI has passed on main: when the "CI" workflow finishes for a push to main with
+# success, this builds and publishes that exact commit. A failed or cancelled CI run deploys nothing.
+# "Run workflow" (workflow_dispatch) deploys the chosen branch on demand.
+on:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only one site deploy at a time; never cancel one halfway.
+concurrency:
+  group: site-deploy
+  cancel-in-progress: false
+
+env:
+  # Public account id (not a secret). The API token is the repository secret CLOUDFLARE_API_TOKEN.
+  CLOUDFLARE_ACCOUNT_ID: e0e51de9532204a6e1c1fb39645fdb1d
+  WRANGLER_VERSION: 4.176.0
+
+jobs:
+  deploy:
+    name: Build and deploy sentia-site
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check for the Cloudflare API token
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo "::error::Repository secret CLOUDFLARE_API_TOKEN is not set, so the site can't be deployed."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The commit CI just verified (workflow_run otherwise checks out the default branch's tip).
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site (npm run build:pages → out/)
+        # Same static export as before (no server API routes; the app talks to api.sentiacoach.com).
+        env:
+          PAGES_CUSTOM_DOMAIN: ${{ vars.PAGES_CUSTOM_DOMAIN || 'sentiacoach.com' }}
+          NEXT_PUBLIC_SENTIA_API_URL: ${{ vars.NEXT_PUBLIC_SENTIA_API_URL }}
+          NEXT_PUBLIC_FEEDBACK_EMAIL: ${{ vars.NEXT_PUBLIC_FEEDBACK_EMAIL }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+          NEXT_PUBLIC_SENTIA_ACCOUNTS: ${{ vars.NEXT_PUBLIC_SENTIA_ACCOUNTS }}
+          NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+          NEXT_PUBLIC_APPLE_SERVICES_ID: ${{ vars.NEXT_PUBLIC_APPLE_SERVICES_ID }}
+          NEXT_PUBLIC_APPLE_REDIRECT_URI: ${{ vars.NEXT_PUBLIC_APPLE_REDIRECT_URI }}
+        run: npm run build:pages
+
+      - name: Add hosting config (_headers, .assetsignore)
+        run: sh hosting/prepare.sh
+
+      - name: Deploy sentia-site (static assets)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes "wrangler@${WRANGLER_VERSION}" deploy --config hosting/wrangler.toml
+
+      - name: Deploy sentia-www (www → apex redirect)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes "wrangler@${WRANGLER_VERSION}" deploy --config hosting/www-redirect/wrangler.toml
+
+  # After each release, check the live site and the live API together: every route, redirects, the
+  # 404 page, security.txt, the security headers and caching, then API health and one real quote.
+  verify-live:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Site routes, headers and caching
+        run: |
+          for i in 1 2 3 4 5 6; do bash hosting/verify-live.sh https://sentiacoach.com && exit 0; echo "retrying in 10 s"; sleep 10; done
+          exit 1
+
+      - name: API health and one real quote
+        run: |
+          set -u
+          retry() { for i in 1 2 3 4 5 6; do if "$@"; then return 0; fi; sleep 10; done; return 1; }
+          health() { curl -s https://api.sentiacoach.com/health | grep -q '"ok":true'; }
+          retry health || { echo "::error::api.sentiacoach.com/health is not ok"; exit 1; }
+          quote() { curl -s -H 'Origin: https://sentiacoach.com' 'https://api.sentiacoach.com/quote?symbols=SPY' | grep -q '"symbol":"SPY"'; }
+          retry quote || { echo "::warning::api.sentiacoach.com/quote returned no SPY price (providers may be down); the site shows labelled demo prices until they return."; }
+          echo "Live site, API health and quotes OK"

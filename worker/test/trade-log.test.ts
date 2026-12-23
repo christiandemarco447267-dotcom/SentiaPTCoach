@@ -286,24 +286,26 @@ describe("daily backups", () => {
 
   it(`keeps ${BACKUP_KEEP_DAYS} days and deletes older ones`, async () => {
     const { kv } = await seeded();
-    for (let d = 0; d < 16; d += 1) await runDailyBackup(kv as unknown as KVNamespace, NOW - d * 86_400_000);
-    await runDailyBackup(kv as unknown as KVNamespace, NOW);
+    // Oldest day first, as the cron runs them; each finished day prunes the ones that aged out.
+    for (let d = 16; d >= 0; d -= 1) await runDailyBackup(kv as unknown as KVNamespace, NOW - d * 86_400_000);
     const days = await backupDaysFor(kv as unknown as KVNamespace, "u1");
     expect(days).toHaveLength(BACKUP_KEEP_DAYS);
     expect(days[0]).toBe("2026-12-20");
     expect(days.at(-1)).toBe("2026-12-07");
   });
 
-  it("the daily cron runs the backup; the 15-minute cron does not", async () => {
+  it("the daily cron and the 15-minute cron both run backup steps (Dec 23, 2026: backups run in steps)", async () => {
     const { kv } = await seeded();
     const env = makeEnv({}, kv);
     const waits: Promise<unknown>[] = [];
     const c = { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as unknown as ExecutionContext;
-    worker.scheduled({ cron: "*/15 * * * *" } as ScheduledController, env, c);
-    await Promise.all(waits);
-    expect([...kv.store.keys()].some((k) => k.startsWith("bk:"))).toBe(false);
     worker.scheduled({ cron: BACKUP_CRON } as ScheduledController, env, c);
     await Promise.all(waits);
     expect([...kv.store.keys()].some((k) => k.startsWith("bk:") && k.endsWith(":m"))).toBe(true);
+    const writes = kv.writes;
+    // The day is complete: a later 15-minute run only reads the manifest (no backup writes).
+    worker.scheduled({ cron: "*/15 * * * *" } as ScheduledController, env, c);
+    await Promise.all(waits);
+    expect(kv.writes).toBe(writes);
   });
 });

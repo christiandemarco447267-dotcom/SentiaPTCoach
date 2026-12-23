@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CreditCard, Sparkles } from "lucide-react";
-import { BillingError, isStripeUrl, openBillingPortal, refreshAccountPlan } from "@/lib/billing-client";
+import { BillingError, isStripeUrl, openBillingPortal, planLooksStale, refreshAccountPlan, syncAccountPlan } from "@/lib/billing-client";
 import { PLANS } from "@/lib/plans";
 import { usePlan } from "@/lib/use-plan";
 import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
@@ -37,7 +37,7 @@ export function PlanBillingPanel() {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const watch = async () => {
         checks += 1;
-        const account = await refreshAccountPlan().catch(() => null);
+        const account = await (checks === 1 || checks % 5 === 0 ? syncAccountPlan() : refreshAccountPlan()).catch(() => null);
         const now = account ? JSON.stringify(account.billing ?? null) : null;
         if (first === null) first = now;
         else if (now !== null && now !== first) return;
@@ -53,7 +53,8 @@ export function PlanBillingPanel() {
     const poll = async () => {
       tries += 1;
       if (tries === 1) setMsg({ tone: "ok", text: "Payment received. Turning on your new plan…" });
-      const account = await refreshAccountPlan().catch(() => null);
+      // Every few tries, ask the server to check with Stripe directly (in case the payment notice is late or lost).
+      const account = await (tries % 4 === 0 ? syncAccountPlan() : refreshAccountPlan()).catch(() => null);
       if (account?.plan && account.plan !== "free") {
         setMsg({ tone: "ok", text: `Welcome to ${PLANS[account.plan].name}! Your new features are unlocked.` });
         return;
@@ -64,6 +65,16 @@ export function PlanBillingPanel() {
     void poll();
     return () => clearTimeout(timer);
   }, []);
+
+  // A paid plan whose renewal date has passed without an update may have missed Stripe's notice:
+  // check with Stripe once per visit, so a paid renewal never shows (or acts) as Free.
+  const staleChecked = useRef(false);
+  const stale = signedIn && planLooksStale(billing);
+  useEffect(() => {
+    if (!stale || staleChecked.current) return;
+    staleChecked.current = true;
+    void syncAccountPlan();
+  }, [stale]);
 
   const manage = async () => {
     setBusy(true);

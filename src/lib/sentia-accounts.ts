@@ -7,6 +7,7 @@
 // The top half of this file is framework-free and unit-tested; the bottom half talks to the API.
 
 import { apiUrl } from "./api-config";
+import { reportError } from "./error-report";
 import { BASE_PATH } from "./asset";
 
 export const SESSION_KEY = "sentia.session";
@@ -246,6 +247,9 @@ export async function accountApi<T = Record<string, unknown>>(
     body = null;
   }
   if (!res.ok) {
+    // F25: a server-side failure on the account / billing API (a cloud refresh or save that didn't happen)
+    // is reported like an app error, so support has a record of why an update was missed. Path only, no data.
+    if (res.status >= 500 && !body?.billingPending) reportError("error", new Error(`Sentia API ${path.split("?")[0]} failed (${res.status})`));
     const message = typeof body?.error === "string" ? body.error : res.status === 429 ? "Too many attempts. Please wait a minute." : "Something went wrong. Please try again.";
     throw new AccountError(message, res.status, body);
   }

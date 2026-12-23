@@ -3,6 +3,9 @@
 export interface Env {
   /** KV namespace for feedback, rate-limit counters and daily usage counts. */
   SENTIA_KV?: KVNamespace;
+  /** Durable Objects (wrangler.toml): one lock per friend league, one tally per analytics day. */
+  LEAGUE_ROOMS?: DurableObjectBinding;
+  DAY_TALLY?: DurableObjectBinding;
 
   // ---- secrets (npx wrangler secret put NAME) ----
   FINNHUB_API_KEY?: string;
@@ -53,9 +56,16 @@ export interface Env {
   EMAIL_FROM?: string;
   /** Where app error alerts are emailed (default christian@sentiacoach.com). */
   ERROR_ALERT_TO?: string;
+  /** Weekly recap batch caps (defaults fit Resend's free plan: 15 a run, 60 a day, 1,500 a month). */
+  RECAP_PER_RUN?: string;
+  RECAP_PER_DAY?: string;
+  RECAP_PER_MONTH?: string;
   /** Public site address used in email links when the request doesn't come from a known website. */
   SITE_URL?: string;
 }
+
+/** The slice of a Durable Object namespace the Worker uses (loose, so tests can pass a fake). */
+export type DurableObjectBinding = { idFromName(name: string): unknown; get(id: unknown): { fetch(input: string, init?: RequestInit): Promise<Response> } };
 
 export function intVar(value: string | undefined, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
   const n = Number.parseInt(value ?? "", 10);

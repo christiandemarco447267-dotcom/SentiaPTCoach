@@ -16,7 +16,8 @@
 //
 // Storage (SENTIA_KV):
 //   recap:u:<uid>        → { at }            one key per opted-in account (toggle = 1 write / 1 delete)
-//   recap:wk:<weekId>    → WeekProgress      which accounts got this week's recap + a run log (1 write per run)
+//   recap:wk:<weekId>    → WeekProgress      which accounts got this week's recap + a run log (1 write per run),
+//                                            and `last`: the week each account last got one (carried week to week)
 //   recap:mo:<YYYY-MM>   → sent this month   (1 write per run that sent something)
 //
 // Budgets: Resend free = 100 emails/day and 3,000/month across ALL Sentia email (verification, password
@@ -26,14 +27,19 @@
 // keys per account, parses at most RECAP_PER_RUN accounts, and writes at most 2 keys. Accounts that
 // don't fit this week are logged as skipped ("cap") and simply wait for next week.
 //
+// F51 (Dec 23, 2026): the caps above are what Resend's free plan allows, so at most ~120 people get a recap
+// per weekend. Fairness: the week's progress record remembers the week each account last got one, and the accounts that
+// have waited longest go first (ties in an order that changes weekly), so nobody misses out week after week. The caps can be raised
+// without a code change (vars RECAP_PER_RUN / RECAP_PER_DAY / RECAP_PER_MONTH) once Resend is on a paid plan.
+//
 // Nothing here is investment advice: the email reports paper-trading numbers and a habit tip.
 
 import { authenticate, getUser, isVerified, sha256Hex, toB64url, type UserRecord } from "./auth";
 import { readState } from "./account-state";
-import type { Env } from "./env";
 import { errorJson, isAdmin, json, readJson } from "./http";
 import { emailConfigured, emailFrom, RESEND_ENDPOINT, SUPPORT_EMAIL, type OutgoingEmail } from "./mailer";
 import { kvCounter, MemoryRateLimiter } from "./ratelimit";
+import { intVar, type Env } from "./env";
 
 /**
  * 13:00–16:00 UTC on Saturday and Sunday = 8–11 AM Eastern (9 AM–noon in summer). One cron trigger, 8 runs a week.
@@ -58,6 +64,28 @@ const subKey = (uid: string) => `recap:u:${uid}`;
 const weekKey = (weekId: string) => `recap:wk:${weekId}`;
 const monthKey = (month: string) => `recap:mo:${month}`;
 const SUB_PREFIX = "recap:u:";
+
+/** The batch caps in effect (defaults fit Resend's free plan; vars can raise them). */
+export function recapLimits(env: Env) {
+  return {
+    perRun: intVar(env.RECAP_PER_RUN, RECAP_PER_RUN, 1, 100),
+    perDay: intVar(env.RECAP_PER_DAY, RECAP_PER_DAY, 1, 50_000),
+    perMonth: intVar(env.RECAP_PER_MONTH, RECAP_PER_MONTH, 1, 1_000_000),
+  };
+}
+
+/** A stable, week-dependent sort key, so the order of a week's batch rotates. */
+function rotation(uid: string, week: string): number {
+  let h = 2166136261;
+  for (const ch of `${week}|${uid}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+/** This week's pending accounts: longest since their last recap first (never = first), ties in this week's order. */
+export function recapOrder(pending: string[], week: string, lastSent: Readonly<Record<string, string>>): string[] {
+  const last = (u: string) => lastSent[u] ?? "";
+  return [...pending].sort((a, b) => (last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : 0) || rotation(a, week) - rotation(b, week) || (a < b ? -1 : 1));
+}
 
 const toggleBurst = new MemoryRateLimiter(10, 60_000);
 const unsubBurst = new MemoryRateLimiter(30, 60_000);
@@ -405,7 +433,7 @@ async function listSubscribers(kv: KVNamespace): Promise<string[]> {
 // ---- the batch --------------------------------------------------------------------------
 
 export type RunLog = { at: string; dry?: boolean; sent: number; failed: number; skipped: Record<string, number>; left: number };
-export type WeekProgress = { week: string; done: string[]; perDay: Record<string, number>; runs: RunLog[] };
+export type WeekProgress = { week: string; done: string[]; perDay: Record<string, number>; runs: RunLog[]; last?: Record<string, string> };
 
 const readJsonKey = async <T>(kv: KVNamespace, key: string): Promise<T | null> => {
   const raw = await kv.get(key);
@@ -466,14 +494,18 @@ export async function runRecapBatch(env: Env, now: number = Date.now(), opts: { 
   if (!subs.length) return empty;
   const progress = (await readJsonKey<WeekProgress>(kv, weekKey(week))) ?? { week, done: [], perDay: {}, runs: [] };
   const done = new Set(progress.done);
-  const pending = subs.filter((u) => !done.has(u)).sort();
+  // When each account last got a recap: kept on the week's record, started from last week's.
+  if (!progress.last) progress.last = (await readJsonKey<WeekProgress>(kv, weekKey(recapWeekId(now - 7 * DAY))))?.last ?? {};
+  const lastSent = progress.last;
+  const pending = recapOrder(subs.filter((u) => !done.has(u)), week, lastSent);
   if (!pending.length) return empty;
+  const { perRun, perDay, perMonth } = recapLimits(env);
 
   const today = etDate(now);
   const month = today.slice(0, 7);
   const sentToday = progress.perDay[today] ?? 0;
   const sentMonth = Number.parseInt((await kv.get(monthKey(month))) ?? "0", 10) || 0;
-  const room = Math.max(0, Math.min(RECAP_PER_RUN, RECAP_PER_DAY - sentToday, RECAP_PER_MONTH - sentMonth));
+  const room = Math.max(0, Math.min(perRun, perDay - sentToday, perMonth - sentMonth));
   const skipped: Record<string, number> = {};
   const skip = (why: string, n = 1) => (skipped[why] = (skipped[why] ?? 0) + n);
 
@@ -481,7 +513,7 @@ export async function runRecapBatch(env: Env, now: number = Date.now(), opts: { 
   let i = 0;
   // Accounts that are skipped for a lasting reason are marked done for the week so they don't
   // use up later runs; ones that only missed the cap stay pending.
-  for (; i < pending.length && batch.length < room && i < RECAP_PER_RUN * 2; i += 1) {
+  for (; i < pending.length && batch.length < room && i < perRun * 2; i += 1) {
     const uid = pending[i]!;
     const p = await prepare(env, kv, uid, now);
     if ("skip" in p) {
@@ -490,7 +522,7 @@ export async function runRecapBatch(env: Env, now: number = Date.now(), opts: { 
     } else batch.push(p);
   }
   const left = pending.length - i;
-  if (left > 0 && room < RECAP_PER_RUN) skip(sentMonth >= RECAP_PER_MONTH ? "cap-month" : "cap-day", left);
+  if (left > 0 && room < perRun) skip(sentMonth >= perMonth ? "cap-month" : "cap-day", left);
 
   if (opts.dry) {
     return { ...empty, dry: true, skipped, left, sent: 0, wouldSend: batch.map((b) => b.uid) };
@@ -501,6 +533,13 @@ export async function runRecapBatch(env: Env, now: number = Date.now(), opts: { 
   if (accepted) for (const b of batch) done.add(b.uid);
   const log: RunLog = { at: new Date(now).toISOString(), sent: accepted, failed, skipped, left };
   progress.done = [...done].slice(-5000);
+  if (accepted) {
+    const subsSet = new Set(subs);
+    const next: Record<string, string> = {};
+    for (const [u, w] of Object.entries(lastSent)) if (subsSet.has(u)) next[u] = w; // forget unsubscribed / deleted
+    for (const b of batch) next[b.uid] = week;
+    progress.last = next;
+  }
   progress.perDay[today] = sentToday + accepted;
   progress.runs = [...progress.runs, log].slice(-12);
   // ≤ 2 KV writes per run, and none when a run had nothing to do.
@@ -632,7 +671,7 @@ export async function handleRecapRoute(args: RouteArgs): Promise<Response | null
         doneThisWeek: progress?.done.length ?? 0,
         perDay: progress?.perDay ?? {},
         sentThisMonth: Number.parseInt((await kv.get(monthKey(month))) ?? "0", 10) || 0,
-        limits: { perRun: RECAP_PER_RUN, perDay: RECAP_PER_DAY, perMonth: RECAP_PER_MONTH, cron: RECAP_CRON },
+        limits: { ...recapLimits(env), cron: RECAP_CRON },
         runs: progress?.runs ?? [],
       },
       200,

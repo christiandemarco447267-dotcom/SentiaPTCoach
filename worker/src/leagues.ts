@@ -21,9 +21,11 @@
 // a summary is written only when it changed (and at most every PUBLISH_MIN_INTERVAL_MS per league),
 // plus one "still here" refresh per day; unchanged publishes cost a read, not a write.
 //
-// Read-modify-write on one key is not atomic (KV is eventually consistent). Two members updating
-// the same league in the same second can drop one update; the app re-publishes on its next change
-// and re-joins automatically when its row went missing, so the board heals on its own.
+// Changes are serialized per league (F50, Dec 23, 2026): every create / join / publish / leave for a
+// code runs inside that league's Durable Object (LeagueRoom, one per code), which holds the record in
+// its own strongly consistent storage and writes it through to lg:<CODE> so leaderboard reads stay a
+// single KV read. Two people joining at the same moment both stay on the roster. Without the binding
+// (tests, local dev) the same operations run directly on KV.
 import { authenticate, sha256Hex } from "./auth";
 import { readState } from "./account-state";
 import { errorJson, json, readJson } from "./http";
@@ -144,29 +146,115 @@ const sameSummary = (a: MemberSummary, b: MemberSummary) =>
 
 export type PublishOutcome = "updated" | "unchanged" | "throttled" | "missing";
 
+// ---- serialized changes (one league at a time) ---------------------------------------------
+
+export type LeagueOp =
+  | { op: "create"; uid: string; name: string; summary: MemberSummary; now: number }
+  | { op: "join"; uid: string; summary: MemberSummary; now: number }
+  | { op: "publish"; uid: string; summary: MemberSummary; now: number }
+  | { op: "leave"; uid: string; now: number };
+
+export type LeagueOpResult =
+  | { ok: true; rec: LeagueRecord | null; outcome?: PublishOutcome; joined?: boolean }
+  | { ok: false; status: number; error: string; reason: "exists" | "not-found" | "full" };
+
+/** Where one league's record is read and written while an operation runs. */
+export type LeagueStore = { read(): Promise<LeagueRecord | null>; write(rec: LeagueRecord): Promise<void> };
+
+/** The single place a league record changes. Runs under the league's lock (LeagueRoom) in production. */
+export async function applyLeagueOp(store: LeagueStore, op: LeagueOp): Promise<LeagueOpResult> {
+  const rec = await store.read();
+  const now = op.now;
+  if (op.op === "create") {
+    if (rec) return { ok: false, status: 409, error: "Code taken.", reason: "exists" };
+    const fresh: LeagueRecord = { v: 1, name: op.name, createdBy: op.uid, createdAt: now, members: { [op.uid]: { ...op.summary, joinedAt: now, updatedAt: now } } };
+    await store.write(fresh);
+    return { ok: true, rec: fresh };
+  }
+  if (!rec) return op.op === "join" ? { ok: false, status: 404, error: "No league found with that code.", reason: "not-found" } : { ok: true, rec: null, outcome: "missing" };
+  const row = rec.members[op.uid];
+  if (op.op === "join") {
+    if (!row && Object.keys(rec.members).length >= MAX_MEMBERS) return { ok: false, status: 409, error: `This league is full (${MAX_MEMBERS} members).`, reason: "full" };
+    if (!row || !sameSummary(row, op.summary)) {
+      rec.members[op.uid] = { ...op.summary, joinedAt: row?.joinedAt ?? now, updatedAt: now };
+      await store.write(rec);
+    }
+    return { ok: true, rec, joined: !row };
+  }
+  if (op.op === "publish") {
+    if (!row) return { ok: true, rec, outcome: "missing" };
+    const changed = !sameSummary(row, op.summary);
+    const age = now - row.updatedAt;
+    if (!changed && age < HEARTBEAT_MS) return { ok: true, rec, outcome: "unchanged" };
+    if (changed && age >= 0 && age < PUBLISH_MIN_INTERVAL_MS) return { ok: true, rec, outcome: "throttled" };
+    rec.members[op.uid] = { ...op.summary, joinedAt: row.joinedAt, updatedAt: now };
+    await store.write(rec);
+    return { ok: true, rec, outcome: "updated" };
+  }
+  // leave
+  if (row) {
+    delete rec.members[op.uid];
+    await store.write(rec);
+  }
+  return { ok: true, rec };
+}
+
+const kvStore = (kv: KVNamespace, code: string): LeagueStore => ({ read: () => readLeague(kv, code), write: (rec) => writeLeague(kv, code, rec) });
+
+/** Run one operation on a league: through its Durable Object when bound, else straight on KV. */
+export async function runLeagueOp(env: Env, kv: KVNamespace, code: string, op: LeagueOp): Promise<LeagueOpResult> {
+  const rooms = env.LEAGUE_ROOMS;
+  if (!rooms) return applyLeagueOp(kvStore(kv, code), op);
+  const res = await rooms.get(rooms.idFromName(code)).fetch(`https://league-room/${code}`, { method: "POST", body: JSON.stringify(op), headers: { "Content-Type": "application/json" } });
+  if (!res.ok) throw new Error(`league room ${res.status}`);
+  return (await res.json()) as LeagueOpResult;
+}
+
 /** Update one member row if it changed. Costs a KV write only when something is saved. */
-export async function publishTo(kv: KVNamespace, code: string, uid: string, summary: MemberSummary, now: number): Promise<PublishOutcome> {
-  const rec = await readLeague(kv, code);
-  const row = rec?.members[uid];
-  if (!rec || !row) return "missing";
-  const changed = !sameSummary(row, summary);
-  const age = now - row.updatedAt;
-  if (!changed && age < HEARTBEAT_MS) return "unchanged";
-  if (changed && age >= 0 && age < PUBLISH_MIN_INTERVAL_MS) return "throttled";
-  rec.members[uid] = { ...summary, joinedAt: row.joinedAt, updatedAt: now };
-  await writeLeague(kv, code, rec);
-  return "updated";
+export async function publishTo(env: Env, kv: KVNamespace, code: string, uid: string, summary: MemberSummary, now: number): Promise<PublishOutcome> {
+  const r = await runLeagueOp(env, kv, code, { op: "publish", uid, summary, now });
+  return r.ok ? (r.outcome ?? "missing") : "missing";
 }
 
 /** Take an account out of every league it is in (used when the account is deleted). */
-export async function leaveAllLeagues(kv: KVNamespace, uid: string, codes: readonly string[]): Promise<void> {
+export async function leaveAllLeagues(env: Env, kv: KVNamespace, uid: string, codes: readonly string[], now: number = Date.now()): Promise<void> {
   for (const code of new Set(codes)) {
     const normalized = normalizeCode(code);
-    if (!normalized) continue;
-    const rec = await readLeague(kv, normalized);
-    if (!rec?.members[uid]) continue;
-    delete rec.members[uid];
-    await writeLeague(kv, normalized, rec);
+    if (normalized) await runLeagueOp(env, kv, normalized, { op: "leave", uid, now });
+  }
+}
+
+/**
+ * One friend league's lock + strongly consistent copy (Durable Object, one instance per code).
+ * Operations queue one after another; the record lives in DO storage and is written through to KV.
+ */
+export class LeagueRoom {
+  private queue: Promise<unknown> = Promise.resolve();
+  constructor(
+    private readonly state: { storage: { get<T>(key: string): Promise<T | undefined>; put<T>(key: string, value: T): Promise<void> } },
+    private readonly env: Env,
+  ) {}
+
+  async fetch(request: Request): Promise<Response> {
+    const kv = this.env.SENTIA_KV;
+    const code = normalizeCode(new URL(request.url).pathname.slice(1));
+    if (!kv || !code || request.method !== "POST") return new Response("bad request", { status: 400 });
+    const op = (await request.json()) as LeagueOp;
+    const storage = this.state.storage;
+    const store: LeagueStore = {
+      read: async () => (await storage.get<LeagueRecord>("rec")) ?? (await readLeague(kv, code)),
+      write: async (rec) => {
+        await storage.put("rec", rec);
+        await writeLeague(kv, code, rec);
+      },
+    };
+    const run = this.queue.then(() => applyLeagueOp(store, op));
+    this.queue = run.catch(() => undefined);
+    try {
+      return Response.json(await run);
+    } catch {
+      return new Response("league update failed", { status: 500 });
+    }
   }
 }
 
@@ -229,9 +317,9 @@ export async function handleLeagueRoute(args: RouteArgs): Promise<Response | nul
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const code = generateCode();
       if (await kv.get(leagueKey(code))) continue;
-      const rec: LeagueRecord = { v: 1, name, createdBy: uid, createdAt: now, members: { [uid]: { ...summary, joinedAt: now, updatedAt: now } } };
-      await writeLeague(kv, code, rec);
-      return json({ league: await viewLeague(code, rec, uid) }, 201, noStore);
+      const r = await runLeagueOp(env, kv, code, { op: "create", uid, name, summary, now });
+      if (!r.ok || !r.rec) continue;
+      return json({ league: await viewLeague(code, r.rec, uid) }, 201, noStore);
     }
     return errorJson(503, "Couldn't create a unique league code. Please try again.", cors);
   }
@@ -243,18 +331,15 @@ export async function handleLeagueRoute(args: RouteArgs): Promise<Response | nul
     if (!summary) return errorJson(400, "Invalid member summary.", cors);
     const rec = await readLeague(kv, code);
     if (!rec) return errorJson(404, "No league found with that code.", cors);
-    const existing = rec.members[uid];
-    if (!existing) {
+    if (!rec.members[uid]) {
       // Any plan can join by code. Guard against code-guessing / spam joins with a per-account daily cap.
       if (Object.keys(rec.members).length >= MAX_MEMBERS) return errorJson(409, `This league is full (${MAX_MEMBERS} members).`, cors);
       const daily = await kvCounter(kv, `rl:lgjoin:${new Date(now).toISOString().slice(0, 10)}:${uid}`, JOINS_PER_DAY, 86_400);
       if (!daily.ok) return errorJson(429, `You can join up to ${JOINS_PER_DAY} new leagues a day.`, cors);
     }
-    if (!existing || !sameSummary(existing, summary)) {
-      rec.members[uid] = { ...summary, joinedAt: existing?.joinedAt ?? now, updatedAt: now };
-      await writeLeague(kv, code, rec);
-    }
-    return json({ league: await viewLeague(code, rec, uid) }, 200, noStore);
+    const r = await runLeagueOp(env, kv, code, { op: "join", uid, summary, now });
+    if (!r.ok) return errorJson(r.status, r.error, cors);
+    return json({ league: await viewLeague(code, r.rec ?? rec, uid) }, 200, noStore);
   }
 
   if (path === "/leagues/publish") {
@@ -264,14 +349,14 @@ export async function handleLeagueRoute(args: RouteArgs): Promise<Response | nul
     const codes = [...new Set(raw.map(normalizeCode).filter((c): c is string => Boolean(c)))];
     if (!codes.length || codes.length > MAX_LEAGUES_PER_ACCOUNT) return errorJson(400, `Send 1 to ${MAX_LEAGUES_PER_ACCOUNT} league codes.`, cors);
     const out: Record<PublishOutcome, string[]> = { updated: [], unchanged: [], throttled: [], missing: [] };
-    for (const code of codes) out[await publishTo(kv, code, uid, summary, now)].push(code);
+    for (const code of codes) out[await publishTo(env, kv, code, uid, summary, now)].push(code);
     return json(out, 200, noStore);
   }
 
   if (path === "/leagues/leave") {
     const code = normalizeCode(body.code);
     if (!code) return errorJson(400, "Invalid league code.", cors);
-    await leaveAllLeagues(kv, uid, [code]);
+    await leaveAllLeagues(env, kv, uid, [code], now);
     return json({ ok: true }, 200, cors);
   }
 

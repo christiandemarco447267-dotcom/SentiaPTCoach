@@ -4,6 +4,11 @@
 //   POST /billing/checkout  (Bearer) { plan: "base" | "elite", returnBase? } → { url }  (Stripe Checkout page)
 //   POST /billing/portal    (Bearer) { returnBase? }                         → { url }  (manage / cancel / change card)
 //   POST /billing/webhook   Stripe → us (Stripe-Signature header, STRIPE_WEBHOOK_SECRET)
+//   POST /billing/sync      (Bearer) → { ok, changed, plan, account }  re-read this account's subscription from Stripe
+//
+// Account deletion (accounts.ts) calls stopBillingForDeletion first and deletes nothing unless Stripe
+// confirms every subscription is canceled. Webhook events that should change access but match no
+// account / price are kept under billing:unmatched:<eventId> (30 days) and raised as an owner alert.
 //
 // Without STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET + both price ids every /billing/* route answers
 // 503 and the app shows "Paid plans launching soon". There is no bypass: the only thing that ever
@@ -19,11 +24,12 @@
 // webhook's invoice.paid / charge.refunded / charge.dispute.created events grant or take back the
 // referrer's $5. Those three event types must be enabled on the Stripe webhook endpoint.
 
-import { authenticate, getUser, putUser, type UserRecord } from "./auth";
+import { authenticate, getUser, publicAccount, putUser, type UserRecord } from "./auth";
 import type { Env } from "./env";
 import { errorJson, json, readJson } from "./http";
 import { MemoryRateLimiter } from "./ratelimit";
-import { effectivePlan, type BillingRecord, type PlanId } from "./plans";
+import { effectivePlan, PAID_STATUSES, type BillingRecord, type PlanId } from "./plans";
+import { reportServerIssue } from "./ops";
 import { sendRenewalReminder } from "./renewal";
 import { friendDiscountFor, handleReferralEvent, type StripeCall } from "./referrals";
 import { trimTrailingSlashes } from "./text";
@@ -260,19 +266,115 @@ export async function applyStripeEvent(env: Env, kv: KVNamespace, event: StripeE
   return { applied: false, reason: "ignored-type" };
 }
 
-/** Best effort when an account is deleted: stop the subscription so nobody is billed for a deleted account. */
-export async function cancelSubscriptionForDeletedAccount(env: Env, kv: KVNamespace, user: UserRecord, f: typeof fetch = fetch): Promise<void> {
+// ---- account deletion: stop billing first (F44) --------------------------------------------
+
+/** Subscription statuses that can still charge (or come back to charging) the customer. */
+const BILLABLE = new Set(["active", "trialing", "past_due", "unpaid", "incomplete", "paused"]);
+const goneCustKey = (id: string) => `billing:gone:${id}`;
+
+export type StopBillingResult = { ok: true; canceled: string[] } | { ok: false; reason: "billing-unavailable" | "stripe-error"; detail?: string };
+
+/**
+ * Before an account is deleted: cancel every subscription its Stripe customer still has, and confirm
+ * with Stripe that each one is now canceled. Only `ok: true` lets the deletion go ahead; anything
+ * else leaves the account (and its billing link) untouched so the person can retry or cancel in
+ * Manage billing. Nothing is removed from KV here.
+ */
+export async function stopBillingForDeletion(env: Env, user: UserRecord, f: typeof fetch = fetch): Promise<StopBillingResult> {
   const b = user.billing;
-  if (b?.customerId) await kv.delete(custKey(b.customerId));
-  if (!b?.subscriptionId || !env.STRIPE_SECRET_KEY || b.status === "canceled") return;
+  if (!b?.customerId && !b?.subscriptionId) return { ok: true, canceled: [] };
+  if (!env.STRIPE_SECRET_KEY) {
+    // No way to talk to Stripe: only safe when the record already says nothing can bill.
+    return b.status === "canceled" || b.status === "incomplete_expired" ? { ok: true, canceled: [] } : { ok: false, reason: "billing-unavailable" };
+  }
   try {
-    await stripe(env, f, "DELETE", `/subscriptions/${encodeURIComponent(b.subscriptionId)}`);
+    const ids = new Set<string>();
+    if (b.customerId) {
+      const list = await stripe(env, f, "GET", `/subscriptions?customer=${encodeURIComponent(b.customerId)}&status=all&limit=100`);
+      if (!list.ok && list.status !== 404) return { ok: false, reason: "stripe-error", detail: `list ${list.status}` };
+      for (const s of (list.data.data as { id?: unknown; status?: unknown }[] | undefined) ?? []) {
+        if (typeof s.id === "string" && BILLABLE.has(String(s.status))) ids.add(s.id);
+      }
+    }
+    if (b.subscriptionId && b.status !== "canceled" && !b.customerId) ids.add(b.subscriptionId);
+    const canceled: string[] = [];
+    for (const id of ids) {
+      const res = await stripe(env, f, "DELETE", `/subscriptions/${encodeURIComponent(id)}`);
+      const code = String(((res.data.error ?? {}) as { code?: unknown }).code ?? "");
+      if (res.ok && res.data.status === "canceled") canceled.push(id);
+      else if (res.status === 404 && code === "resource_missing") continue; // already gone
+      else return { ok: false, reason: "stripe-error", detail: `cancel ${res.status}` };
+    }
+    return { ok: true, canceled };
   } catch {
-    // The owner can still cancel it in the Stripe dashboard; see BILLING_SETUP.md.
+    return { ok: false, reason: "stripe-error", detail: "network" };
   }
 }
 
+/** After a confirmed cancellation: drop the customer → account link, and remember the customer was deleted. */
+export async function forgetBillingForDeletedAccount(kv: KVNamespace, user: UserRecord): Promise<void> {
+  const id = user.billing?.customerId;
+  if (!id) return;
+  await kv.delete(custKey(id));
+  // Late Stripe events for this customer (the cancellation itself) are expected, not "unmatched".
+  await kv.put(goneCustKey(id), "1", { expirationTtl: 30 * 86_400 });
+}
+
+// ---- reconciliation: payment vs access (F20) ---------------------------------------------------
+
+const unmatchedKey = (id: string) => `billing:unmatched:${id}`;
+
+/** A paid-plan event that couldn't change any account is kept for the owner and raised as an alert. */
+async function recordUnmatched(env: Env, kv: KVNamespace, event: StripeEvent, reason: string, now: number, f: typeof fetch): Promise<void> {
+  const obj = event.data?.object ?? {};
+  const customer = typeof obj.customer === "string" ? obj.customer : undefined;
+  if (customer && (await kv.get(goneCustKey(customer)))) return; // a deleted account's own cancellation
+  const id = event.id ?? `noid-${now}`;
+  await kv.put(unmatchedKey(id), JSON.stringify({ id, type: event.type, reason, customer, at: new Date(now).toISOString() }), { expirationTtl: 30 * 86_400 });
+  await reportServerIssue(env, "billing", `Stripe ${event.type} not applied (${reason})`, `event ${id}${customer ? ` customer ${customer}` : ""}`, now, f);
+}
+
+/** Events that should change an account's access; when one can't, it's an unmatched payment. */
+const ACCESS_EVENTS = new Set(["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"]);
+const UNMATCHED_REASONS = new Set(["no-account", "unknown-plan", "unknown-price"]);
+
+type StripeSub = { id?: string; status?: string; customer?: string; created?: number; metadata?: Record<string, unknown>; items?: unknown; current_period_end?: number; cancel_at_period_end?: boolean };
+
+/**
+ * On-demand check: read this account's subscriptions straight from Stripe and apply the newest one,
+ * so a missed or out-of-order webhook can't leave a paying customer on Free (or the reverse).
+ * Only subscriptions on the account's own customer, or tagged with its uid by our Checkout, count.
+ */
+export async function syncBillingFromStripe(env: Env, kv: KVNamespace, user: UserRecord, now: number, f: typeof fetch = fetch): Promise<{ ok: boolean; changed: boolean; plan: PlanId }> {
+  const subs: StripeSub[] = [];
+  const customer = user.billing?.customerId;
+  if (customer) {
+    const r = await stripe(env, f, "GET", `/subscriptions?customer=${encodeURIComponent(customer)}&status=all&limit=20`);
+    if (!r.ok) return { ok: false, changed: false, plan: effectivePlan(user.billing, now) };
+    subs.push(...(((r.data.data as StripeSub[] | undefined) ?? []) as StripeSub[]));
+  } else {
+    const q = encodeURIComponent(`metadata['uid']:'${user.id.replace(/[^A-Za-z0-9_-]/g, "")}'`);
+    const r = await stripe(env, f, "GET", `/subscriptions/search?query=${q}&limit=20`);
+    if (!r.ok) return { ok: false, changed: false, plan: effectivePlan(user.billing, now) };
+    subs.push(...(((r.data.data as StripeSub[] | undefined) ?? []) as StripeSub[]).filter((s) => s.metadata?.uid === user.id));
+  }
+  const known = subs.filter((s) => (((s.items as { data?: { price?: { id?: string } }[] } | undefined)?.data) ?? []).some((i) => planForPrice(env, i.price?.id)));
+  const rank = (s: StripeSub) => (PAID_STATUSES.has(String(s.status)) ? 2 : s.status === "canceled" ? 0 : 1);
+  known.sort((a, b) => rank(b) - rank(a) || (b.created ?? 0) - (a.created ?? 0));
+  const best = known[0];
+  if (!best) return { ok: true, changed: false, plan: effectivePlan(user.billing, now) };
+  const before = JSON.stringify(user.billing ?? null);
+  const type = best.status === "canceled" ? "customer.subscription.deleted" : "customer.subscription.updated";
+  await applyStripeEvent(env, kv, { type, created: Math.floor(now / 1000), data: { object: { ...best, metadata: { ...(best.metadata ?? {}), uid: user.id } } as Record<string, unknown> } }, f);
+  const fresh = (await getUser(kv, user.id)) ?? user;
+  return { ok: true, changed: JSON.stringify(fresh.billing ?? null) !== before, plan: effectivePlan(fresh.billing, now) };
+}
+
 // ---- routes --------------------------------------------------------------------------------
+
+export const DISCOUNT_UNAVAILABLE =
+  "We couldn't apply your $5 friend discount right now, so checkout didn't open and nothing was charged. Try again in a few minutes, or continue at the regular price.";
+const discountUnavailable = (headers: Record<string, string>) => json({ error: DISCOUNT_UNAVAILABLE, discountUnavailable: true }, 409, headers);
 
 type RouteArgs = { request: Request; env: Env; path: string; cors: Record<string, string>; ip: string; now: number; f?: typeof fetch };
 
@@ -298,12 +400,26 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
     }
     if (event.id && (await kv.get(evtKey(event.id)))) return json({ received: true, duplicate: true }, 200, cors);
     const result = await applyStripeEvent(env, kv, event, f);
+    if (ACCESS_EVENTS.has(String(event.type)) && !result.applied && UNMATCHED_REASONS.has(String(result.reason))) {
+      await recordUnmatched(env, kv, event, String(result.reason), now, f).catch(() => undefined);
+    }
     // A renewal email Resend didn't accept: answer 500 (event not marked) so Stripe retries it later.
     if (event.type === "invoice.upcoming" && result.reason === "send-failed") return errorJson(500, "Email not sent yet.", cors);
     // A referral reward Stripe wouldn't take back yet: answer 500 so Stripe retries the event.
     if (result.reason === "stripe-error") return errorJson(500, "Try again later.", cors);
     if (event.id) await kv.put(evtKey(event.id), "1", { expirationTtl: 3 * 86_400 });
     return json({ received: true, applied: result.applied }, 200, cors);
+  }
+
+  if (path === "/billing/sync" && request.method === "POST") {
+    // On-demand check (back from Checkout, or a plan that looks out of date): Stripe is the source of truth.
+    if (!billingBurst.check(ip, now).ok) return errorJson(429, "Too many requests. Please wait a minute.", cors);
+    const auth = await authenticate(request, env, now);
+    if (!auth) return errorJson(401, "Sign in to check your plan.", cors);
+    const r = await syncBillingFromStripe(env, kv, auth.user, now, f);
+    if (!r.ok) return errorJson(502, "Couldn't check your plan with Stripe right now. Please try again.", cors);
+    const fresh = (await getUser(kv, auth.user.id)) ?? auth.user;
+    return json({ ok: true, changed: r.changed, plan: r.plan, account: publicAccount(fresh) }, 200, noStore);
   }
 
   if ((path === "/billing/checkout" || path === "/billing/portal") && request.method === "POST") {
@@ -332,9 +448,13 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
     }
     const realEmail = user.email.endsWith(".invalid") ? undefined : user.email;
     // Invited friend on their first Elite checkout: $5 off the first month (a coupon can't be combined
-    // with the promotion-code box, so that box is hidden for these checkouts).
-    const friend = await friendDiscountFor(kv, user, plan, body?.ref, stripeCaller(env, f), now);
-    const meta = { uid: user.id, plan, ...(friend ? { ref: friend.referrerUid, ref_code: friend.code } : {}) };
+    // with the promotion-code box, so that box is hidden for these checkouts). The discount we advertise
+    // is never dropped silently (F52): if it can't be checked or Stripe refuses it, no checkout opens and
+    // the person chooses to wait or to continue at the regular price (skipDiscount).
+    const friend = body?.skipDiscount === true ? { kind: "none" as const } : await friendDiscountFor(kv, user, plan, body?.ref, stripeCaller(env, f), now);
+    if (friend.kind === "unavailable") return discountUnavailable(noStore);
+    const discount = friend.kind === "discount" ? friend : null;
+    const meta = { uid: user.id, plan, ...(discount ? { ref: discount.referrerUid, ref_code: discount.code } : {}) };
     const sessionBody: Record<string, unknown> = {
       mode: "subscription",
       line_items: [{ price, quantity: 1 }],
@@ -342,7 +462,7 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
       ...(user.billing?.customerId ? { customer: user.billing.customerId } : realEmail ? { customer_email: realEmail } : {}),
       metadata: meta,
       subscription_data: { metadata: meta },
-      ...(friend ? { discounts: [{ coupon: friend.coupon }] } : { allow_promotion_codes: "true" }),
+      ...(discount ? { discounts: [{ coupon: discount.coupon }] } : { allow_promotion_codes: "true" }),
       custom_text: { submit: { message: RENEWAL_DISCLOSURE } },
       success_url: `${base}/app/settings/?billing=success#plan`,
       cancel_url: `${base}/pricing/?billing=cancelled`,
@@ -350,14 +470,13 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
     let res = await stripe(env, f, "POST", "/checkout/sessions", sessionBody);
     if (!res.ok && /managed payments/i.test(String((res.data.error as { message?: unknown } | undefined)?.message ?? ""))) {
       // Stripe Managed Payments (merchant of record) rejects custom_text and shows its own renewal terms.
-      // The same disclosure is on our pricing page next to the button.
+      // The same disclosure is on our pricing page next to the button. The discount stays on.
       const { custom_text: _omit, ...rest } = sessionBody;
       res = await stripe(env, f, "POST", "/checkout/sessions", rest);
     }
-    if (!res.ok && friend) {
-      // The referral coupon was refused (e.g. missing in this Stripe mode): never block the purchase over it.
-      const { custom_text: _c, discounts: _d, ...rest } = sessionBody;
-      res = await stripe(env, f, "POST", "/checkout/sessions", { ...rest, metadata: { uid: user.id, plan }, subscription_data: { metadata: { uid: user.id, plan } }, allow_promotion_codes: "true" });
+    if (!res.ok && discount) {
+      await reportServerIssue(env, "billing", "Referral coupon refused at checkout", `Stripe ${res.status} for ${discount.coupon}`, now, f).catch(() => undefined);
+      return discountUnavailable(noStore);
     }
     if (!res.ok || typeof res.data.url !== "string") return errorJson(502, "Couldn't start checkout right now. Please try again.", cors);
     return json({ url: res.data.url }, 200, noStore);

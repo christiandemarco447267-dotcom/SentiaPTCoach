@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { trimTrailingSlashes } from "./text";
 
 export const DEFAULT_ORIGINS = [
   "https://christiandemarco447267-dotcom.github.io",
@@ -20,7 +21,7 @@ export function isAllowedOrigin(origin: string | null, env: Env): boolean {
   if (NATIVE_APP_ORIGINS.includes(origin)) return true;
   const configured = (env.ALLOWED_ORIGINS ?? "")
     .split(",")
-    .map((o) => o.trim().replace(/\/+$/, ""))
+    .map((o) => trimTrailingSlashes(o.trim()))
     .filter(Boolean);
   const list = configured.length ? configured : DEFAULT_ORIGINS;
   if (list.includes(origin)) return true;

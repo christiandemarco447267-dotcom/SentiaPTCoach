@@ -12,6 +12,7 @@ import { getUser, type UserRecord } from "./auth";
 import type { Env } from "./env";
 import { DEFAULT_SITE_URL, emailConfigured, sendEmail, SUPPORT_EMAIL, type OutgoingEmail } from "./mailer";
 import type { PlanId } from "./plans";
+import { trimTrailingSlashes } from "./text";
 
 export const RENEWAL_SENT_TTL_S = 45 * 86_400;
 const PLAN_NAMES: Record<Exclude<PlanId, "free">, string> = { base: "Base", elite: "Elite" };
@@ -74,7 +75,7 @@ export function renewalTime(inv: Obj): number | undefined {
 }
 
 export function manageLink(env: Env): string {
-  const site = ((env.SITE_URL ?? "").trim() || DEFAULT_SITE_URL).replace(/\/+$/, "");
+  const site = trimTrailingSlashes((env.SITE_URL ?? "").trim() || DEFAULT_SITE_URL);
   return `${site}/app/settings/#plan`;
 }
 

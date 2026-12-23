@@ -55,7 +55,8 @@
     "source-map-js": "^1.2.2",
     "@capacitor/cli": {
       "tar": "^8.0.2",
-      "rimraf": "^6.1.4"
+      "rimraf": "^6.1.4",
+      "plist": "^5.2.2"
     }
   }
 }

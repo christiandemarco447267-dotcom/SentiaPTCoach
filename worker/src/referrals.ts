@@ -33,6 +33,7 @@ import type { Env } from "./env";
 import { errorJson, json, readJson } from "./http";
 import { effectivePlan } from "./plans";
 import { MemoryRateLimiter } from "./ratelimit";
+import { trimTrailingSlashes } from "./text";
 
 export const FRIEND_COUPON = "SENTIA_REF_FRIEND_5";
 export const REWARD_COUPON = "SENTIA_REF_REWARD_5";
@@ -85,9 +86,18 @@ export function normalizeCode(raw: unknown): string | null {
 }
 
 export function newCode(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
-  const bytes = random(CODE_LEN);
+  // Rejection sampling: a byte is used only below the largest multiple of the alphabet size (248 for 31
+  // letters), so every letter is equally likely. A plain `% 31` would favour the first 8 letters.
+  const n = CODE_ALPHABET.length;
+  const limit = 256 - (256 % n);
   let out = "";
-  for (let i = 0; i < CODE_LEN; i += 1) out += CODE_ALPHABET[(bytes[i] ?? 0) % CODE_ALPHABET.length];
+  for (let round = 0; out.length < CODE_LEN; round += 1) {
+    if (round > 64) throw new Error("random source returned no usable bytes");
+    for (const b of random(CODE_LEN * 2)) {
+      if (b < limit) out += CODE_ALPHABET[b % n];
+      if (out.length === CODE_LEN) break;
+    }
+  }
   return out;
 }
 
@@ -132,7 +142,7 @@ async function writeStats(kv: KVNamespace, uid: string, stats: ReferralStats): P
 }
 
 export function siteBase(env: Env): string {
-  return ((env.SITE_URL ?? "").trim().replace(/\/+$/, "") || "https://sentiacoach.com");
+  return (trimTrailingSlashes((env.SITE_URL ?? "").trim()) || "https://sentiacoach.com");
 }
 
 export function inviteUrl(env: Env, code: string): string {

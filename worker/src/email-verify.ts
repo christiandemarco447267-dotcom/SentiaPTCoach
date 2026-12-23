@@ -14,6 +14,7 @@ import { bytesEqual, randomToken, sha256Hex, toB64url } from "./auth";
 import { isAllowedOrigin, NATIVE_APP_ORIGINS } from "./http";
 import { DEFAULT_SITE_URL } from "./mailer";
 import type { Env } from "./env";
+import { trimTrailingSlashes } from "./text";
 
 export type ChallengePurpose = "verify" | "reset";
 
@@ -175,7 +176,7 @@ export async function takeSendSlot(kv: KVNamespace, purpose: ChallengePurpose, e
  * trusts (ALLOWED_ORIGINS / localhost for testing). Native apps and anything else get SITE_URL.
  */
 export function resolveLinkBase(raw: unknown, env: Env): string {
-  const fallback = ((env.SITE_URL ?? "").trim() || DEFAULT_SITE_URL).replace(/\/+$/, "");
+  const fallback = trimTrailingSlashes((env.SITE_URL ?? "").trim() || DEFAULT_SITE_URL);
   if (typeof raw !== "string" || raw.length > 200) return fallback;
   let url: URL;
   try {
@@ -185,7 +186,7 @@ export function resolveLinkBase(raw: unknown, env: Env): string {
   }
   if (url.search || url.hash || url.username || url.password) return fallback;
   if (NATIVE_APP_ORIGINS.includes(url.origin) || !isAllowedOrigin(url.origin, env)) return fallback;
-  const path = url.pathname.replace(/\/+$/, "");
+  const path = trimTrailingSlashes(url.pathname);
   if (path && !/^(\/[A-Za-z0-9._-]{1,40}){1,3}$/.test(path)) return fallback;
   return `${url.origin}${path}`;
 }

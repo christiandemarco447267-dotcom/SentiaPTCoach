@@ -168,6 +168,13 @@ describe("referral helpers", () => {
     expect(normalizeCode("SHORT")).toBeNull();
     expect(normalizeCode(42)).toBeNull();
   });
+  it("codes skip biased bytes (>= 248) so every letter is equally likely", () => {
+    const feed = [255, 248, 0, 30, 31, 247, 249, 62, 1, 2, 3, 4, 5, 6];
+    let pos = 0;
+    const code = newCode((n) => Uint8Array.from({ length: n }, () => feed[pos++ % feed.length]!));
+    // 255, 248 and 249 are skipped; 0→"2", 30→"Z", 31→"2", 247→"Z" (247 % 31 = 30), 62→"2", 1→"3", 2→"4"
+    expect(code).toBe("2Z2Z234");
+  });
   it("canonical email folds +tags, case and Gmail dots", () => {
     expect(canonicalEmail("Pat.Smith+sentia@GMAIL.com")).toBe("patsmith@gmail.com");
     expect(canonicalEmail("p.a.t@googlemail.com")).toBe("pat@gmail.com");

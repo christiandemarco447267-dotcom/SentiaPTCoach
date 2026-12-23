@@ -3,6 +3,7 @@
 // per day. No IPs, cookies, user IDs or free text are stored.
 import type { Env } from "./env";
 import { dayKey } from "./http";
+import { trimTrailingSlashes } from "./text";
 
 export const EVENT_NAMES = [
   "page_view",
@@ -40,7 +41,7 @@ export const MAX_BATCH = 25;
 
 export function normalizePage(raw: unknown): string {
   if (typeof raw !== "string") return "other";
-  const path = raw.split(/[?#]/)[0]!.replace(/\/+$/, "") || "/";
+  const path = trimTrailingSlashes(raw.split(/[?#]/)[0]!) || "/";
   return (KNOWN_PAGES as readonly string[]).includes(path) ? path : "other";
 }
 

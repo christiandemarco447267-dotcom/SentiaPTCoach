@@ -47,6 +47,12 @@ SITE_URL = "https://sentiacoach.com"
 # Optional background price alerts (Web Push): a contact for push services, e.g. "mailto:you@example.com".
 # Also needs the VAPID_PRIVATE_KEY / VAPID_PUBLIC_KEY secrets and the [triggers] block below. See README.md.
 VAPID_SUBJECT = "mailto:support@sentiacoach.com"
+# Weekly recap email caps (src/recap.ts). Resend Pro since Dec 23, 2026: 50,000 emails/month for ALL
+# Sentia email, no daily limit. 40,000/month = 5 weekends × 8,000, leaving ≥ 10,000 for transactional mail;
+# 4,000/day = 8,000 a weekend; 35 per run = one Resend batch call (max 100) every 2 minutes.
+RECAP_PER_RUN = "35"
+RECAP_PER_DAY = "4000"
+RECAP_PER_MONTH = "40000"
 
 # Storage for feedback, rate-limit counters and daily usage counts.
 # Create it once with:  npx wrangler kv namespace create SENTIA_KV
@@ -86,10 +92,10 @@ new_sqlite_classes = ["AccountVault"]
 # Daily backups (src/backups.ts) run in steps: the 07:15 run of the 15-minute trigger starts the day and
 # each later run continues it (one step per invocation stays under 1,000 KV operations); the 07:17
 # trigger is a backstop. 14 days kept.
-# The weekly one (13:00–16:00 UTC Sat + Sun = 8–11 AM ET) sends the opt-in weekly recap email in small
-# capped batches (src/recap.ts). Workers Free allows 5 cron triggers per account; this uses 3.
+# The weekly one (every 2 minutes, 13:00–16:58 UTC Sat + Sun = 8 AM–noon ET) sends the opt-in weekly recap
+# email in small capped batches (src/recap.ts). Workers Free allows 5 cron triggers per account; this uses 3.
 [triggers]
-crons = ["*/15 * * * *", "17 7 * * *", "0 13-16 * * SAT,SUN"]
+crons = ["*/15 * * * *", "17 7 * * *", "*/2 13-16 * * SAT,SUN"]
 
 # Public address. Deploying attaches this hostname when the sentiacoach.com zone
 # is on the same Cloudflare account (wrangler creates the DNS record).

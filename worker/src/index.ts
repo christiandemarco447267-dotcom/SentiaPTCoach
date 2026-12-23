@@ -20,7 +20,7 @@
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
 //   cron (every trigger)  daily account backups in steps, 14 days kept (backups.ts; restore: scripts/restore-backup.mjs)
 //   /account/recap, /recap/unsubscribe, /admin/recap/*  opt-in weekly trade recap email — see recap.ts
-//   cron 0 13-16 * * SAT,SUN  weekly recap batch (Sat + Sun 8–11 AM ET, capped for Resend's free plan)
+//   cron */2 13-16 * * SAT,SUN  weekly recap batch (Sat + Sun 8 AM–noon ET, capped for Resend Pro's 50,000/month)
 import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
 import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";

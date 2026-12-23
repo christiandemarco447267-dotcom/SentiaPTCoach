@@ -195,19 +195,22 @@ doesn't come from a known website; requests from the github.io site get links ba
 ## Weekly recap email (`/account/recap`, `/recap/unsubscribe`, `/admin/recap/*`)
 
 Opt-in only (Dec 21, 2026): members turn on **Settings → Weekly recap email** (off by default; needs a
-confirmed email). The cron `0 13-16 * * SAT,SUN` (Saturday + Sunday, 8–11 AM Eastern) sends each subscriber one
+confirmed email). The cron `*/2 13-16 * * SAT,SUN` (every 2 minutes, Saturday + Sunday, 8 AM–noon Eastern) sends each subscriber one
 short email from `EMAIL_FROM` via Resend: the week's trades, portfolio value, week % vs SPY, Discipline Score
 change (from the daily scores the app saves in `payload.extras.discipline`) and one habit tip from their mood
 tags / plans / reviews, plus the not-investment-advice line. Every email has a signed one-click unsubscribe
 link and `List-Unsubscribe` / `List-Unsubscribe-Post` headers (RFC 8058). Links are signed with
 `RECAP_SECRET` if set, else a key derived from `ADMIN_TOKEN` (rotating either invalidates old links).
 
-Limits (Resend free: 100/day, 3,000/month shared with every other Sentia email): at most 15 per cron run
-(one Resend batch call), 60 a day, 1,500 a month. Accounts that don't fit wait for the next run; inactive
+Limits (Resend Pro since Dec 23, 2026: 50,000/month shared with every other Sentia email, no daily limit):
+at most 35 per cron run (one Resend batch call, so ≤ 1 Resend request every 2 minutes), 4,000 a day (8,000 a
+weekend) and 40,000 a month (5 weekends × 8,000, leaving ≥ 10,000 a month for verification, reset, billing and
+alert mail). Set in `wrangler.toml` vars `RECAP_PER_RUN` (max 100, Resend's batch limit), `RECAP_PER_DAY` and
+`RECAP_PER_MONTH` (each max 50,000); code defaults match. Accounts that don't fit wait for the next run; inactive
 (45+ days), unverified and deleted accounts are skipped. KV: toggle = 1 write; each run ≤ 2 writes
-(`recap:wk:<Saturday>` progress + `recap:mo:<YYYY-MM>` count). So about 120 people get a recap per weekend;
-whoever has waited longest goes first, so nobody misses out week after week. On a paid Resend plan, raise
-the caps with the vars `RECAP_PER_RUN` (max 100), `RECAP_PER_DAY` and `RECAP_PER_MONTH` (no code change).
+(`recap:wk:<Saturday>` progress + `recap:mo:<YYYY-MM>` count); runs with nothing pending write nothing. If the
+caps ever bind, whoever has waited longest goes first, so nobody misses out week after week. Up to 10,000
+subscribers are read per run; past a few thousand, Workers Free's daily KV list/write limits are the next bound.
 
 Owner tools (Bearer `ADMIN_TOKEN`): `GET /admin/recap/preview?email=…[&format=html]` (dry run, sends nothing),
 `POST /admin/recap/test {"email":…}` (one recap to that account's own address, or `"to":"owner"` for the owner inbox; 5/day), `POST /admin/recap/run

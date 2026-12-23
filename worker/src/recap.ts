@@ -9,7 +9,7 @@
 //                                                     (or to: "owner" → the owner inbox, ERROR_ALERT_TO / christian@sentiacoach.com)
 //   POST /admin/recap/run   { dry: true }             owner only: what the next batch would do (dry only)
 //   GET  /admin/recap/status                          owner only: this week's progress + recent run log
-//   cron RECAP_CRON                                   the weekly batch (Saturday + Sunday mornings ET)
+//   cron RECAP_CRON                                   the weekly batch (every 2 minutes, Saturday + Sunday mornings ET)
 //
 // Opt-in only: an account gets the email after it turns on "Weekly recap email" in Settings, and only
 // while its address is verified. Default is off.
@@ -20,17 +20,25 @@
 //                                            and `last`: the week each account last got one (carried week to week)
 //   recap:mo:<YYYY-MM>   → sent this month   (1 write per run that sent something)
 //
-// Budgets: Resend free = 100 emails/day and 3,000/month across ALL Sentia email (verification, password
-// reset and error alerts share it), so recaps take at most RECAP_PER_DAY a day (leaves room for the rest),
-// RECAP_PER_MONTH a month, and RECAP_PER_RUN per cron run, sent with ONE Resend batch call per run.
-// Workers Free: 10 ms CPU and 50 subrequests per run, 1,000 KV writes a day, so a run reads 3 small
-// keys per account, parses at most RECAP_PER_RUN accounts, and writes at most 2 keys. Accounts that
-// don't fit this week are logged as skipped ("cap") and simply wait for next week.
+// Budgets (Resend Pro since Dec 23, 2026: 50,000 emails a month for ALL Sentia email, no daily limit;
+// verification, password reset, billing notices and error alerts share it):
+//   RECAP_PER_MONTH 40,000  = 5 weekends × 8,000 (the most weekends a month can have), leaving ≥ 10,000 a
+//                             month for transactional mail.
+//   RECAP_PER_DAY   4,000   = 8,000 a weekend (Saturday + Sunday).
+//   RECAP_PER_RUN   35      sent with ONE Resend batch call per run (the batch API takes ≤ 100), so the recap
+//                           makes ≤ 1 Resend request every 2 minutes, far under Resend's 2-requests-a-second
+//                           rate limit even alongside transactional mail.
+// The cron runs every 2 minutes for 4 hours on Saturday and Sunday mornings: 120 runs a day × 35 = 4,200,
+// so the daily budget is reachable. Small runs keep each invocation within Workers Free limits (10 ms CPU,
+// 50 subrequests: a run reads ~3 small keys per account and writes at most 2). Accounts that don't fit this
+// week are logged as skipped ("cap") and simply wait for next week.
 //
-// F51 (Dec 23, 2026): the caps above are what Resend's free plan allows, so at most ~120 people get a recap
-// per weekend. Fairness: the week's progress record remembers the week each account last got one, and the accounts that
-// have waited longest go first (ties in an order that changes weekly), so nobody misses out week after week. The caps can be raised
-// without a code change (vars RECAP_PER_RUN / RECAP_PER_DAY / RECAP_PER_MONTH) once Resend is on a paid plan.
+// F51 (Dec 23, 2026): on Resend's free plan the caps were 15 / 60 / 1,500 (about 120 people a weekend); raised
+// for Resend Pro so every opted-in member gets the recap each weekend. Fairness is kept: the week's progress
+// record remembers the week each account last got one, and the accounts that have waited longest go first
+// (ties in an order that changes weekly), so if the caps ever bind nobody misses out week after week. The caps
+// can be changed without a code change (vars RECAP_PER_RUN / RECAP_PER_DAY / RECAP_PER_MONTH in wrangler.toml).
+// Past a few thousand subscribers, Workers Free's daily KV list/write limits are the next bound (Workers Paid lifts them).
 //
 // Nothing here is investment advice: the email reports paper-trading numbers and a habit tip.
 
@@ -42,15 +50,24 @@ import { kvCounter, MemoryRateLimiter } from "./ratelimit";
 import { intVar, type Env } from "./env";
 
 /**
- * 13:00–16:00 UTC on Saturday and Sunday = 8–11 AM Eastern (9 AM–noon in summer). One cron trigger, 8 runs a week.
+ * Every 2 minutes from 13:00 to 16:58 UTC on Saturday and Sunday = 8–noon Eastern (9 AM–1 PM in summer).
+ * One cron trigger, 120 runs a day (240 a weekend). Runs with nothing pending send and write nothing.
  * Cloudflare's day-of-week field is 1–7 or SUN–SAT (it rejects "0"), so the days are named.
  */
-export const RECAP_CRON = "0 13-16 * * SAT,SUN";
+export const RECAP_CRON = "*/2 13-16 * * SAT,SUN";
+/** Recap runs per weekend day (RECAP_CRON). */
+export const RECAP_RUNS_PER_DAY = 120;
+/** Resend's batch API takes at most 100 emails per call. */
+export const RESEND_BATCH_MAX = 100;
+/** Resend Pro plan: emails a month across all Sentia email (recaps + transactional). */
+export const RESEND_MONTHLY_QUOTA = 50_000;
 /** Matches the recap trigger however Cloudflare echoes it back (case / spacing). */
 export const isRecapCron = (cron: string) => cron.replace(/\s+/g, " ").trim().toUpperCase() === RECAP_CRON;
-export const RECAP_PER_RUN = 15;
-export const RECAP_PER_DAY = 60;
-export const RECAP_PER_MONTH = 1500;
+export const RECAP_PER_RUN = 35;
+export const RECAP_PER_DAY = 4_000;
+export const RECAP_PER_MONTH = 40_000;
+/** Most opted-in accounts one weekend's batch looks at (KV lists 1,000 keys per call). */
+export const RECAP_MAX_SUBSCRIBERS = 10_000;
 /** Accounts with no saved activity for this long are skipped (no point emailing a dormant account). */
 export const RECAP_INACTIVE_MS = 45 * 86_400_000;
 export const RESEND_BATCH_ENDPOINT = `${RESEND_ENDPOINT}/batch`;
@@ -65,12 +82,12 @@ const weekKey = (weekId: string) => `recap:wk:${weekId}`;
 const monthKey = (month: string) => `recap:mo:${month}`;
 const SUB_PREFIX = "recap:u:";
 
-/** The batch caps in effect (defaults fit Resend's free plan; vars can raise them). */
+/** The batch caps in effect (defaults fit Resend Pro with room for transactional mail; vars can change them). */
 export function recapLimits(env: Env) {
   return {
-    perRun: intVar(env.RECAP_PER_RUN, RECAP_PER_RUN, 1, 100),
-    perDay: intVar(env.RECAP_PER_DAY, RECAP_PER_DAY, 1, 50_000),
-    perMonth: intVar(env.RECAP_PER_MONTH, RECAP_PER_MONTH, 1, 1_000_000),
+    perRun: intVar(env.RECAP_PER_RUN, RECAP_PER_RUN, 1, RESEND_BATCH_MAX),
+    perDay: intVar(env.RECAP_PER_DAY, RECAP_PER_DAY, 1, RESEND_MONTHLY_QUOTA),
+    perMonth: intVar(env.RECAP_PER_MONTH, RECAP_PER_MONTH, 1, RESEND_MONTHLY_QUOTA),
   };
 }
 
@@ -426,7 +443,7 @@ async function listSubscribers(kv: KVNamespace): Promise<string[]> {
     const page = await kv.list({ prefix: SUB_PREFIX, cursor, limit: 1000 });
     for (const k of page.keys) ids.push(k.name.slice(SUB_PREFIX.length));
     cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor && ids.length < 5000);
+  } while (cursor && ids.length < RECAP_MAX_SUBSCRIBERS);
   return ids;
 }
 
@@ -532,7 +549,7 @@ export async function runRecapBatch(env: Env, now: number = Date.now(), opts: { 
   const failed = batch.length - accepted;
   if (accepted) for (const b of batch) done.add(b.uid);
   const log: RunLog = { at: new Date(now).toISOString(), sent: accepted, failed, skipped, left };
-  progress.done = [...done].slice(-5000);
+  progress.done = [...done].slice(-RECAP_MAX_SUBSCRIBERS);
   if (accepted) {
     const subsSet = new Set(subs);
     const next: Record<string, string> = {};

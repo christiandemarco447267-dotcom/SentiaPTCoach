@@ -161,8 +161,9 @@ describe("recap numbers", () => {
   it("weeks are keyed by their Saturday; the cron runs Sat + Sun mornings ET", () => {
     expect(recapWeekId(NOW)).toBe("2026-12-26");
     expect(recapWeekId(NOW + DAY)).toBe("2026-12-26");
-    expect(RECAP_CRON).toBe("0 13-16 * * SAT,SUN");
-    expect(isRecapCron("0 13-16 * * sat,sun")).toBe(true);
+    expect(RECAP_CRON).toBe("*/2 13-16 * * SAT,SUN");
+    expect(isRecapCron("*/2 13-16 * * sat,sun")).toBe(true);
+    expect(isRecapCron("0 13-16 * * SAT,SUN")).toBe(false);
     expect(isRecapCron("17 7 * * *")).toBe(false);
   });
 });

@@ -58,7 +58,7 @@ export interface Env {
   EMAIL_FROM?: string;
   /** Where app error alerts are emailed (default christian@sentiacoach.com). */
   ERROR_ALERT_TO?: string;
-  /** Weekly recap batch caps (defaults fit Resend's free plan: 15 a run, 60 a day, 1,500 a month). */
+  /** Weekly recap batch caps (defaults fit Resend Pro: 35 a run, 4,000 a day, 40,000 a month; see recap.ts). */
   RECAP_PER_RUN?: string;
   RECAP_PER_DAY?: string;
   RECAP_PER_MONTH?: string;

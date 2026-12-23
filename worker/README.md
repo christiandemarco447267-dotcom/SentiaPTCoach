@@ -94,7 +94,7 @@ Accounts add three optional ones: `GOOGLE_CLIENT_ID`, `APPLE_SERVICES_ID` and `A
 | `COACH_DAILY_LIMIT_PAID` | `200` | Fair-use ceiling per account per day on **Base / Elite** ("unlimited"). |
 | `COACH_MODEL_ELITE` | *(empty)* | Stronger model for **Elite** accounts (same provider as `COACH_PROVIDER`). Empty = the standard model with longer answers. |
 | `COACH_DAILY_LIMIT_PER_IP` | `30` | Free-plan guard: AI questions per network per day (stops one person making many free accounts). |
-| `COACH_DAILY_LIMIT_TOTAL` | `500` | Free-plan AI questions per day for the whole site (your cost ceiling; paying accounts aren't counted). |
+| `COACH_DAILY_LIMIT_TOTAL` | `2000` | Free-plan AI questions per day for the whole site (your cost ceiling; paying accounts aren't counted; guests get at most half). Shown as `siteLimit` / `guestSiteLimit` on `GET /coach/usage`. |
 | `SYMBOL_ALLOWLIST` | *(empty)* | Optional list of tickers `/quote` will accept. Empty = any normal US ticker. |
 | `VAPID_SUBJECT` | *(unset)* | Only for background price alerts: `mailto:you@example.com`. |
 

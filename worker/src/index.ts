@@ -40,7 +40,7 @@ import { handleRecapRoute, isRecapCron, runRecapBatch } from "./recap";
 import { emailConfigured } from "./mailer";
 import { handleBillingRoute, stripeCaller, stripeConfigured } from "./billing";
 import { handleReferralRoute } from "./referrals";
-import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
+import { coachLimitFor, coachSiteCaps, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
 import { authenticate } from "./auth";
 import { effectivePlan, type PlanId } from "./plans";
 import { callSupport, SUPPORT_EMAIL, validateSupportRequest } from "./support-chat";
@@ -223,9 +223,11 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
 
     if (path === "/coach/usage" && request.method === "GET") {
       const who = await coachIdentity(request, env, now);
-      if (!env.SENTIA_KV) return json({ plan: who.plan, used: 0, limit: coachLimitFor(env, who.plan) }, 200, { ...cors, "Cache-Control": "no-store" });
+      // siteLimit / guestSiteLimit: the whole-site free cap and the guests' half of it (counts only, no usage).
+      const site = coachSiteCaps(env);
+      if (!env.SENTIA_KV) return json({ plan: who.plan, used: 0, limit: coachLimitFor(env, who.plan), siteLimit: site.total, guestSiteLimit: site.guests }, 200, { ...cors, "Cache-Control": "no-store" });
       const usage = await coachUsage(env, env.SENTIA_KV, ip, who.uid, who.plan, now);
-      return json({ plan: usage.plan, used: usage.used, limit: usage.limit }, 200, { ...cors, "Cache-Control": "no-store" });
+      return json({ plan: usage.plan, used: usage.used, limit: usage.limit, siteLimit: site.total, guestSiteLimit: site.guests }, 200, { ...cors, "Cache-Control": "no-store" });
     }
 
     if (path === "/coach" && request.method === "POST") {

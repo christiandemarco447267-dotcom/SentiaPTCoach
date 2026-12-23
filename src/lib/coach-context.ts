@@ -3,6 +3,7 @@
 // anything we don't have is spelled out as "not available" so the model has no
 // gap to fill in. Raw state is never sent. Pure; unit-tested.
 import { benchmarkStats, feedSegment } from "./benchmark";
+import { lifetimeRealized } from "./ledger";
 import { BIAS_INFO, BIAS_KEYS, biasReport, isDecisionTrade } from "./biases";
 import { DISCIPLINE_NAME, disciplineBandsText, disciplineScore } from "./discipline";
 import { assessState, TIER_TONE } from "./experience";
@@ -69,7 +70,8 @@ export function buildCoachContext({ state, summary, quotes, now = Date.now() }: 
   lines.push(`Cash: ${formatCurrency(summary.cash)} (${summary.total > 0 ? formatPercent((summary.cash / summary.total) * 100) : NA} of total)`);
   lines.push(`Invested: ${formatCurrency(summary.investments)}`);
   lines.push(`Unrealized gain/loss: ${formatSignedCurrency(summary.gain)} (${formatPercent(summary.gainPercent, true)})`);
-  const realized = state.transactions.reduce((s, tx) => s + (tx.type === "sell" ? (tx.realizedGain ?? 0) : 0), 0);
+  // Includes sells that rolled off the 1,000-entry activity list (one rule: ledger.ts lifetimeRealized).
+  const realized = lifetimeRealized(state.transactions, state.history);
   lines.push(`Realized gain/loss (all time): ${formatSignedCurrency(realized)}`);
 
   // ---- holdings

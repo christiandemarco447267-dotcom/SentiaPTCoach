@@ -57,7 +57,7 @@ import {
   type UserRecord,
 } from "./auth";
 import { deleteAccountState, readBackup, readState, saveState, STATE_MAX_BYTES, validatePayload, writeBackup, type StatePayload, type StateRecord } from "./account-state";
-import { absorbSnapshot, appendRecords, cleanRecord, judgeSnapshot, mergeLogIntoState, readLog, RECORDS_PER_REQUEST, seedLogFromState, writeLog, type LogDoc, type LogRecord } from "./trade-log";
+import { absorbSnapshot, appendRecords, cleanRecord, judgeSnapshot, logKey, logStamp, mergeLogIntoState, parseLog, readLog, RECORDS_PER_REQUEST, seedLogFromState, writeLog, type LogDoc, type LogRecord } from "./trade-log";
 import { errorJson, json, readJson } from "./http";
 import { cancelSubscriptionForDeletedAccount } from "./billing";
 import { dropRecapSubscription } from "./recap";
@@ -134,8 +134,8 @@ const rememberFlag = (body: Record<string, unknown> | null) => body?.remember ==
 type LoadedLog = LogDoc & { __new?: true };
 
 /** The account's trade log; accounts saved before logs existed get one started from their copy. */
-async function loadLog(kv: KVNamespace, uid: string, existing: StateRecord | null | undefined, now: number): Promise<LoadedLog> {
-  const doc = await readLog(kv, uid);
+async function loadLog(kv: KVNamespace, uid: string, existing: StateRecord | null | undefined, now: number, raw?: string | null): Promise<LoadedLog> {
+  const doc = raw !== undefined ? parseLog(raw) : await readLog(kv, uid);
   if (doc) return doc;
   const record = existing === undefined ? await readState(kv, uid) : existing;
   const seeded: LoadedLog = seedLogFromState(record?.payload.state ?? null, now);
@@ -489,13 +489,20 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     const record = await readState(kv, user.id);
     if (!record) return json({ exists: false, revision: 0 }, 200, noStore(cors));
     const known = Number.parseInt(url.searchParams.get("known") ?? "", 10);
-    if (known === record.revision) return json({ exists: true, unchanged: true, revision: record.revision, updatedAt: record.updatedAt }, 200, noStore(cors));
+    // The quick check also watches the trade log (F55): a trade sent to the log by another device
+    // (its full save delayed or failed) changes `logAt` even though the save number didn't move.
+    const logRaw = await kv.get(logKey(user.id));
+    const logAt = logStamp(logRaw);
+    const knownLog = url.searchParams.get("log");
+    if (known === record.revision && (knownLog === null || knownLog === logAt)) {
+      return json({ exists: true, unchanged: true, revision: record.revision, updatedAt: record.updatedAt, logAt }, 200, noStore(cors));
+    }
     // Trades in the log that this copy lacks are merged back before the app sees it.
-    const doc = await loadLog(kv, user.id, record, now);
+    const doc = await loadLog(kv, user.id, record, now, logRaw);
     if (doc.__new) await writeLog(kv, user.id, stripNew(doc)); // one-time start of the log (accounts before Dec 20, 2026)
     const view = mergedPayload(record.payload, doc, now);
     return json(
-      { exists: true, revision: record.revision, updatedAt: view.payload.updatedAt, savedAt: record.savedAt, payload: view.payload, ...(view.merged ? { merged: true } : {}) },
+      { exists: true, revision: record.revision, updatedAt: view.payload.updatedAt, savedAt: record.savedAt, payload: view.payload, logAt: doc.__new ? doc.updatedAt : logAt, ...(view.merged ? { merged: true } : {}) },
       200,
       noStore(cors),
     );

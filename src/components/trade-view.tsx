@@ -622,10 +622,12 @@ export function TradeView() {
                     <div className="row between">
                       <strong>
                         {tx.symbol ?? "Cash"}
-                        {tx.type !== "order" && tx.shares && tx.price ? ` · ${formatNumber(tx.shares)} @ ${formatCurrency(tx.price)}` : ""}
+                        {tx.type !== "order" && tx.type !== "split" && tx.shares && tx.price ? ` · ${formatNumber(tx.shares)} @ ${formatCurrency(tx.price)}` : ""}
                       </strong>
                       {tx.type === "order" ? (
                         <span className="small loss">No fill</span>
+                      ) : tx.type === "split" ? (
+                        <span className="small muted">Shares adjusted</span>
                       ) : (
                         <span className={tx.type === "sell" || tx.type === "deposit" ? "gain" : ""}>
                           {tx.type === "buy" || tx.type === "withdraw" ? "−" : "+"}

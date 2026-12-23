@@ -33,7 +33,8 @@ test("store marks the visitor's changes (mutate, reset, import, restore) as urge
   assert.match(mutate, /markUrgent\(\);\s*setCurrent\(parsed\.data\)/);
   assert.match(store, /markUrgent\(\);\s*setCurrent\(noteReset\(mutations\.createInitialState\(\), "reset"\)\)/);
   assert.match(store, /markUrgent\(\);\s*setCurrent\(next\);/);
-  assert.match(store, /markUrgent\(\);\s*setCurrent\(\{ \.\.\.backup/);
+  // Restore (Dec 23, 2026): the restore record is queued first, then the swap draws at once.
+  assert.match(store, /queueRestore\(accountStorage\(\), mode\.uid, next, next\.updatedAt\);\s*markUrgent\(\);\s*setCurrent\(next\);/);
   // Clearing the workspace (sign-out, switching accounts) is always drawn at once.
   assert.match(store, /if \(urgentNext \|\| current === null\) urgentRev = rev;/);
 });

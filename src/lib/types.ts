@@ -4,8 +4,10 @@ import { LIMITS, SYMBOL_REGEX } from "./validation";
 
 export const SCHEMA_VERSION = 6 as const;
 
-// "order" is an informational ledger entry (e.g. a pending order rejected at fill time); it moves no money.
-export const TRANSACTION_TYPES = ["buy", "sell", "deposit", "withdraw", "order"] as const;
+// "order" is an informational ledger entry (e.g. a pending order rejected at fill time, or a trade
+// from another device that was no longer possible); it moves no money. "split" (Dec 23, 2026) is a
+// stock split: `shares` held when it took effect times `ratio` new shares each, same cost basis.
+export const TRANSACTION_TYPES = ["buy", "sell", "deposit", "withdraw", "order", "split"] as const;
 
 export const MOODS = ["confident", "anxious", "bored", "excited", "calm"] as const;
 export type Mood = (typeof MOODS)[number];
@@ -46,6 +48,7 @@ export type Thesis = z.infer<Schemas["ThesisSchema"]>;
 export type TradePlan = z.infer<Schemas["TradePlanSchema"]>;
 export type TradeReview = z.infer<Schemas["TradeReviewSchema"]>;
 export type Transaction = z.infer<Schemas["TransactionSchema"]>;
+export type LedgerHistory = z.infer<Schemas["LedgerHistorySchema"]>;
 export type Profile = z.infer<Schemas["ProfileSchema"]>;
 export type PriceAlert = z.infer<Schemas["PriceAlertSchema"]>;
 export type PendingOrder = z.infer<Schemas["PendingOrderSchema"]>;
@@ -71,6 +74,8 @@ function buildSchemas() {
     name: z.string().trim().min(1).max(LIMITS.nameMax),
     shares: z.number().positive().max(LIMITS.maxShares),
     avgCost: z.number().nonnegative().max(LIMITS.maxPrice),
+    /** Dec 23, 2026: total cost in dollars (avgCost × shares before rounding); absent on older saves. */
+    costBasis: z.number().nonnegative().max(LIMITS.maxMoney * 10).optional(),
     thesisId: uuid.optional(),
     createdAt: isoDate,
     updatedAt: isoDate,
@@ -142,7 +147,18 @@ function buildSchemas() {
     plan: TradePlanSchema.optional(),
     /** v5: post-trade review (sells). */
     review: TradeReviewSchema.optional(),
+    /** Dec 23, 2026: new shares per old share on a "split" entry (2 = two-for-one, 0.1 = one-for-ten). */
+    ratio: z.number().positive().max(1000).optional(),
     createdAt: isoDate,
+  });
+
+  /** Dec 23, 2026: what rolled off the 1,000-entry activity list (ledger.ts rollActivity). */
+  const LedgerHistorySchema = z.object({
+    trimmed: z.number().int().nonnegative().default(0),
+    realized: z.number().min(-LIMITS.maxMoney * 10).max(LIMITS.maxMoney * 10).default(0),
+    netFlow: z.number().min(-LIMITS.maxMoney * 10).max(LIMITS.maxMoney * 10).default(0),
+    /** Buys with a plan and reviewed sells that rolled off (the journal keeps them). */
+    journal: z.array(TransactionSchema).max(LIMITS.maxJournal).default([]),
   });
 
   /** An array of distinct enum picks, at most MAX_SETUP_PICKS long (extras and duplicates are dropped, never rejected). */
@@ -210,6 +226,8 @@ function buildSchemas() {
     flow: z.number().min(-LIMITS.maxMoney).max(LIMITS.maxMoney).default(0),
     /** Price feed the snapshot was valued with. Absent on older snapshots, which were all simulated ("demo"). */
     src: z.enum(["live", "demo"]).optional(),
+    /** Dec 23, 2026: time-weighted index at this point (100 = first point), so thinning old points can't change the return. */
+    idx: z.number().positive().max(1e12).optional(),
   });
 
   // ---- v4: Time Machine replay sessions (separate practice account) ---------------
@@ -308,6 +326,8 @@ function buildSchemas() {
     holdings: z.array(HoldingSchema).max(LIMITS.maxHoldings),
     theses: z.array(ThesisSchema).max(LIMITS.maxTheses),
     transactions: z.array(TransactionSchema).max(LIMITS.maxTransactions),
+    /** Dec 23, 2026: lifetime totals and journal entries of activity that rolled off `transactions`. */
+    history: LedgerHistorySchema.default({ trimmed: 0, realized: 0, netFlow: 0, journal: [] }),
     watchlist: z.array(symbolField).max(LIMITS.maxWatchlist).default([]),
     alerts: z.array(PriceAlertSchema).max(LIMITS.maxAlerts).default([]),
     orders: z.array(PendingOrderSchema).max(LIMITS.maxOrders).default([]),
@@ -333,6 +353,7 @@ function buildSchemas() {
     TradePlanSchema,
     TradeReviewSchema,
     TransactionSchema,
+    LedgerHistorySchema,
     ProfileSchema,
     PriceAlertSchema,
     PendingOrderSchema,

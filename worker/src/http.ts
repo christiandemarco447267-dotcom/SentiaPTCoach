@@ -56,13 +56,53 @@ export function clientIp(request: Request): string {
 }
 
 /** Read a JSON body with a hard size cap. Returns null when too big or not JSON. */
+/** Content type of a gzip-compressed JSON body (large account saves, Dec 23, 2026). */
+export const GZIP_JSON = "application/vnd.sentia.json+gzip";
+
+/** Read at most `maxBytes` of a stream; null when it is longer. */
+async function readCapped(stream: ReadableStream<Uint8Array>, maxBytes: number): Promise<Uint8Array | null> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
+/**
+ * Parse a JSON body of at most `maxBytes` UTF-8 bytes (null when too large or not JSON). A body
+ * sent as GZIP_JSON is decompressed first and the limit applies to the decompressed bytes, so a
+ * large save fits a keepalive request on page close and uses less data (F40).
+ */
 export async function readJson(request: Request, maxBytes: number): Promise<unknown | null> {
   const declared = Number(request.headers.get("Content-Length") ?? "0");
   if (declared > maxBytes) return null;
-  const text = await request.text();
-  if (text.length > maxBytes) return null;
+  const gz = (request.headers.get("Content-Type") ?? "").toLowerCase().startsWith(GZIP_JSON);
+  let bytes: Uint8Array | null;
   try {
-    return JSON.parse(text) as unknown;
+    if (!request.body) bytes = new Uint8Array(0);
+    else if (gz) bytes = await readCapped(request.body.pipeThrough(new DecompressionStream("gzip")), maxBytes);
+    else bytes = await readCapped(request.body, maxBytes);
+  } catch {
+    return null;
+  }
+  if (!bytes) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch {
     return null;
   }

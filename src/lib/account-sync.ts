@@ -7,9 +7,11 @@
 //
 // The decision logic at the top is pure and unit-tested; the store (store.tsx) drives the rest.
 
-import { coachHistoryKey } from "./coach-history";
+import { coachHistoryKey, historyUpdatedAt } from "./coach-history";
 import { fromCloudPayload, isRemoteNewer, toCloudPayload } from "./cloud-sync";
 import { AccountError, accountApi } from "./sentia-accounts";
+import { capSnapshots } from "./benchmark";
+import { rollActivity, SYNC_MAX_BYTES } from "./ledger";
 import { resetTradeLogCache, tradeLogDeviceKeys } from "./trade-log";
 import type { AppState } from "./types";
 import { disciplineDaysKey, mergeDisciplineDays, readDisciplineDays } from "./weekly-recap";
@@ -20,8 +22,10 @@ export const ACCOUNT_SAVE_DEBOUNCE_MS = 2500;
 export const ACCOUNT_POLL_MS = 60_000;
 /** After a server error (not offline), try again after this long. */
 export const ACCOUNT_RETRY_MS = 30_000;
-/** Mirror of the Worker's cap. */
-export const ACCOUNT_STATE_MAX_BYTES = 1_000_000;
+/** The Worker's cap, in UTF-8 bytes of the (decompressed) request body (shared: ledger-core.ts). */
+export const ACCOUNT_STATE_MAX_BYTES = SYNC_MAX_BYTES;
+/** Saves are fitted under this (leaves room for the request wrapper). */
+export const ACCOUNT_SAVE_BUDGET_BYTES = SYNC_MAX_BYTES - 24_000;
 /** Browsers cap keepalive request bodies at 64 KB; bigger saves on exit rely on the device copy. */
 export const KEEPALIVE_MAX_BYTES = 60_000;
 
@@ -72,6 +76,12 @@ export function containsAllTrades(newer: AppState, older: AppState): boolean {
   return older.transactions.every((t) => ids.has(t.id));
 }
 
+/** `winner`, keeping `other`'s profile name when the winner has none (and the avatar color with it). */
+export function carryProfileName(winner: AppState, other: AppState | null): AppState {
+  if (!other || winner.profileName.trim() || !other.profileName.trim()) return winner;
+  return { ...winner, profileName: other.profileName, profile: { ...winner.profile, avatarColor: other.profile.avatarColor } };
+}
+
 /**
  * On sign-in (or reload), pick the account's starting state from:
  *  - cloud:   the account's saved copy (null = none yet)
@@ -107,7 +117,8 @@ export function decideInitialState(input: { cloud: AppState | null; pending: App
     if (hasOwnProgress(base)) {
       return { state: base, source, push, backup: backup ?? (hasOwnTrades(guest) ? guest : null), carriedGuest: false };
     }
-    if (isRemoteNewer(guest, base)) return { state: guest, source: "guest", push: true, backup: base, carriedGuest: true };
+    // The demo wins, but a name saved on the account isn't lost to a demo that has none (F06).
+    if (isRemoteNewer(guest, base)) return { state: carryProfileName(guest, base), source: "guest", push: true, backup: base, carriedGuest: true };
     // The account is newer: keep it, and keep the guest copy as the backup too.
     return { state: base, source, push, backup: backup ?? guest, carriedGuest: false };
   }
@@ -135,7 +146,10 @@ export function buildPayload(state: AppState, uid: string, storage: KV | null): 
   return payload;
 }
 
-/** Restore the coach conversation from the account (only when this device has none for it). */
+/**
+ * Restore the coach conversation from the account: when this device has none for it, or the
+ * account's copy is newer (a chat continued or cleared on another device, F10).
+ */
 export function applyExtras(payload: unknown, uid: string, storage: KV | null): void {
   const extras = (payload as { extras?: { coachHistory?: unknown; discipline?: { days?: unknown } } } | null)?.extras;
   if (extras?.discipline?.days !== undefined) mergeDisciplineDays(storage, uid, extras.discipline.days);
@@ -143,11 +157,89 @@ export function applyExtras(payload: unknown, uid: string, storage: KV | null): 
   if (!storage || history === undefined) return;
   const key = coachHistoryKey(`cloud:${uid}`);
   try {
-    if (!storage.getItem(key)) storage.setItem(key, JSON.stringify(history));
+    const local = storage.getItem(key);
+    let localAt = 0;
+    if (local) {
+      try {
+        localAt = historyUpdatedAt(JSON.parse(local) as unknown);
+      } catch {
+        localAt = 0;
+      }
+    }
+    if (!local || historyUpdatedAt(history) > localAt) storage.setItem(key, JSON.stringify(history));
   } catch {
     // ignore
   }
 }
+
+// ---- fitting a save under the size limit (F04) -------------------------------------------------
+
+const encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+
+/** UTF-8 bytes of a string (what the Worker's limit counts; String.length counts UTF-16 units). */
+export function utf8Bytes(text: string): number {
+  if (encoder) return encoder.encode(text).byteLength;
+  let n = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff) {
+      n += 4;
+      i += 1;
+    } else n += 3;
+  }
+  return n;
+}
+
+export type FitResult = { payload: AccountPayload; bytes: number; compacted: boolean };
+
+/**
+ * Keep a save under the Worker's limit by trimming what can be rebuilt or summarized, in this
+ * order: the oldest coach messages, then performance points (thinned, the index kept), then old
+ * activity rows (rolled into the lifetime history, so P/L and the journal stay whole). Theses,
+ * notes, journal entries, positions and cash are never trimmed. `compacted` = something was.
+ */
+export function fitPayload(payload: AccountPayload, budget: number = ACCOUNT_SAVE_BUDGET_BYTES): FitResult {
+  let current = payload;
+  let bytes = utf8Bytes(JSON.stringify(current));
+  if (bytes <= budget) return { payload: current, bytes, compacted: false };
+  const steps: ((p: AccountPayload) => AccountPayload | null)[] = [];
+  const history = (current.extras?.coachHistory ?? null) as { v?: number; updatedAt?: number; messages?: unknown[] } | null;
+  if (history && Array.isArray(history.messages) && history.messages.length > 0) {
+    for (const keep of [50, 20, 0]) {
+      steps.push((p) => {
+        const h = p.extras?.coachHistory as typeof history;
+        if (!h?.messages || h.messages.length <= keep) return null;
+        return { ...p, extras: { ...p.extras, coachHistory: { ...h, messages: keep ? h.messages.slice(-keep) : [] } } };
+      });
+    }
+  }
+  for (const max of [250, 120, 60]) {
+    steps.push((p) => (p.state.snapshots.length > max ? { ...p, state: { ...p.state, snapshots: capSnapshots(p.state.snapshots, max) } } : null));
+  }
+  for (const max of [600, 300, 100]) {
+    steps.push((p) => {
+      if (p.state.transactions.length <= max) return null;
+      const rolled = rollActivity(p.state.transactions, p.state.history, max);
+      return { ...p, state: { ...p.state, transactions: rolled.transactions, history: rolled.history as AppState["history"] } };
+    });
+  }
+  let compacted = false;
+  for (const step of steps) {
+    const next = step(current);
+    if (!next) continue;
+    current = next;
+    compacted = true;
+    bytes = utf8Bytes(JSON.stringify(current));
+    if (bytes <= budget) break;
+  }
+  return { payload: current, bytes, compacted };
+}
+
+/** The message for a save that can't be fitted (it stays on this device; no automatic retries). */
+export const TOO_LARGE_MESSAGE =
+  "Your account is too large to save to the cloud (over 1 MB, mostly long notes or theses). It's kept on this device. Shorten or delete some long notes, or export a backup in Settings.";
 
 // ---- per-account device copy (unsaved changes survive closing the tab offline) -----------------
 
@@ -170,16 +262,26 @@ export function readPending(storage: KV | null, uid: string): AppState | null {
   }
 }
 
-/** Clear the device copy, but only if it is the state that was just saved (a newer edit keeps it). */
+/**
+ * Clear the device copy, but only if it is exactly the state that was just saved. Compared by
+ * content, not by its time: two different edits stamped with the same time must not clear each
+ * other (F07).
+ */
 export function clearPendingIfSaved(storage: KV | null, uid: string, saved: AppState): void {
   try {
     const raw = storage?.getItem(pendingKey(uid));
     if (!raw) return;
-    const pending = JSON.parse(raw) as { updatedAt?: string };
-    if (pending.updatedAt === saved.updatedAt) storage?.removeItem(pendingKey(uid));
+    if (raw === JSON.stringify(saved)) storage?.removeItem(pendingKey(uid));
   } catch {
     // ignore
   }
+}
+
+/** Do two copies hold the same data? (content, not just the same updatedAt; F07) */
+export function sameContent(a: AppState | null, b: AppState | null): boolean {
+  if (!a || !b) return a === b;
+  if (a.updatedAt !== b.updatedAt) return false;
+  return JSON.stringify(toCloudPayload(a).state) === JSON.stringify(toCloudPayload(b).state);
 }
 
 /** Everything of this account's kept on the device (removed at sign-out; the cloud copy stays). */
@@ -218,40 +320,57 @@ export class RemoteNewerError extends Error {
   }
 }
 
-export type RemoteCopy = { exists: boolean; unreadable: boolean; state: AppState | null; revision: number; payload: unknown };
+export type RemoteCopy = { exists: boolean; unreadable: boolean; state: AppState | null; revision: number; payload: unknown; logAt?: string };
 
 const revisions = new Map<string, number>();
+/** The trade log's stamp this device last saw, per account (F55: the quick check watches it too). */
+const logStamps = new Map<string, string>();
 export const knownRevision = (uid: string) => revisions.get(uid) ?? 0;
 export function resetRevision(uid: string) {
   revisions.delete(uid);
+  logStamps.delete(uid);
+  lastSent.delete(uid);
+}
+
+function noteLogStamp(uid: string, logAt: unknown) {
+  if (typeof logAt === "string" && logAt) logStamps.set(uid, logAt);
 }
 
 export async function fetchAccountState(uid: string, token: string | null): Promise<RemoteCopy> {
-  const res = await accountApi<{ exists: boolean; revision: number; payload?: unknown }>("/account/state", { token });
+  const res = await accountApi<{ exists: boolean; revision: number; payload?: unknown; logAt?: string }>("/account/state", { token });
   revisions.set(uid, res.revision ?? 0);
+  noteLogStamp(uid, res.logAt);
   if (!res.exists) return { exists: false, unreadable: false, state: null, revision: 0, payload: null };
   const state = fromCloudPayload(res.payload);
-  return { exists: true, unreadable: !state, state, revision: res.revision, payload: res.payload };
+  return { exists: true, unreadable: !state, state, revision: res.revision, payload: res.payload, logAt: res.logAt };
 }
 
-/** Cheap check for progress saved elsewhere; null when nothing changed. */
+/**
+ * Cheap check for progress saved elsewhere; null when nothing changed. "Changed" covers a new
+ * save and a new trade in the account's trade log whose full save hasn't landed (F55).
+ */
 export async function pollAccountState(uid: string, token: string | null): Promise<RemoteCopy | null> {
   const known = knownRevision(uid);
-  const res = await accountApi<{ exists: boolean; unchanged?: boolean; revision: number; payload?: unknown }>(`/account/state?known=${known}`, { token });
-  if (!res.exists || res.unchanged || res.revision === known) return null;
+  const log = logStamps.get(uid);
+  const query = `known=${known}${log ? `&log=${encodeURIComponent(log)}` : ""}`;
+  const res = await accountApi<{ exists: boolean; unchanged?: boolean; revision: number; payload?: unknown; logAt?: string }>(`/account/state?${query}`, { token });
+  if (!res.exists || res.unchanged) return null;
+  // An older Worker answers a matching revision with the full copy and no log stamp: nothing new.
+  if (res.revision === known && res.logAt === undefined) return null;
   const state = fromCloudPayload(res.payload);
   // The caller records the revision only if it adopts this copy (adoptRevision); otherwise the
   // next save still conflicts, so the other device's progress is backed up rather than lost.
-  return { exists: true, unreadable: !state, state, revision: res.revision, payload: res.payload };
+  return { exists: true, unreadable: !state, state, revision: res.revision, payload: res.payload, logAt: res.logAt };
 }
 
-/** Record that this device now holds the copy saved at `revision`. */
-export function adoptRevision(uid: string, revision: number) {
+/** Record that this device now holds the copy saved at `revision` (and the trade log as of `logAt`). */
+export function adoptRevision(uid: string, revision: number, logAt?: string) {
   revisions.set(uid, revision);
+  noteLogStamp(uid, logAt);
 }
 
 export async function saveBackup(state: AppState, uid: string, token: string | null, reason: string, storage: KV | null): Promise<void> {
-  await accountApi("/account/backup", { body: { payload: buildPayload(state, uid, storage), reason }, token });
+  await accountApi("/account/backup", { body: { payload: fitPayload(buildPayload(state, uid, storage)).payload, reason }, token });
 }
 
 export type BackupInfo = { exists: boolean; updatedAt?: string; savedAt?: string; reason?: string; state?: AppState | null };
@@ -267,13 +386,19 @@ export async function fetchBackup(token: string | null): Promise<BackupInfo> {
  * saved something newer (this copy is moved to the backup slot first), AccountError otherwise.
  */
 export async function saveAccountState(state: AppState, uid: string, token: string | null, storage: KV | null, opts: { keepalive?: boolean } = {}): Promise<void> {
-  const payload = buildPayload(state, uid, storage);
-  const body = JSON.stringify({ payload, baseRevision: knownRevision(uid) });
-  if (body.length > ACCOUNT_STATE_MAX_BYTES) throw new AccountError("Your saved data is too large to sync (max 1 MB). It's still kept on this device.", 413);
-  const keepalive = Boolean(opts.keepalive && body.length < KEEPALIVE_MAX_BYTES);
+  const fit = fitPayload(buildPayload(state, uid, storage));
+  const payload = fit.payload;
+  // Measured in UTF-8 bytes like the Worker (F04); a save that can't fit isn't retried (F08).
+  if (fit.bytes > ACCOUNT_STATE_MAX_BYTES - 2000) throw new AccountError(TOO_LARGE_MESSAGE, 413, { tooLarge: true });
+  const base = knownRevision(uid);
+  // Nothing new since the last save this device made at this revision: skip the upload (F27).
+  const text = JSON.stringify(payload);
+  const sent = lastSent.get(uid);
+  if (sent && sent.revision === base && sent.text === text) return;
   try {
-    const res = await accountApi<{ revision: number; merged?: boolean; payload?: unknown }>("/account/state", { body: { payload, baseRevision: knownRevision(uid) }, token, keepalive });
+    const res = await saveRequest<{ revision: number; merged?: boolean; payload?: unknown }>({ payload, baseRevision: base }, token, opts.keepalive);
     revisions.set(uid, res.revision);
+    lastSent.set(uid, { revision: res.revision, text });
     adoptMerged(res, state);
   } catch (error) {
     if (error instanceof RemoteNewerError) throw error;
@@ -292,9 +417,10 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
       // Saved by a newer version of Sentia: never overwrite what this version can't read.
       throw new AccountError("Your account was saved by a newer version of Sentia. Reload the page to update; changes here are kept on this device.", 409);
     }
-    if (remote.updatedAt === state.updatedAt) {
+    if (sameContent(remote, state)) {
       // The same copy already reached the account (e.g. a save sent as the previous page closed
-      // landed after this page loaded). Nothing to resolve: adopt its revision, no backup.
+      // landed after this page loaded). Nothing to resolve: adopt its revision, no backup. Checked
+      // by content: a different edit stamped with the same time is a real conflict (F07).
       revisions.set(uid, conflict.revision);
       return;
     }
@@ -307,7 +433,7 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
     await accountApi("/account/backup", { body: { payload: conflict.payload, reason: "replaced-by-newer-device" }, token });
     let res: { revision: number; merged?: boolean; payload?: unknown };
     try {
-      res = await accountApi<{ revision: number; merged?: boolean; payload?: unknown }>("/account/state", { body: { payload, baseRevision: conflict.revision, force: true }, token });
+      res = await saveRequest<{ revision: number; merged?: boolean; payload?: unknown }>({ payload, baseRevision: conflict.revision, force: true }, token, false);
     } catch (retryError) {
       const kept = protectedCopy(retryError);
       if (!kept) throw retryError;
@@ -315,7 +441,44 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
       throw new RemoteNewerError(kept.state, "protected");
     }
     revisions.set(uid, res.revision);
+    lastSent.set(uid, { revision: res.revision, text });
     adoptMerged(res, state);
+  }
+}
+
+/** What this device last saved, per account (to skip re-sending an identical copy). */
+const lastSent = new Map<string, { revision: number; text: string }>();
+
+/** Gzip is used when the browser can and the Worker understands it (turned off for the session after a refusal). */
+let gzipBodies = typeof CompressionStream !== "undefined";
+export const GZIP_JSON = "application/vnd.sentia.json+gzip";
+/** Bodies smaller than this are sent as plain JSON. */
+export const GZIP_MIN_BYTES = 16_000;
+
+export async function gzipJson(text: string): Promise<Uint8Array> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
+ * POST /account/state. Large saves go gzip-compressed (a 140 KB account is ~20 KB on the wire), so
+ * a save made as the page closes still fits a keepalive request (F40) and uses less data (F27).
+ */
+async function saveRequest<T>(body: Record<string, unknown>, token: string | null, keepalive: boolean | undefined): Promise<T> {
+  const text = JSON.stringify(body);
+  if (!gzipBodies || text.length < GZIP_MIN_BYTES) {
+    return accountApi<T>("/account/state", { body, token, keepalive: Boolean(keepalive && utf8Bytes(text) < KEEPALIVE_MAX_BYTES) });
+  }
+  const zipped = await gzipJson(text);
+  try {
+    return await accountApi<T>("/account/state", { rawBody: zipped, contentType: GZIP_JSON, token, keepalive: Boolean(keepalive && zipped.byteLength < KEEPALIVE_MAX_BYTES) });
+  } catch (error) {
+    // A Worker from before Dec 23, 2026 can't read it (400 / 413): send plain JSON from now on.
+    if (error instanceof AccountError && (error.status === 400 || error.status === 413 || error.status === 415)) {
+      gzipBodies = false;
+      return accountApi<T>("/account/state", { body, token, keepalive: Boolean(keepalive && utf8Bytes(text) < KEEPALIVE_MAX_BYTES) });
+    }
+    throw error;
   }
 }
 

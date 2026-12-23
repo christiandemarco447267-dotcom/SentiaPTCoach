@@ -42,6 +42,7 @@ import { coachLimitFor, coachUsage, takeCoachQuestion, type CoachQuota } from ".
 import { authenticate } from "./auth";
 import { effectivePlan, type PlanId } from "./plans";
 import { callSupport, SUPPORT_EMAIL, validateSupportRequest } from "./support-chat";
+import { trimTrailingSlashes } from "./text";
 
 const quoteLimiter = new MemoryRateLimiter(60, 60_000);
 const eventLimiter = new MemoryRateLimiter(30, 60_000);
@@ -77,7 +78,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
   const cors = corsHeaders(origin, env);
-  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const path = trimTrailingSlashes(url.pathname) || "/";
 
   if (request.method === "OPTIONS") {
     return new Response(null, { status: isAllowedOrigin(origin, env) ? 204 : 403, headers: cors });

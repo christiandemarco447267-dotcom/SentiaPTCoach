@@ -5,6 +5,9 @@ import { bytesEqual, hashPassword, MAX_FAILED_SIGNINS, normalizeEmail, PBKDF2_IT
 import { validatePayload } from "../src/account-state";
 import { ctx, FakeKV, makeEnv, PAGES, RESEND_KEY, resendMock } from "./helpers";
 
+/** Escape every regex metacharacter (backslash included) so a literal string can sit inside a RegExp. */
+const escapeRegExp = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+
 const NOW = Date.UTC(2026, 10, 26, 15, 0, 0);
 
 function req(path: string, init: { method?: string; body?: unknown; token?: string; ip?: string; origin?: string | null } = {}) {
@@ -232,7 +235,7 @@ describe("email verification", () => {
 
   it("uses the app's own address for the link when it's an allowed website (github.io base path)", async () => {
     await call(env, "/auth/signup", { body: { email: "gh@example.com", password: "a long passphrase", linkBase: `${PAGES}/SentiaPTCoach` } });
-    expect(mail.linkOf()).toMatch(new RegExp(`^${PAGES.replace(/[.]/g, "\\.")}/SentiaPTCoach/verify/\\?token=`));
+    expect(mail.linkOf()).toMatch(new RegExp(`^${escapeRegExp(PAGES)}/SentiaPTCoach/verify/\\?token=`));
     resetAccountLimiters();
     await call(env, "/auth/signup", { body: { email: "evil@example.com", password: "a long passphrase", linkBase: "https://evil.example/phish" } });
     expect(mail.linkOf()).toMatch(/^https:\/\/sentiacoach\.com\/verify\//);

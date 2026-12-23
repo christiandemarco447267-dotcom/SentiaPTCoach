@@ -26,6 +26,7 @@ import { MemoryRateLimiter } from "./ratelimit";
 import { effectivePlan, type BillingRecord, type PlanId } from "./plans";
 import { sendRenewalReminder } from "./renewal";
 import { friendDiscountFor, handleReferralEvent, type StripeCall } from "./referrals";
+import { trimTrailingSlashes } from "./text";
 
 const STRIPE_API = "https://api.stripe.com/v1";
 
@@ -156,9 +157,9 @@ async function stripe(env: Env, f: typeof fetch, method: "POST" | "GET" | "DELET
 /** Where Stripe sends the person back to. Only our own sites (never an address from the request body). */
 function returnBase(raw: unknown, env: Env, origin: string | null): string {
   const allowed = ["https://sentiacoach.com", "https://www.sentiacoach.com", "https://christiandemarco447267-dotcom.github.io/SentiaPTCoach"];
-  const fromEnv = (env.SITE_URL ?? "").trim().replace(/\/+$/, "");
+  const fromEnv = trimTrailingSlashes((env.SITE_URL ?? "").trim());
   if (fromEnv) allowed.push(fromEnv);
-  const candidate = typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
+  const candidate = typeof raw === "string" ? trimTrailingSlashes(raw.trim()) : "";
   if (candidate && (allowed.includes(candidate) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(candidate))) return candidate;
   if (origin && allowed.includes(origin)) return origin;
   return fromEnv || "https://sentiacoach.com";

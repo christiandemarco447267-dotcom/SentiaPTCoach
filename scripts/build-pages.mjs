@@ -7,7 +7,8 @@
 // Like CI, the server-only API routes and proxy are moved aside for the build and restored after.
 import { spawnSync } from "node:child_process";
 import { resolvePagesSite } from "./pages-site.mjs";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { withStash } from "./static-stash.mjs";
 import path from "node:path";
 
 const root = process.cwd();
@@ -18,39 +19,20 @@ const site = resolvePagesSite({
   repo: "SentiaPTCoach",
 });
 const base = site.basePath;
-const stash = path.join(root, ".static-build-stash");
-const moves = [
-  ["src/app/api", "api"],
-  ["src/proxy.ts", "proxy.ts"],
-];
-function restore() {
-  for (const [from, name] of moves) {
-    const parked = path.join(stash, name);
-    if (existsSync(parked) && !existsSync(path.join(root, from))) renameSync(parked, path.join(root, from));
-  }
-  rmSync(stash, { recursive: true, force: true });
-}
-restore();
-mkdirSync(stash, { recursive: true });
-for (const [from, name] of moves) if (existsSync(path.join(root, from))) renameSync(path.join(root, from), path.join(stash, name));
-let status = 1;
-try {
-  status =
-    spawnSync("npx", ["next", "build"], {
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        GITHUB_PAGES: "true",
-        PAGES_BASE_PATH: base,
-        NEXT_PUBLIC_BASE_PATH: base,
-        NEXT_PUBLIC_STATIC_EXPORT: "true",
-        ...(site.siteUrl ? { NEXT_PUBLIC_SITE_URL: site.siteUrl } : {}),
-      },
-      shell: process.platform === "win32",
-    }).status ?? 1;
-} finally {
-  restore();
-}
+const status = withStash(root, () =>
+  spawnSync("npx", ["next", "build"], {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      GITHUB_PAGES: "true",
+      PAGES_BASE_PATH: base,
+      NEXT_PUBLIC_BASE_PATH: base,
+      NEXT_PUBLIC_STATIC_EXPORT: "true",
+      ...(site.siteUrl ? { NEXT_PUBLIC_SITE_URL: site.siteUrl } : {}),
+    },
+    shell: process.platform === "win32",
+  }).status ?? 1,
+);
 if (status === 0) {
   writeFileSync(path.join(root, "out", ".nojekyll"), "");
   if (site.domain) writeFileSync(path.join(root, "out", "CNAME"), `${site.domain}\n`);

@@ -8,15 +8,16 @@ import { RemoteNewerError, resetRevision, saveAccountState, fetchAccountState, a
 import { buy, createInitialState, saveProfile, startFresh } from "./storage";
 import { anchorOf, flushOutbox, markLogged, outboxKey, queueNewRecords, queueReset, readOutbox, recordsOf, resetTradeLogCache, tradeLogDeviceKeys } from "./trade-log";
 import type { AppState } from "./types";
+import { workerTestGate } from "./worker-test-gate";
 
 // ---- the Worker, in-process ---------------------------------------------------------------------
 
 type Handle = (req: Request, env: Record<string, unknown>, ctx: unknown, f: typeof fetch, now: number) => Promise<Response>;
 const workerDir = path.resolve(__dirname, "..", "..", "worker", "src");
-// The full Worker needs worker/ dependencies (passkeys); CI installs only the app's. There the
-// end-to-end tests are skipped; the Worker's own suite (worker/test) covers the server side.
+// The full Worker needs worker/ dependencies (passkeys). CI installs them and these tests must run
+// there; only a local run without them may skip (worker-test-gate.ts).
 const workerDeps = existsSync(path.resolve(workerDir, "..", "node_modules", "@simplewebauthn", "server"));
-const withWorker = workerDeps ? {} : { skip: "worker/ dependencies not installed (cd worker && npm ci)" };
+const withWorker = workerTestGate(workerDeps);
 
 class MemKV {
   store = new Map<string, string>();

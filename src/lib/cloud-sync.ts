@@ -11,13 +11,13 @@ export type CloudPayload = {
   state: AppState;
 };
 
-/** Strip `undefined` (Firestore rejects it) and any non-JSON values. */
+/** Strip `undefined` and any non-JSON values before a cloud save. */
 export function toCloudPayload(state: AppState): CloudPayload {
   const plain = JSON.parse(JSON.stringify(state)) as AppState;
   return { schemaVersion: state.version, updatedAt: state.updatedAt, state: plain };
 }
 
-/** Read a Firestore document back into a validated (and migrated) AppState, or null if unusable. */
+/** Read a saved account document back into a validated (and migrated) AppState, or null if unusable. */
 export function fromCloudPayload(data: unknown): AppState | null {
   if (!data || typeof data !== "object" || !("state" in data)) return null;
   return migrateUnknown((data as { state: unknown }).state);

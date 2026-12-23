@@ -1,4 +1,4 @@
-package com.getcapacitor.myapp;
+package com.sentia.papertrading;
 
 import static org.junit.Assert.*;
 
@@ -21,6 +21,7 @@ public class ExampleInstrumentedTest {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
-        assertEquals("com.getcapacitor.app", appContext.getPackageName());
+        // Must match applicationId in android/app/build.gradle and appId in capacitor.config.ts.
+        assertEquals("com.sentia.papertrading", appContext.getPackageName());
     }
 }

@@ -1,4 +1,4 @@
-package com.getcapacitor.myapp;
+package com.sentia.papertrading;
 
 import static org.junit.Assert.*;
 

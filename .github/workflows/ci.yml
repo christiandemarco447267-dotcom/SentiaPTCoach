@@ -27,9 +27,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            worker/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install worker dependencies (the app's recovery tests run the real Worker code)
+        run: npm ci --prefix worker
 
       - name: Typecheck
         run: npm run typecheck
@@ -38,6 +44,9 @@ jobs:
         run: npm run lint
 
       - name: Test
+        # SENTIA_REQUIRE_WORKER_TESTS: a skipped Worker-backed test fails the build instead of passing.
+        env:
+          SENTIA_REQUIRE_WORKER_TESTS: "1"
         run: npm test
 
       - name: Build

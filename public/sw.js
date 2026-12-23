@@ -4,6 +4,8 @@
  *   resolved against this worker's own scope.
  * - Pages (navigations): network first, then the cached copy of that page, then offline.html.
  * - Hashed build files (/_next/static/…): cache first (their URL changes whenever they change).
+ * - Each cache is capped (CACHE_LIMITS); the oldest files are removed first, so files from old releases
+ *   don't pile up on a device.
  * - Other static files (icons, images, manifest): served from cache, refreshed in the background
  *   (stale-while-revalidate), so an updated icon or manifest is picked up on the next visit.
  * - NEVER cached: anything on another origin (the Sentia API: quotes, AI coach, feedback,
@@ -83,7 +85,26 @@ function pushNotice(data, scope) {
   };
 }
 
-if (typeof module !== "undefined") module.exports = { classifyRequest, pushNotice };
+/**
+ * Each cache keeps at most this many files; the oldest are removed first (a cache lists its entries in
+ * the order they were stored, and a refreshed file moves to the end). Old hashed build files from
+ * earlier releases are never asked for again, so they are the first to go.
+ */
+const CACHE_LIMITS = { [SHELL_CACHE]: 60, [ASSET_CACHE]: 200 };
+
+/** Which of `keys` (oldest first) to remove so at most `max` remain. Pure and exported for unit tests. */
+function keysToEvict(keys, max) {
+  return keys.length > max ? keys.slice(0, keys.length - max) : [];
+}
+
+function storeAndTrim(name, req, res) {
+  return caches
+    .open(name)
+    .then((cache) => cache.put(req, res).then(() => cache.keys()).then((keys) => Promise.all(keysToEvict(keys, CACHE_LIMITS[name] || 100).map((k) => cache.delete(k)))))
+    .catch(() => undefined);
+}
+
+if (typeof module !== "undefined") module.exports = { classifyRequest, pushNotice, keysToEvict, CACHE_LIMITS };
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -113,8 +134,7 @@ self.addEventListener("fetch", (event) => {
       fetch(req)
         .then((res) => {
           if (res.ok && res.type === "basic") {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then((c) => c.put(req, copy)).catch(() => undefined);
+            storeAndTrim(SHELL_CACHE, req, res.clone());
           }
           return res;
         })
@@ -130,8 +150,7 @@ self.addEventListener("fetch", (event) => {
     const refresh = () =>
       fetch(req).then((res) => {
         if (res.ok && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(ASSET_CACHE).then((c) => c.put(req, copy)).catch(() => undefined);
+          storeAndTrim(ASSET_CACHE, req, res.clone());
         }
         return res;
       });

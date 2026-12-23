@@ -7,6 +7,7 @@ import { isDecisionTrade } from "@/lib/biases";
 import { downloadText, transactionsCsv } from "@/lib/csv";
 import { formatCurrency, formatNumber, formatRelativeDay } from "@/lib/format";
 import { localDayKey } from "@/lib/market";
+import { journalTrades } from "@/lib/storage";
 import { useApp } from "@/lib/store";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
 import { TradeReviewDialog } from "./trade-journal-dialogs";
@@ -40,14 +41,15 @@ export function JournalView() {
   const { plan, can } = usePlan();
   if (!ready || !state) return <Loading />;
 
-  const trades = state.transactions.filter(isDecisionTrade);
+  // Plans and reviews stay in the journal after their activity entry rolls off the 1,000-entry list.
+  const trades = journalTrades(state).filter(isDecisionTrade);
   const sells = trades.filter((t) => t.type === "sell").reverse();
   const reviewed = sells.filter((t) => t.review);
   const waiting = sells.filter((t) => !t.review);
   const buys = trades.filter((t) => t.type === "buy").reverse();
   const planned = buys.filter((t) => t.plan);
   const avg = reviewed.length ? reviewed.reduce((s, t) => s + (t.review?.rating ?? 0), 0) / reviewed.length : null;
-  const reviewTx = reviewId ? (state.transactions.find((t) => t.id === reviewId) ?? null) : null;
+  const reviewTx = reviewId ? (trades.find((t) => t.id === reviewId) ?? null) : null;
   // Free: the latest 10 of each list, and new reviews until there are 10 journal entries.
   const shownReviews = limitEntries(reviewed, plan);
   const shownPlans = limitEntries(planned, plan);

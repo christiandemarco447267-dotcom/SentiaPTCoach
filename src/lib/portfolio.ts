@@ -2,6 +2,7 @@ import { formatCurrency, formatNumber } from "./format";
 import { nameForSymbol } from "./market";
 import type { AppState, Holding, Quote } from "./types";
 import { LIMITS, normalizeSymbol } from "./validation";
+import { applyBuy, applySell, lifetimeRealized, type Rejection } from "./ledger";
 
 export type HoldingValue = {
   id: string;
@@ -46,19 +47,13 @@ export type AllocationSlice = {
   percent: number;
 };
 
-export function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
-
 /**
- * Share counts and per-share cost basis keep 6 decimals. Rounding them to cents
- * (as money is) loses or invents fractional shares on a sell (1.005 − 1 became
- * 0.01; 0.004 − 0.001 removed the lot) and drifts the average cost, which then
- * skews realized P/L on large positions.
+ * Money rounds to cents; share counts and per-share cost basis keep 6 decimals. Rounding shares
+ * to cents loses or invents fractional shares on a sell (1.005 − 1 became 0.01). Both helpers
+ * live in the shared ledger rules (ledger.ts) so the Worker rounds the same way.
  */
-export function roundQty(value: number): number {
-  return Math.round(value * 1e6) / 1e6;
-}
+export { round2, roundQty } from "./ledger";
+import { round2 } from "./ledger";
 
 export function quoteMap(quotes: Quote[]): Map<string, Quote> {
   const map = new Map<string, Quote>();
@@ -146,15 +141,42 @@ export function allocationSlices(summary: PortfolioSummary): AllocationSlice[] {
   return slices.filter((slice) => slice.value > 0).sort((a, b) => b.value - a.value);
 }
 
-export function realizedPnl(state: AppState): number {
-  return state.transactions.reduce((sum, tx) => sum + (tx.realizedGain ?? 0), 0);
+/** Lifetime realized P/L, including sells that rolled off the 1,000-entry activity list. */
+export function realizedPnl(state: Pick<AppState, "transactions"> & { history?: AppState["history"] }): number {
+  return lifetimeRealized(state.transactions, state.history);
 }
 
 export class TradeError extends Error {}
 
 type TradeResult = { cash: number; holdings: Holding[]; realizedGain: number };
 
-/** Pure buy: merges into an existing lot with weighted-average cost. Throws on insufficient cash. */
+function tradeError(reason: Rejection, symbol: string, state: AppState, input: { shares: number; price: number }): TradeError {
+  if (reason === "insufficient-cash") {
+    const cost = round2(input.shares * input.price);
+    return new TradeError(`Not enough cash. This buy costs ${formatCurrency(cost)} but only ${formatCurrency(state.cash)} is available.`);
+  }
+  if (reason === "no-position") return new TradeError(`You don't hold any ${symbol}.`);
+  if (reason === "insufficient-shares") {
+    const held = state.holdings.find((h) => normalizeSymbol(h.symbol) === symbol)?.shares ?? 0;
+    return new TradeError(`You only hold ${formatNumber(held)} ${symbol}, so you can't sell ${formatNumber(input.shares)}.`);
+  }
+  if (reason === "max-position") return new TradeError("That would exceed the maximum position size.");
+  // The account format allows 200 positions: say so here instead of failing the whole save later.
+  if (reason === "too-many-positions") return new TradeError(`You can hold up to ${LIMITS.maxHoldings} different stocks. Sell one before buying ${symbol}.`);
+  return new TradeError("Enter a positive number of shares.");
+}
+
+function checkInput(input: { shares: number; price: number }) {
+  if (!Number.isFinite(input.shares) || input.shares <= 0) {
+    throw new TradeError("Enter a positive number of shares.");
+  }
+  // A fill at $0 would hand out free shares (buy) or throw them away (sell).
+  if (!Number.isFinite(input.price) || input.price <= 0 || input.price > LIMITS.maxPrice) {
+    throw new TradeError("Enter a price per share above $0.");
+  }
+}
+
+/** Pure buy (shared ledger rules): merges into an existing lot with weighted-average cost. Throws on insufficient cash. */
 export function computeBuy(
   state: AppState,
   input: { symbol: string; shares: number; price: number },
@@ -162,81 +184,23 @@ export function computeBuy(
   newId: () => string,
 ): TradeResult {
   const symbol = normalizeSymbol(input.symbol);
-  if (!Number.isFinite(input.shares) || input.shares <= 0) {
-    throw new TradeError("Enter a positive number of shares.");
-  }
-  // A fill at $0 would hand out free shares (buy) or throw them away (sell).
-  if (!Number.isFinite(input.price) || input.price <= 0 || input.price > LIMITS.maxPrice) {
-    throw new TradeError("Enter a price per share above $0.");
-  }
-  const cost = round2(input.shares * input.price);
-  if (cost > state.cash + 1e-9) {
-    throw new TradeError(`Not enough cash. This buy costs ${formatCurrency(cost)} but only ${formatCurrency(state.cash)} is available.`);
-  }
-
-  const holdings = [...state.holdings];
-  const index = holdings.findIndex((h) => normalizeSymbol(h.symbol) === symbol);
-  if (index >= 0) {
-    const existing = holdings[index];
-    const totalShares = roundQty(existing.shares + input.shares);
-    if (totalShares > LIMITS.maxShares) {
-      throw new TradeError("That would exceed the maximum position size.");
-    }
-    const avgCost = roundQty((existing.shares * existing.avgCost + input.shares * input.price) / totalShares);
-    holdings[index] = { ...existing, shares: totalShares, avgCost, updatedAt: now };
-  } else {
-    // The account format allows 200 positions: say so here instead of failing the whole save later.
-    if (holdings.length >= LIMITS.maxHoldings) {
-      throw new TradeError(`You can hold up to ${LIMITS.maxHoldings} different stocks. Sell one before buying ${symbol}.`);
-    }
-    holdings.push({
-      id: newId(),
-      symbol,
-      name: nameForSymbol(symbol),
-      shares: input.shares,
-      avgCost: roundQty(input.price),
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
-
-  return { cash: round2(state.cash - cost), holdings, realizedGain: 0 };
+  checkInput(input);
+  const r = applyBuy<Holding>(state.cash, state.holdings, { ...input, symbol }, now, (s) => ({ id: newId(), name: nameForSymbol(s), createdAt: now, updatedAt: now }), LIMITS);
+  if (!r.ok) throw tradeError(r.reason, symbol, state, input);
+  return { cash: r.cash, holdings: r.holdings, realizedGain: 0 };
 }
 
-/** Pure sell: reduces/removes a lot and realizes P/L. Throws when shares are insufficient. */
+/** Pure sell (shared ledger rules): reduces/removes a lot and realizes P/L. Throws when shares are insufficient. */
 export function computeSell(
   state: AppState,
   input: { symbol: string; shares: number; price: number },
   now: string,
 ): TradeResult {
   const symbol = normalizeSymbol(input.symbol);
-  if (!Number.isFinite(input.shares) || input.shares <= 0) {
-    throw new TradeError("Enter a positive number of shares.");
-  }
-  // A fill at $0 would hand out free shares (buy) or throw them away (sell).
-  if (!Number.isFinite(input.price) || input.price <= 0 || input.price > LIMITS.maxPrice) {
-    throw new TradeError("Enter a price per share above $0.");
-  }
-  const holdings = [...state.holdings];
-  const index = holdings.findIndex((h) => normalizeSymbol(h.symbol) === symbol);
-  if (index < 0) {
-    throw new TradeError(`You don't hold any ${symbol}.`);
-  }
-  const existing = holdings[index];
-  if (input.shares > existing.shares + 1e-9) {
-    throw new TradeError(`You only hold ${formatNumber(existing.shares)} ${symbol}, so you can't sell ${formatNumber(input.shares)}.`);
-  }
-
-  const proceeds = round2(input.shares * input.price);
-  const realizedGain = round2((input.price - existing.avgCost) * input.shares);
-  const remaining = roundQty(existing.shares - input.shares);
-  if (remaining <= 1e-9) {
-    holdings.splice(index, 1);
-  } else {
-    holdings[index] = { ...existing, shares: remaining, updatedAt: now };
-  }
-
-  return { cash: round2(state.cash + proceeds), holdings, realizedGain };
+  checkInput(input);
+  const r = applySell<Holding>(state.cash, state.holdings, { ...input, symbol }, now, LIMITS.maxPrice);
+  if (!r.ok) throw tradeError(r.reason, symbol, state, input);
+  return { cash: r.cash, holdings: r.holdings, realizedGain: r.realizedGain };
 }
 
 export function portfolioSymbols(state: AppState): string[] {

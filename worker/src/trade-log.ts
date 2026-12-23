@@ -15,11 +15,13 @@
 // Budget (Cloudflare Workers Free: 1,000 KV writes/day): the log key is written only when a
 // batch brings something new, so a trade costs one extra write; other saves cost none.
 
+import { applyLedgerTx, readHistory, rejectionText, rollActivity, round2, type Rejection } from "./ledger-core";
+
 export const LOG_MAX_RECORDS = 3000;
 export const LOG_MAX_BYTES = 2_000_000;
 export const RECORDS_PER_REQUEST = 500;
 
-export type LogKind = "tx" | "order" | "profile" | "reset" | "epoch";
+export type LogKind = "tx" | "order" | "profile" | "reset" | "epoch" | "restore";
 export type LogRecord = { k: LogKind; id: string; at: string; d: Record<string, unknown> };
 export type LogDoc = { v: 1; updatedAt: string; records: LogRecord[] };
 
@@ -31,15 +33,11 @@ const isIso = (v: unknown): v is string => typeof v === "string" && v.length <= 
 const ms = (v: string) => Date.parse(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
-const TX_TYPES = new Set(["buy", "sell", "deposit", "withdraw", "order"]);
+const TX_TYPES = new Set(["buy", "sell", "deposit", "withdraw", "order", "split"]);
 const STARTER_NOTES = new Set(["Starting balance", "Opening position"]);
 const EPOCH_NOTES = new Set(["Starting balance", "Fresh start"]);
 const FRESH_START = "Fresh start";
-const MAX_TX_IN_STATE = 1000;
 const MAX_ORDERS_IN_STATE = 200;
-
-const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
-const roundQty = (v: number) => Math.round(v * 1e6) / 1e6;
 
 function pick(src: Obj, keys: readonly string[]): Obj {
   const out: Obj = {};
@@ -47,7 +45,7 @@ function pick(src: Obj, keys: readonly string[]): Obj {
   return out;
 }
 
-const TX_KEYS = ["id", "type", "symbol", "shares", "price", "amount", "realizedGain", "cashAfter", "note", "mood", "dayChange", "thesisId", "plan", "review", "createdAt"] as const;
+const TX_KEYS = ["id", "type", "symbol", "shares", "price", "amount", "realizedGain", "cashAfter", "note", "mood", "dayChange", "thesisId", "plan", "review", "ratio", "createdAt"] as const;
 const ORDER_KEYS = ["id", "symbol", "side", "type", "shares", "triggerPrice", "status", "createdAt", "updatedAt", "filledAt", "fillPrice", "reason", "plan"] as const;
 const PROFILE_KEYS = ["profileName", "profile", "profileSetupAt", "onboardedAt"] as const;
 
@@ -59,9 +57,10 @@ export function cleanTx(raw: unknown): Obj | null {
   if (typeof tx.type !== "string" || !TX_TYPES.has(tx.type)) return null;
   if (!finite(tx.amount) || tx.amount < 0 || !finite(tx.cashAfter) || tx.cashAfter < 0) return null;
   if (!isIso(tx.createdAt)) return null;
-  for (const k of ["shares", "price", "realizedGain", "dayChange"]) if (tx[k] !== undefined && !finite(tx[k])) return null;
+  for (const k of ["shares", "price", "realizedGain", "dayChange", "ratio"]) if (tx[k] !== undefined && !finite(tx[k])) return null;
   if (tx.symbol !== undefined && (typeof tx.symbol !== "string" || tx.symbol.length > 12)) return null;
-  if ((tx.type === "buy" || tx.type === "sell") && (typeof tx.symbol !== "string" || !finite(tx.shares) || (tx.shares as number) <= 0)) return null;
+  if ((tx.type === "buy" || tx.type === "sell" || tx.type === "split") && (typeof tx.symbol !== "string" || !finite(tx.shares) || (tx.shares as number) <= 0)) return null;
+  if (tx.type === "split" && (!finite(tx.ratio) || (tx.ratio as number) <= 0)) return null;
   if (JSON.stringify(tx).length > 4000) return null;
   return tx;
 }
@@ -110,6 +109,14 @@ export function cleanRecord(raw: unknown): LogRecord | null {
     if (!isObj(d) || typeof d.anchor !== "string" || d.anchor.length > 120 || !isIso(raw.at)) return null;
     const reason = typeof d.reason === "string" ? d.reason.replace(/[^a-z-]/g, "").slice(0, 20) : "reset";
     return { k: "reset", id: `reset:${d.anchor}`, at: raw.at, d: { anchor: d.anchor, reason } };
+  }
+  if (raw.k === "restore") {
+    // The user switched to another saved copy (Settings → other saved copy) on purpose (F54): that
+    // copy may replace the account even from another lineage, and trades logged between its start
+    // (`since`) and the switch (`at`) that it doesn't hold are not merged back into it.
+    if (!isObj(d) || typeof d.anchor !== "string" || d.anchor.length > 120 || !isIso(raw.at) || !isIso(d.since)) return null;
+    if (ms(d.since) > ms(raw.at)) return null;
+    return { k: "restore", id: `restore:${raw.at}:${d.anchor}`.slice(0, 200), at: raw.at, d: { anchor: d.anchor, since: d.since } };
   }
   return null;
 }
@@ -176,6 +183,13 @@ export function parseLog(raw: string | null): LogDoc | null {
   }
 }
 
+/** The log's updatedAt, read off the start of its JSON without parsing the whole document (null = no log). */
+export function logStamp(raw: string | null): string | null {
+  if (!raw) return null;
+  const m = /"updatedAt":"([^"]{1,40})"/.exec(raw.slice(0, 120));
+  return m ? (m[1] as string) : null;
+}
+
 export async function readLog(kv: KVNamespace, uid: string): Promise<LogDoc | null> {
   return parseLog(await kv.get(logKey(uid)));
 }
@@ -226,7 +240,7 @@ export function appendRecords(doc: LogDoc, records: LogRecord[], now: number): n
       changed += 1;
       continue;
     }
-    if (rec.k === "reset" || rec.k === "profile") continue;
+    if (rec.k === "reset" || rec.k === "profile" || rec.k === "restore") continue;
     // Same trade id: keep the first version, plus any field added later (e.g. a review).
     const merged = rec.k === "tx" ? (cleanTx({ ...prev.d, ...rec.d }) ?? prev.d) : rec.d;
     if (JSON.stringify(prev.d) === JSON.stringify(merged)) continue;
@@ -246,7 +260,7 @@ function trimLog(doc: LogDoc) {
   if (!over()) return;
   const ep = currentEpoch(doc);
   const cut = ep ? ms(ep.at) : Number.POSITIVE_INFINITY;
-  const keepAlways = (r: LogRecord) => r.k === "epoch" || r.k === "reset" || r.k === "profile";
+  const keepAlways = (r: LogRecord) => r.k === "epoch" || r.k === "reset" || r.k === "profile" || r.k === "restore";
   const old = doc.records.filter((r) => !keepAlways(r) && ms(r.at) < cut).sort((a, b) => ms(a.at) - ms(b.at));
   const drop = new Set<string>();
   for (const r of old) {
@@ -298,8 +312,14 @@ export function judgeSnapshot(state: Obj, doc: LogDoc | null): Verdict {
     if (txs.some((t) => current.has(`tx:${String(t.id)}`))) return { kind: "same" };
   }
   if (doc.records.some((r) => r.k === "reset" && r.d.anchor === anchor)) return { kind: "new-epoch", reason: "reset" };
-  if (epochIn && epochIn.note === FRESH_START && !loggedTx.has(`tx:${String(epochIn.id)}`) && ms(epochIn.createdAt as string) >= ms(ep.at)) {
-    return { kind: "new-epoch", reason: "fresh-start" };
+  if (doc.records.some((r) => r.k === "restore" && r.d.anchor === anchor)) return { kind: "new-epoch", reason: "restore" };
+  if (epochIn && epochIn.note === FRESH_START) {
+    const at = ms(epochIn.createdAt as string);
+    // A Start fresh made after the account switched to its current history. Its deposit is usually
+    // already in the log (the app sends records before the copy), which once made it look like an
+    // older history and got the fresh start reverted (found Dec 23, 2026 with F54).
+    const switched = ep.d.reason === "restore";
+    if ((!loggedTx.has(`tx:${String(epochIn.id)}`) && at >= ms(ep.at)) || at > adoptedAt(ep) || (!switched && at > ms(ep.at))) return { kind: "new-epoch", reason: "fresh-start" };
   }
   // Nothing of the user's in the account yet (an untouched starter demo): any copy may replace it.
   if (!hasOwnProgressInLog(doc, ms(ep.at))) return { kind: "new-epoch", reason: "replaced-untouched" };
@@ -309,37 +329,19 @@ export function judgeSnapshot(state: Obj, doc: LogDoc | null): Verdict {
 
 // ---- merging logged records back into a snapshot ----------------------------------------------
 
-export type MergeResult = { state: Obj; changed: boolean; addedTx: number; addedOrders: number; restoredProfile: boolean };
+export type MergeResult = { state: Obj; changed: boolean; addedTx: number; addedOrders: number; restoredProfile: boolean; voidedTx?: number };
 
-function applyTx(cash: number, holdings: Obj[], tx: Obj, newId: () => string): number {
-  const amount = finite(tx.amount) ? tx.amount : 0;
-  if (tx.type === "deposit") return round2(cash + amount);
-  if (tx.type === "withdraw") return round2(cash - amount);
-  if (tx.type !== "buy" && tx.type !== "sell") return cash;
-  const symbol = String(tx.symbol ?? "").toUpperCase();
-  const shares = finite(tx.shares) ? tx.shares : 0;
-  const price = finite(tx.price) ? tx.price : shares > 0 ? amount / shares : 0;
-  const i = holdings.findIndex((h) => String(h.symbol ?? "").toUpperCase() === symbol);
-  const at = tx.createdAt as string;
-  if (tx.type === "buy") {
-    if (i >= 0) {
-      const h = holdings[i] as Obj;
-      const prevShares = finite(h.shares) ? h.shares : 0;
-      const prevCost = finite(h.avgCost) ? h.avgCost : 0;
-      const total = roundQty(prevShares + shares);
-      holdings[i] = { ...h, shares: total, avgCost: total > 0 ? roundQty((prevShares * prevCost + shares * price) / total) : prevCost, updatedAt: at };
-    } else if (shares > 0) {
-      holdings.push({ id: newId(), symbol, name: symbol, shares, avgCost: roundQty(price), ...(typeof tx.thesisId === "string" ? { thesisId: tx.thesisId } : {}), createdAt: at, updatedAt: at });
-    }
-    return round2(cash - amount);
-  }
-  if (i >= 0) {
-    const h = holdings[i] as Obj;
-    const remaining = roundQty((finite(h.shares) ? h.shares : 0) - shares);
-    if (remaining <= 1e-9) holdings.splice(i, 1);
-    else holdings[i] = { ...h, shares: remaining, updatedAt: at };
-  }
-  return round2(cash + amount);
+const stripUndefined = (o: Obj): Obj => {
+  const out: Obj = {};
+  for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
+  return out;
+};
+
+/** A trade from the log that is no longer possible is kept as an informational entry that moves nothing. */
+function voidedTx(tx: Obj, reason: Rejection, cash: number): Obj {
+  const what = tx.type === "sell" ? "sale" : tx.type === "buy" ? "purchase" : tx.type === "withdraw" ? "withdrawal" : String(tx.type);
+  const note = `A ${what} from another device wasn't applied: ${rejectionText(reason)}.`.slice(0, 200);
+  return { ...tx, type: "order", amount: 0, cashAfter: Math.max(0, cash), note, realizedGain: undefined };
 }
 
 const byTime = (a: Obj, b: Obj) => ms(String(a.createdAt)) - ms(String(b.createdAt));
@@ -362,21 +364,42 @@ export function mergeLogIntoState(state: Obj, doc: LogDoc | null, now: number, n
   let since = ep && isIso(ep.createdAt) ? ms(ep.createdAt as string) : logEpoch ? ms(logEpoch.at) : Number.NEGATIVE_INFINITY;
   if (!ep && txs.length) since = Math.max(since, Math.min(...txs.map((t) => (isIso(t.createdAt) ? ms(t.createdAt) : Number.POSITIVE_INFINITY))));
   const have = new Set(txs.map((t) => String(t.id)));
+  // Trades the user deliberately rewound past by switching to another saved copy (F54).
+  const windows = doc.records.filter((r) => r.k === "restore").map((r) => [ms(String(r.d.since)), ms(r.at)] as const);
+  const rewound = (at: number) => windows.some(([from, to]) => at >= from && at <= to);
   const missing = doc.records
-    .filter((r) => r.k === "tx" && ms(r.at) >= since && !have.has(String(r.d.id)))
+    .filter((r) => r.k === "tx" && ms(r.at) >= since && !have.has(String(r.d.id)) && !rewound(ms(r.at)))
     .map((r) => r.d)
     .sort(byTime);
 
   const next: Obj = { ...state };
   let changed = false;
+  let voided = 0;
   if (missing.length && Array.isArray(state.transactions)) {
-    const holdings = Array.isArray(state.holdings) ? (state.holdings as Obj[]).map((h) => ({ ...h })) : [];
+    // Each missing entry is replayed with the shared ledger rules (ledger-core.ts): a sale of shares
+    // this copy no longer holds, or a buy with cash it no longer has, is not applied (it becomes an
+    // informational entry), so two devices acting on the same share can never create money (F45).
+    let holdings = Array.isArray(state.holdings) ? (state.holdings as Obj[]).map((h) => ({ ...h })) : [];
     let cash = finite(state.cash) ? state.cash : 0;
-    for (const tx of missing) cash = applyTx(cash, holdings, tx, newId);
+    const added: Obj[] = [];
+    for (const tx of missing) {
+      const r = applyLedgerTx<Obj>(cash, holdings, tx, (symbol) => ({ id: newId(), name: symbol, ...(typeof tx.thesisId === "string" ? { thesisId: tx.thesisId } : {}), createdAt: tx.createdAt, updatedAt: tx.createdAt }));
+      if (r.ok) {
+        cash = r.cash;
+        holdings = r.holdings;
+        added.push(tx);
+      } else {
+        voided += 1;
+        added.push(stripUndefined(voidedTx(tx, r.reason, cash)));
+      }
+    }
     next.cash = Math.max(0, round2(cash));
     next.holdings = holdings;
-    const merged = [...txs, ...missing].sort(byTime);
-    next.transactions = merged.slice(Math.max(0, merged.length - MAX_TX_IN_STATE));
+    const merged = [...txs, ...added].sort(byTime);
+    // Past 1,000 entries the oldest roll into the account's history (lifetime P/L, journal), as in the app.
+    const rolled = rollActivity(merged, readHistory(state.history));
+    next.transactions = rolled.transactions;
+    if (rolled.transactions !== merged) next.history = rolled.history;
     changed = true;
   }
 
@@ -385,7 +408,7 @@ export function mergeLogIntoState(state: Obj, doc: LogDoc | null, now: number, n
     const orders = orderList(state).map((o) => ({ ...o }));
     const pos = new Map(orders.map((o, i) => [String(o.id), i]));
     for (const r of doc.records) {
-      if (r.k !== "order" || ms(String(r.d.createdAt)) < since) continue;
+      if (r.k !== "order" || ms(String(r.d.createdAt)) < since || rewound(ms(String(r.d.createdAt)))) continue;
       const i = pos.get(String(r.d.id));
       if (i === undefined) {
         pos.set(String(r.d.id), orders.length);
@@ -416,7 +439,7 @@ export function mergeLogIntoState(state: Obj, doc: LogDoc | null, now: number, n
   if (!changed) return none;
   const stamp = new Date(Math.max(now, ms(String(state.updatedAt)) + 1)).toISOString();
   next.updatedAt = stamp;
-  return { state: next, changed, addedTx: missing.length, addedOrders, restoredProfile };
+  return { state: next, changed, addedTx: missing.length - voided, addedOrders, restoredProfile, ...(voided ? { voidedTx: voided } : {}) };
 }
 
 // ---- a save, end to end ----------------------------------------------------------------------

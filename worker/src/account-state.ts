@@ -11,10 +11,14 @@
 // KV is eventually consistent across locations (up to ~60 s), so this is a strong guard
 // for the common case, not a distributed lock.
 
-export const STATE_MAX_BYTES = 1_000_000;
+import { SYNC_MAX_BYTES } from "./ledger-core";
+
+/** Shared with the app (ledger-core.ts), which fits its saves under it. */
+export const STATE_MAX_BYTES = SYNC_MAX_BYTES;
 
 export type StatePayload = { schemaVersion: number; updatedAt: string; state: Record<string, unknown>; extras?: Record<string, unknown> };
-export type StateRecord = { revision: number; updatedAt: string; savedAt: string; payload: StatePayload };
+/** `w`: a random tag of the write that stored this copy (checked after writing, F05). */
+export type StateRecord = { revision: number; updatedAt: string; savedAt: string; payload: StatePayload; w?: string };
 export type BackupRecord = { updatedAt: string; savedAt: string; reason: string; payload: StatePayload };
 
 const stateKey = (uid: string) => `acct:state:${uid}`;
@@ -68,8 +72,15 @@ export async function saveState(
     if (!force) return { ok: false, conflict: existing };
     await writeBackup(kv, uid, existing.payload, "replaced-by-newer-device", now);
   }
-  const record: StateRecord = { revision: currentRevision + 1, updatedAt: payload.updatedAt, savedAt: new Date(now).toISOString(), payload };
+  const w = crypto.randomUUID();
+  const record: StateRecord = { revision: currentRevision + 1, updatedAt: payload.updatedAt, savedAt: new Date(now).toISOString(), payload, w };
   await kv.put(stateKey(uid), JSON.stringify(record));
+  // Two devices can both read revision N and both write N+1; the later write wins in KV. Read it
+  // back: if another save landed on top of this one, this device is told (409 + that copy) instead
+  // of "saved", so it backs up or merges its change rather than losing it silently (F05). KV has
+  // no compare-and-set, so this narrows the race to the read-back window; it is not a lock.
+  const stored = await readState(kv, uid);
+  if (stored && stored.w !== undefined && stored.w !== w) return { ok: false, conflict: stored };
   return { ok: true, revision: record.revision, savedAt: record.savedAt };
 }
 

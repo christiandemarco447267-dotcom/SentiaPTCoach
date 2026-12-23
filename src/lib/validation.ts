@@ -16,6 +16,7 @@ export const LIMITS = {
   maxTheses: 100,
   maxCheckIns: 365,
   maxTransactions: 1000,
+  maxJournal: 1000,
   maxWatchlist: 50,
   maxAlerts: 100,
   maxOrders: 200,

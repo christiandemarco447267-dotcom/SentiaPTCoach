@@ -39,7 +39,7 @@ import { assetPath } from "./asset";
 import { celebrate } from "./celebrate";
 import { formatCurrency, formatNumber, formatPercent } from "./format";
 import { processMarketTick, type TickResult } from "./market-tick";
-import { summarizePortfolio, type PortfolioSummary } from "./portfolio";
+import { portfolioSymbols, summarizePortfolio, type PortfolioSummary } from "./portfolio";
 import * as mutations from "./storage";
 import { createInitialState, LEGACY_STORAGE_KEYS, parseStoredState, serializeState, STORAGE_KEY, UNREADABLE_BACKUP_KEY } from "./storage";
 import {
@@ -72,11 +72,12 @@ import {
   RemoteNewerError,
   resetRevision,
   saveAccountState,
+  sameContent,
   saveBackup,
   writePending,
 } from "./account-sync";
 import { AccountError, currentToken, getSessionSnapshot, isNetworkError } from "./sentia-accounts";
-import { flushOutbox, markLogged, queueNewRecords, queueReset } from "./trade-log";
+import { flushOutbox, markLogged, queueNewRecords, queueReset, queueRestore } from "./trade-log";
 
 // ---- Market config ---------------------------------------------------------
 
@@ -291,11 +292,28 @@ function setSync(next: Omit<SyncState, "mode">) {
   emit();
 }
 
+/**
+ * True while the device's saved guest data couldn't be read and couldn't be backed up either:
+ * nothing is written over it, so the only copy is never destroyed (F09).
+ */
+let guestWritesBlocked = false;
+let localSaveWarned = false;
+
 function persistLocal(state: AppState) {
+  if (guestWritesBlocked) return;
   try {
     localStorage.setItem(STORAGE_KEY, serializeState(state));
+    localSaveWarned = false;
   } catch {
-    // Storage may be unavailable (private mode / quota). State still works in-memory.
+    // Storage may be unavailable (private mode / quota). State still works in-memory; say so once (F09).
+    if (!localSaveWarned) {
+      localSaveWarned = true;
+      pushToast({
+        title: "Changes aren't being saved on this device",
+        body: "This browser didn't let Sentia save (storage full or blocked). Your changes stay until you close this tab. Free up space, or sign in to save to your account.",
+        tone: "loss",
+      });
+    }
   }
 }
 
@@ -348,19 +366,28 @@ function readStoredRaw(): string | null {
  * fresh demo replaces it, so it is never silently destroyed.
  */
 function loadGuestState(raw: string | null): AppState {
+  guestWritesBlocked = false;
   if (!raw) return createInitialState();
   const parsed = parseStoredState(raw);
   if (parsed) return parsed;
+  let backedUp = false;
   try {
     localStorage.setItem(UNREADABLE_BACKUP_KEY, raw);
+    backedUp = localStorage.getItem(UNREADABLE_BACKUP_KEY) === raw;
   } catch {
-    // Quota/private mode: nothing more we can do.
+    backedUp = false;
   }
-  pushToast({
-    title: "Saved data couldn't be read",
-    body: "Sentia started a fresh demo workspace. Your previous data was kept as a backup on this device.",
-    tone: "loss",
-  });
+  // Without a backup the unreadable data stays where it is and this session doesn't write over it.
+  guestWritesBlocked = !backedUp;
+  pushToast(
+    backedUp
+      ? { title: "Saved data couldn't be read", body: "Sentia started a fresh demo workspace. Your previous data was kept as a backup on this device.", tone: "loss" }
+      : {
+          title: "Saved data couldn't be read",
+          body: "This device has no room to back it up, so Sentia left it untouched and won't save changes made now. Free up storage space and reload.",
+          tone: "loss",
+        },
+  );
   return createInitialState();
 }
 
@@ -431,6 +458,9 @@ function whenOnline(gen: number, fn: () => void) {
 function activateSentia(uid: string, gen: number) {
   const store = accountStorage();
   let lastSaved: AppState | null = null;
+  let retryAttempt = 0;
+  /** 30 s, 60 s, 2 min … capped at 10 min (reset by a successful save). */
+  const nextRetryDelay = () => Math.min(ACCOUNT_RETRY_MS * 2 ** retryAttempt++, 10 * 60_000);
   saver = createDebouncedSaver<AppState>(
     async (state) => {
       await flushOutbox(uid, currentToken(), store, { keepalive: exiting });
@@ -442,6 +472,7 @@ function activateSentia(uid: string, gen: number) {
       onStart: () => gen === generation && setSync({ status: online() ? "saving" : "offline" }),
       onSuccess: () => {
         if (gen !== generation) return;
+        retryAttempt = 0;
         if (lastSaved) clearPendingIfSaved(store, uid, lastSaved);
         if (carriedGuest) {
           // The demo workspace now lives in the account: take it off the device so signing out
@@ -475,14 +506,18 @@ function activateSentia(uid: string, gen: number) {
           }
           return;
         }
+        const retry = () => {
+          if (gen === generation && current && !cloudWritesBlocked && !saver?.pending()) {
+            saver?.schedule(current);
+            void saver?.flush();
+          }
+        };
         if (isNetworkError(error) || !online()) {
           setSync({ status: "offline" });
-          whenOnline(gen, () => {
-            if (current && !cloudWritesBlocked) {
-              saver?.schedule(current);
-              void saver?.flush();
-            }
-          });
+          // Back online, or the service is reachable again while the phone stayed online (F08):
+          // whichever comes first. The timer backs off so a long outage doesn't drain the battery.
+          whenOnline(gen, retry);
+          sentiaTimers.push(setTimeout(retry, nextRetryDelay()));
           return;
         }
         if (error instanceof AccountError && error.status === 401) {
@@ -490,11 +525,10 @@ function activateSentia(uid: string, gen: number) {
           return;
         }
         setSync({ status: "error", error: error instanceof Error ? error.message : "Couldn't save to your account. We'll try again shortly." });
-        sentiaTimers.push(
-          setTimeout(() => {
-            if (gen === generation && current && !cloudWritesBlocked) saver?.schedule(current);
-          }, ACCOUNT_RETRY_MS),
-        );
+        // A save the server will refuse again as it is (too large, invalid) isn't re-sent on a timer;
+        // the next change tries again (F08). Others retry with a growing delay.
+        if (error instanceof AccountError && (error.status === 413 || error.status === 400)) return;
+        sentiaTimers.push(setTimeout(retry, nextRetryDelay()));
       },
     },
   );
@@ -506,9 +540,15 @@ function activateSentia(uid: string, gen: number) {
         .then((remote) => {
           if (gen !== generation || !remote?.state || saver?.pending()) return;
           if (isRemoteNewer(remote.state, current)) {
-            adoptRevision(uid, remote.revision);
+            adoptRevision(uid, remote.revision, remote.logAt);
             applyExtras(remote.payload, uid, browserLocal());
             current = remote.state;
+            emit();
+          } else if (sameContent(remote.state, current)) {
+            // Only the coach conversation changed on another device (it isn't part of the portfolio's
+            // time stamp): take the newer chat and the save number, keep the portfolio (F10).
+            adoptRevision(uid, remote.revision, remote.logAt);
+            applyExtras(remote.payload, uid, browserLocal());
             emit();
           }
         })
@@ -662,8 +702,11 @@ export function requestAccountSave(): void {
 export async function restoreAccountBackup(backup: AppState): Promise<void> {
   if (mode?.kind !== "cloud" || mode.backend !== "sentia" || !current) throw new Error("Sign in to restore a backup.");
   await saveBackup(current, mode.uid, currentToken(), "swapped-out", browserLocal());
+  const next = { ...backup, updatedAt: new Date().toISOString() };
+  // A deliberate switch: the server accepts this copy as it is, without merging back later trades (F54).
+  queueRestore(accountStorage(), mode.uid, next, next.updatedAt);
   markUrgent();
-  setCurrent({ ...backup, updatedAt: new Date().toISOString() });
+  setCurrent(next);
 }
 
 /** Drop the in-memory account (after sign-out) so nothing leaks to the next session. */
@@ -692,6 +735,28 @@ function mutate(fn: (state: AppState) => AppState) {
   markUrgent();
   setCurrent(parsed.data);
   celebrateThesisWins(prev, parsed.data);
+}
+
+/**
+ * F38: apply recent stock splits to positions held on their date (at most every 12 hours per
+ * device), so a split-adjusted price never reads as a loss. Loaded on demand (splits.ts).
+ */
+async function checkSplits(): Promise<void> {
+  if (!current?.holdings.length || !apiConfigured()) return;
+  const splits = await import("./splits");
+  if (!splits.splitCheckDue()) return;
+  const events = await splits.fetchSplits(current.holdings.map((h) => h.symbol));
+  if (!events) return;
+  splits.markSplitCheck();
+  if (!current || (mode?.kind === "cloud" && cloudWritesBlocked)) return;
+  const result = splits.applySplitEvents(current, events);
+  if (!result.applied.length) return;
+  const parsed = AppStateSchema.safeParse(result.state);
+  if (!parsed.success) return;
+  setCurrent(parsed.data);
+  for (const e of result.applied) {
+    pushToast({ title: `${e.symbol} split ${e.label}`, body: "Your shares and cost per share were adjusted. Your total cost didn't change.", tone: "info" });
+  }
 }
 
 /** Advance the Time Machine; records the result and celebrates beating SPY at the end. */
@@ -913,6 +978,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   const serverKey = requestSymbols(state, MAX_REQUEST_SYMBOLS, extraSymbols).join(",");
   const liveKey = requestSymbols(state, MAX_LIVE_SYMBOLS, extraSymbols).join(",");
   const allSymbolsKey = requestSymbols(state, Number.POSITIVE_INFINITY, extraSymbols).join(",");
+  const heldKey = state ? portfolioSymbols(state).sort().join(",") : "";
 
   // setState lives inside the promise callbacks (not synchronously in an effect),
   // which is the pattern React recommends for syncing with an external system.
@@ -1079,6 +1145,13 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       if (quoteChannel === channel) quoteChannel = null;
     };
   }, [hasState, publishLive]);
+
+  // Stock splits for held positions (F38): checked a few seconds after the account loads.
+  useEffect(() => {
+    if (!hasState || !heldKey) return;
+    const t = setTimeout(() => void checkSplits().catch(() => undefined), 4000);
+    return () => clearTimeout(t);
+  }, [hasState, heldKey]);
 
   // Instant prices on open: show the last real prices saved on this device (labelled delayed)
   // until the first live answer replaces them. Never runs once any answer has arrived.

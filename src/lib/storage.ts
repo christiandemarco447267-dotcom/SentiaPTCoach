@@ -11,6 +11,7 @@ import {
   SCHEMA_VERSION,
   Thesis,
   Transaction,
+  type LedgerHistory,
   type Mood,
   type Settings,
   type TradePlan,
@@ -18,6 +19,7 @@ import {
 } from "./types";
 import { LIMITS } from "./validation";
 import { cleanPicks } from "./multi-pick";
+import { emptyHistory, rollActivity } from "./ledger";
 
 export const STORAGE_KEY = "sentia.state.v2";
 // Older keys read as a fallback so data from before the rebrand isn't lost.
@@ -151,6 +153,7 @@ export function createInitialState(): AppState {
     holdings,
     theses,
     transactions,
+    history: emptyHistory() as LedgerHistory,
     watchlist: [],
     alerts: [],
     orders: [],
@@ -168,17 +171,19 @@ export function createInitialState(): AppState {
   };
 }
 
-/** Stamp updatedAt after every mutation. */
+/**
+ * Stamp updatedAt after every mutation. This is also the one place the activity list is kept to
+ * its 1,000 entries: older ones roll into `history` (lifetime P/L, net cash moves, and their plans
+ * and reviews for the journal) instead of disappearing (ledger.ts rollActivity).
+ */
 export function commit(state: AppState): AppState {
-  return { ...state, updatedAt: nowIso() };
+  const rolled = rollActivity(state.transactions, state.history ?? emptyHistory(), LIMITS.maxTransactions, LIMITS.maxJournal);
+  return { ...state, transactions: rolled.transactions, history: rolled.history as LedgerHistory, updatedAt: nowIso() };
 }
 
+/** Append an activity entry (commit() rolls the oldest off past 1,000, into `history`). */
 export function pushTransaction(transactions: Transaction[], tx: Transaction): Transaction[] {
-  const next = [...transactions, tx];
-  if (next.length > LIMITS.maxTransactions) {
-    return next.slice(next.length - LIMITS.maxTransactions);
-  }
-  return next;
+  return [...transactions, tx];
 }
 
 // ---- Cash ----------------------------------------------------------------
@@ -414,12 +419,20 @@ export function updateSettings(state: AppState, patch: Partial<Settings>): AppSt
 
 /** Rate a closed trade 1–5 and note a lesson. Only sells can be reviewed; re-reviewing replaces the old review. */
 export function reviewTrade(state: AppState, txId: string, input: { rating: number; lesson?: string }): AppState {
-  const tx = state.transactions.find((t) => t.id === txId);
+  // A reviewed sell that rolled off the activity list lives on in the journal (history.journal).
+  const tx = state.transactions.find((t) => t.id === txId) ?? state.history.journal.find((t) => t.id === txId);
   if (!tx || tx.type !== "sell") throw new Error("Only a completed sell can be reviewed.");
   const rating = Math.round(input.rating);
   if (!Number.isFinite(rating) || rating < 1 || rating > 5) throw new Error("Pick a rating from 1 to 5.");
   const review = { rating, lesson: (input.lesson ?? "").trim().slice(0, 500), reviewedAt: nowIso() };
-  return commit({ ...state, transactions: state.transactions.map((t) => (t.id === txId ? { ...t, review } : t)) });
+  const add = (t: Transaction) => (t.id === txId ? { ...t, review } : t);
+  return commit({ ...state, transactions: state.transactions.map(add), history: { ...state.history, journal: state.history.journal.map(add) } });
+}
+
+/** Every trade the journal can show: entries kept after rolling off the activity list, then the list itself (oldest first). */
+export function journalTrades(state: Pick<AppState, "transactions" | "history">): Transaction[] {
+  const live = new Set(state.transactions.map((t) => t.id));
+  return [...state.history.journal.filter((t) => !live.has(t.id)), ...state.transactions];
 }
 
 /** v6: set the practice goals (up to 3; extras and duplicates are dropped). */
@@ -483,6 +496,7 @@ export function startFresh(state: AppState, cash: number = freshStartCash(state)
     holdings: [],
     theses: [],
     transactions: [deposit],
+    history: emptyHistory() as LedgerHistory,
     orders: [],
     snapshots: [],
     reports: [],

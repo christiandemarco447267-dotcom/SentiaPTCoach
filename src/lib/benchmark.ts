@@ -30,14 +30,56 @@ export function netFlowSince(transactions: Transaction[], sinceIso: string | nul
   return round2(flow);
 }
 
+/** One period's growth from the flows (deposits/withdrawals are removed so cash added isn't a gain). */
+function periodGrowth(prev: PerfSnapshot, cur: PerfSnapshot): number | null {
+  const growth = prev.value > 0 ? (cur.value - cur.flow) / prev.value : 1;
+  // A non-positive ratio can only come from inconsistent data; never let it wreck the index.
+  return Number.isFinite(growth) && growth > 0 ? growth : null;
+}
+
 /**
- * Keep history bounded without losing its shape: when over the cap, thin the
- * older half by dropping every other point (the very first point, the "account
- * start" anchor, is always kept). A dropped point's cash flow is carried into
- * the next kept point so the time-weighted index stays consistent.
+ * Growth from `prev` to `cur`: the ratio of their saved time-weighted index when both carry one
+ * (exact even after the points between them were thinned out), else computed from the flows.
+ */
+function growthBetween(prev: PerfSnapshot, cur: PerfSnapshot): number | null {
+  if (prev.idx && cur.idx && snapshotFeed(prev) === snapshotFeed(cur)) return cur.idx / prev.idx;
+  return periodGrowth(prev, cur);
+}
+
+/** Give every snapshot its time-weighted index (kept ones untouched), chained from the first. */
+export function withIndex(snapshots: PerfSnapshot[]): PerfSnapshot[] {
+  if (snapshots.every((p) => p.idx)) return snapshots;
+  const out: PerfSnapshot[] = [];
+  for (let i = 0; i < snapshots.length; i += 1) {
+    const cur = snapshots[i];
+    if (cur.idx) {
+      out.push(cur);
+      continue;
+    }
+    const prev = out[i - 1];
+    if (!prev || snapshotFeed(prev) !== snapshotFeed(cur)) {
+      out.push({ ...cur, idx: 100 });
+      continue;
+    }
+    const g = periodGrowth(prev, cur) ?? 1;
+    out.push({ ...cur, idx: (prev.idx ?? 100) * g });
+  }
+  return out;
+}
+
+/**
+ * Keep history bounded without changing what it says. Points of an earlier price feed go first
+ * (charts only show the current feed's run, so they can't come back); then the older half of the
+ * current run is thinned by dropping every other point, its first point always kept. Each point
+ * keeps its time-weighted index (`idx`), so a return measured across a thinned stretch stays the
+ * same (F02: a deposit no longer looks like it was invested earlier). A dropped point's cash flow
+ * is still carried into the next kept point for anything that reads flows.
  */
 export function capSnapshots(snapshots: PerfSnapshot[], max: number = LIMITS.maxSnapshots): PerfSnapshot[] {
-  let list = snapshots;
+  if (snapshots.length <= max) return snapshots;
+  let list = withIndex(snapshots);
+  const current = feedSegment(list);
+  if (current.length < list.length) list = current;
   while (list.length > max) {
     const half = Math.max(2, Math.floor(list.length / 2));
     const out: PerfSnapshot[] = [list[0]];
@@ -122,6 +164,10 @@ export function maybeRecordSnapshot(state: AppState, quotes: Quote[], now: numbe
     flow: last && sameFeed ? netFlowSince(state.transactions, last.t) : 0,
     src: feed,
   };
+  // Its time-weighted index, chained from the previous point (100 at the start of a feed run).
+  const prevIdx = last && sameFeed ? (withIndex(state.snapshots)[state.snapshots.length - 1]?.idx ?? 100) : null;
+  const growth = last && sameFeed ? (periodGrowth(last, snapshot) ?? 1) : 1;
+  snapshot.idx = prevIdx === null ? 100 : prevIdx * growth;
   return commit({ ...state, snapshots: capSnapshots([...state.snapshots, snapshot]) });
 }
 
@@ -146,12 +192,9 @@ export function benchmarkSeries(snapshots: PerfSnapshot[], live?: PerfSnapshot |
   const points: BenchmarkPoint[] = [{ t: first.t, portfolio: 100, spy: 100 }];
   let index = 100;
   for (let i = 1; i < all.length; i += 1) {
-    const prev = all[i - 1];
-    const cur = all[i];
-    const growth = prev.value > 0 ? (cur.value - cur.flow) / prev.value : 1;
-    // A non-positive ratio can only come from inconsistent data; never let it wreck the index.
-    if (Number.isFinite(growth) && growth > 0) index *= growth;
-    points.push({ t: cur.t, portfolio: index, spy: (cur.spy / first.spy) * 100 });
+    const growth = growthBetween(all[i - 1], all[i]);
+    if (growth !== null) index *= growth;
+    points.push({ t: all[i].t, portfolio: index, spy: (all[i].spy / first.spy) * 100 });
   }
   return points;
 }
@@ -317,27 +360,34 @@ export function priceObservations(transactions: Transaction[], quotes: Quote[], 
   return map;
 }
 
-/** Linear interpolation between observations; flat outside the observed range. */
+/** Linear interpolation between observations; flat outside the observed range (binary search). */
 export function estimatePrice(obs: PriceObs[] | undefined, t: number): number | null {
   if (!obs || obs.length === 0) return null;
   if (t <= obs[0].t) return obs[0].price;
   const last = obs[obs.length - 1];
   if (t >= last.t) return last.price;
-  for (let i = 1; i < obs.length; i += 1) {
-    const b = obs[i];
-    if (t <= b.t) {
-      const a = obs[i - 1];
-      const span = b.t - a.t;
-      return span > 0 ? a.price + ((b.price - a.price) * (t - a.t)) / span : b.price;
-    }
+  // First observation at or after t.
+  let lo = 1;
+  let hi = obs.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (obs[mid].t >= t) hi = mid;
+    else lo = mid + 1;
   }
-  return last.price;
+  const a = obs[lo - 1];
+  const b = obs[lo];
+  const span = b.t - a.t;
+  return span > 0 ? a.price + ((b.price - a.price) * (t - a.t)) / span : b.price;
 }
 
 /**
  * Ghost index aligned to benchmarkSeries(snapshots, live): one value per point,
  * 100 at the first point. Returns null when there are no sells (the ghost would
  * equal your line).
+ *
+ * One pass over the points in time order (F26): sells are added to running per-symbol totals as
+ * their time is reached, so each point costs one price lookup per sold symbol instead of a scan of
+ * every sell and every observation.
  */
 export function neverSoldIndex(
   snapshots: PerfSnapshot[],
@@ -346,21 +396,29 @@ export function neverSoldIndex(
   live: PerfSnapshot | null | undefined,
   now: number,
 ): number[] | null {
-  const sells = transactions.filter((tx) => tx.type === "sell" && tx.symbol && tx.shares && tx.price !== undefined);
+  const sells = transactions
+    .filter((tx) => tx.type === "sell" && tx.symbol && tx.shares && tx.price !== undefined)
+    .map((tx) => ({ t: ms(tx.createdAt), sym: normalizeSymbol(tx.symbol as string), shares: tx.shares as number, price: tx.price as number, amount: tx.amount }))
+    .sort((a, b) => a.t - b.t);
   const all = live ? [...snapshots, live] : snapshots;
   if (sells.length === 0 || all.length === 0) return null;
   const obs = priceObservations(transactions, quotes, now);
-  const ghostValue = (snap: PerfSnapshot) => {
-    const t = ms(snap.t);
-    let extra = 0;
-    for (const s of sells) {
-      if (ms(s.createdAt) > t) continue;
-      const p = estimatePrice(obs.get(normalizeSymbol(s.symbol as string)), t) ?? (s.price as number);
-      extra += (s.shares as number) * p - s.amount;
+  const order = all.map((snap, i) => ({ i, t: ms(snap.t) })).sort((a, b) => a.t - b.t);
+  const sold = new Map<string, { shares: number; fallback: number }>();
+  let amount = 0;
+  let next = 0;
+  const values: number[] = new Array(all.length);
+  for (const { i, t } of order) {
+    for (; next < sells.length && sells[next].t <= t; next += 1) {
+      const s = sells[next];
+      const cur = sold.get(s.sym);
+      sold.set(s.sym, { shares: (cur?.shares ?? 0) + s.shares, fallback: s.price });
+      amount += s.amount;
     }
-    return snap.value + extra;
-  };
-  const values = all.map(ghostValue);
+    let extra = -amount;
+    for (const [sym, agg] of sold) extra += agg.shares * (estimatePrice(obs.get(sym), t) ?? agg.fallback);
+    values[i] = all[i].value + extra;
+  }
   const out = [100];
   let index = 100;
   for (let i = 1; i < all.length; i += 1) {

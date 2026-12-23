@@ -219,17 +219,18 @@ export function isNetworkError(error: unknown): boolean {
 
 export async function accountApi<T = Record<string, unknown>>(
   path: string,
-  init: { method?: "GET" | "POST"; body?: unknown; token?: string | null; keepalive?: boolean; signal?: AbortSignal } = {},
+  init: { method?: "GET" | "POST"; body?: unknown; rawBody?: Uint8Array; contentType?: string; token?: string | null; keepalive?: boolean; signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  const hasBody = init.body !== undefined || init.rawBody !== undefined;
+  if (hasBody) headers["Content-Type"] = init.rawBody !== undefined ? (init.contentType ?? "application/octet-stream") : "application/json";
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   let res: Response;
   try {
     res = await fetch(apiUrl(path), {
-      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      method: init.method ?? (hasBody ? "POST" : "GET"),
       headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.rawBody !== undefined ? (init.rawBody as BodyInit) : init.body === undefined ? undefined : JSON.stringify(init.body),
       keepalive: init.keepalive,
       signal: init.signal,
       cache: "no-store",

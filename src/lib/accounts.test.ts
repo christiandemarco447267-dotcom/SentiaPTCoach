@@ -201,9 +201,13 @@ test("payload carries the coach conversation; restore only fills an empty device
   const other = new MemStorage();
   applyExtras(payload, uid, other);
   assert.deepEqual(JSON.parse(other.getItem(coachHistoryKey(`cloud:${uid}`)) ?? "null"), history);
-  other.setItem(coachHistoryKey(`cloud:${uid}`), "\"mine\"");
+  // Dec 23, 2026 (F10): a newer chat on this device is kept; an older one takes the account's newer chat.
+  const mine = JSON.stringify({ v: 1, updatedAt: 5, messages: [{ role: "user", text: "mine" }] });
+  other.setItem(coachHistoryKey(`cloud:${uid}`), mine);
   applyExtras(payload, uid, other);
-  assert.equal(other.getItem(coachHistoryKey(`cloud:${uid}`)), "\"mine\"");
+  assert.equal(other.getItem(coachHistoryKey(`cloud:${uid}`)), mine);
+  applyExtras({ extras: { coachHistory: { ...history, updatedAt: 9 } } }, uid, other);
+  assert.equal(JSON.parse(other.getItem(coachHistoryKey(`cloud:${uid}`)) ?? "null").updatedAt, 9);
 });
 
 test("device copy of unsaved changes: written, cleared only once that exact state is saved, wiped at sign-out", () => {

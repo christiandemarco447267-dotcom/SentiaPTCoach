@@ -12,7 +12,7 @@ import type { AppState } from "./types";
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export type LogRecordOut = { k: "tx" | "order" | "profile" | "reset"; at?: string; d: Record<string, unknown> };
+export type LogRecordOut = { k: "tx" | "order" | "profile" | "reset" | "restore"; at?: string; d: Record<string, unknown> };
 
 export const outboxKey = (uid: string) => `sentia.acct.${uid}.outbox`;
 export const loggedKey = (uid: string) => `sentia.acct.${uid}.logged`;
@@ -42,6 +42,7 @@ export function recordKey(rec: LogRecordOut): string {
   if (rec.k === "tx") return `tx:${String(d.id)}`;
   if (rec.k === "order") return `order:${String(d.id)}:${String(d.updatedAt)}`;
   if (rec.k === "profile") return `profile:${String(d.profileSetupAt ?? d.onboardedAt)}`;
+  if (rec.k === "restore") return `restore:${String(rec.at)}:${String(d.anchor)}`;
   return `reset:${String(d.anchor)}`;
 }
 
@@ -137,6 +138,28 @@ export function queueNewRecords(storage: KV | null, uid: string, state: AppState
 export function queueReset(storage: KV | null, uid: string, state: AppState, reason: "reset" | "import"): void {
   const box = readOutbox(storage, uid);
   box.push({ k: "reset", at: new Date().toISOString(), d: { anchor: anchorOf(state), reason } });
+  writeJson(storage, outboxKey(uid), box.slice(Math.max(0, box.length - OUTBOX_MAX)));
+}
+
+/** Where a copy's own history starts: its opening deposit, else its oldest kept entry, else its creation. */
+export function historyStart(state: Pick<AppState, "transactions" | "createdAt">): string {
+  let ep: string | null = null;
+  let oldest: string | null = null;
+  for (const tx of state.transactions) {
+    if (tx.type === "deposit" && EPOCH_NOTES.has(tx.note ?? "") && (!ep || tx.createdAt > ep)) ep = tx.createdAt;
+    if (!oldest || tx.createdAt < oldest) oldest = tx.createdAt;
+  }
+  return ep ?? oldest ?? state.createdAt;
+}
+
+/**
+ * The user switched to another saved copy on purpose (F54): tell the server first, so the copy is
+ * accepted as the account's (even from another history) and later trades it doesn't hold aren't
+ * merged back into it. Those trades stay in the account's log and the swapped-out copy is the backup.
+ */
+export function queueRestore(storage: KV | null, uid: string, state: AppState, at: string = new Date().toISOString()): void {
+  const box = readOutbox(storage, uid);
+  box.push({ k: "restore", at, d: { anchor: anchorOf(state), since: historyStart(state) } });
   writeJson(storage, outboxKey(uid), box.slice(Math.max(0, box.length - OUTBOX_MAX)));
 }
 

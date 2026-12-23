@@ -269,6 +269,31 @@ function spyDrawdowns(curve: EquityDay[]): number[] {
 
 export const CRASH_DRAWDOWN_PCT = 15;
 
+/**
+ * Sells at a loss (vs. the position's cost the day before) while the market was CRASH_DRAWDOWN_PCT+
+ * off its high. One pass over the trades in day order (F42): the book is built once instead of being
+ * rebuilt from the first trade for every sell.
+ */
+export function panicSells(session: ReplaySession, scenario: ScenarioData, dd: number[]): ReplayTrade[] {
+  const order = session.trades.map((t, i) => ({ t, i })).sort((a, b) => a.t.day - b.t.day || a.i - b.i);
+  const book = { cash: session.startCash, positions: new Map<string, ReplayPosition>(), realized: 0 };
+  const flagged = new Set<number>();
+  let applied = 0;
+  for (const { t, i } of order) {
+    // The book as of the day before this trade: every trade from earlier days.
+    for (; applied < order.length && order[applied].t.day < t.day; applied += 1) {
+      const prior = order[applied].t;
+      const price = closeOn(scenario, prior.symbol, prior.day);
+      if (price !== null) applyTrade(book, prior, price);
+    }
+    if (t.side !== "sell" || (dd[t.day] ?? 0) < CRASH_DRAWDOWN_PCT) continue;
+    const pos = book.positions.get(normalizeSymbol(t.symbol));
+    const price = closeOn(scenario, t.symbol, t.day) ?? 0;
+    if (pos !== undefined && price < pos.avgCost) flagged.add(i);
+  }
+  return session.trades.filter((_, i) => flagged.has(i));
+}
+
 export function reportCard(session: ReplaySession, scenario: ScenarioData): ReportCard {
   const curve = equityCurve(session, scenario);
   const first = curve[0];
@@ -289,13 +314,7 @@ export function reportCard(session: ReplaySession, scenario: ScenarioData): Repo
   });
 
   // Panic selling into the crash vs. buying the dip.
-  const panic = session.trades.filter((t) => {
-    if (t.side !== "sell") return false;
-    const book = replayBook(session, scenario, t.day - 1);
-    const pos = book.positions.find((p) => p.symbol === t.symbol);
-    const price = closeOn(scenario, t.symbol, t.day) ?? 0;
-    return (dd[t.day] ?? 0) >= CRASH_DRAWDOWN_PCT && pos !== undefined && price < pos.avgCost;
-  });
+  const panic = panicSells(session, scenario, dd);
   const dipBuys = session.trades.filter((t) => t.side === "buy" && (dd[t.day] ?? 0) >= CRASH_DRAWDOWN_PCT);
   if (panic.length) {
     score -= Math.min(25, panic.length * 10);

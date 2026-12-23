@@ -146,7 +146,11 @@ export function saveCoachHistory(storage: HistoryStorage | null | undefined, sco
   const key = coachHistoryKey(scope);
   try {
     if (toStoredMessages(messages).length === 0) {
-      storage.removeItem(key);
+      // Signed in: an emptied chat is kept as a dated empty history (only when there was one), so
+      // the clear syncs to other devices; a device that just has no chat yet writes nothing (F10).
+      if (scope.startsWith("cloud:")) {
+        if (parseStoredHistory(storage.getItem(key)).length) storage.setItem(key, JSON.stringify({ v: 1, updatedAt: Date.now(), messages: [] }));
+      } else storage.removeItem(key);
       return true;
     }
     storage.setItem(key, serializeHistory(messages));
@@ -166,10 +170,20 @@ export function saveCoachHistory(storage: HistoryStorage | null | undefined, sco
 export function clearCoachHistory(storage: HistoryStorage | null | undefined, scope: string): void {
   if (!storage) return;
   try {
-    storage.removeItem(coachHistoryKey(scope));
+    // A signed-in account keeps an empty, dated history instead of none, so the clear reaches the
+    // account's other devices with the next save (F10) rather than an older chat coming back.
+    const key = coachHistoryKey(scope);
+    if (!scope.startsWith("cloud:")) storage.removeItem(key);
+    else if (parseStoredHistory(storage.getItem(key)).length) storage.setItem(key, JSON.stringify({ v: 1, updatedAt: Date.now(), messages: [] }));
   } catch {
     // nothing to do
   }
+}
+
+/** When a stored history (as saved by serializeHistory) was last changed; 0 when unknown. */
+export function historyUpdatedAt(raw: unknown): number {
+  const at = (raw as { updatedAt?: unknown } | null)?.updatedAt;
+  return typeof at === "number" && Number.isFinite(at) ? at : 0;
 }
 
 /** Next message id after restored messages (ids must stay unique for React keys and streaming updates). */

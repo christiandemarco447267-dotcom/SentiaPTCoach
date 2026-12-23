@@ -69,7 +69,7 @@ jobs:
         # Browser binaries (~250 MB) are cached per Playwright version + OS; system libraries are still
         # installed every run below (apt packages can't be cached reliably).
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}-webkit-chromium

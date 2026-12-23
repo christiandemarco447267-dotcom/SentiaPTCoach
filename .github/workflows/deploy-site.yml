@@ -113,3 +113,10 @@ jobs:
           quote() { curl -s -H 'Origin: https://sentiacoach.com' 'https://api.sentiacoach.com/quote?symbols=SPY' | grep -q '"symbol":"SPY"'; }
           retry quote || { echo "::warning::api.sentiacoach.com/quote returned no SPY price (providers may be down); the site shows labelled demo prices until they return."; }
           echo "Live site, API health and quotes OK"
+
+      - name: Live billing endpoints (read-only)
+        # Signed-out Checkout/portal → 401, unsigned or wrongly signed webhook → 400 (F30). Nothing is
+        # signed in, created or charged.
+        run: |
+          for i in 1 2 3; do bash hosting/verify-billing.sh https://api.sentiacoach.com && exit 0; echo "retrying in 10 s"; sleep 10; done
+          exit 1

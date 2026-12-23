@@ -116,3 +116,11 @@ jobs:
           done
           echo "::error::api.sentiacoach.com/health did not return 200 after the deploy (last: $code)"
           exit 1
+
+      - name: Check the live billing endpoints (read-only)
+        # Signed-out Checkout/portal → 401, unsigned or wrongly signed webhook → 400 (F30). Nothing is
+        # signed in, created or charged.
+        if: steps.token.outputs.present == 'true'
+        run: |
+          for i in 1 2 3; do bash hosting/verify-billing.sh https://api.sentiacoach.com && exit 0; echo "retrying in 10 s"; sleep 10; done
+          exit 1

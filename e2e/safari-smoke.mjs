@@ -115,8 +115,20 @@ async function newPage() {
   await context.route(`${API}/**`, serveApi);
   const page = await context.newPage();
   const errors = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text().slice(0, 300)}`); });
-  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message.slice(0, 300)}`));
+  // WebKit reports a Next.js RSC prefetch that our own reload/goto cancels mid-flight as an uncaught
+  // "… _rsc=… due to access control checks" error (Next 16.5; seen intermittently in CI on the trade
+  // flow). Those are dropped only while the test itself is navigating; any other error still fails.
+  let navigating = false;
+  page.navigate = async (fn) => {
+    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+    navigating = true;
+    try { return await fn(); } finally { await page.waitForTimeout(300); navigating = false; }
+  };
+  const cancelledPrefetch = (msg) => navigating && /_rsc=/.test(msg) && /access control checks/.test(msg);
+  page.on("console", (m) => {
+    if (m.type() === "error" && !cancelledPrefetch(m.text())) errors.push(`console: ${m.text().slice(0, 300)}`);
+  });
+  page.on("pageerror", (e) => { if (!cancelledPrefetch(e.message)) errors.push(`pageerror: ${e.message.slice(0, 300)}`); });
   page.on("crash", () => errors.push("page crashed"));
   return { context, page, errors };
 }
@@ -188,7 +200,7 @@ async function closeDialogs(page) {
       } catch {}
     }
   });
-  await page.reload({ waitUntil: "load" });
+  await page.navigate(() => page.reload({ waitUntil: "load" }));
   await settle(page);
   await closeDialogs(page);
   await page.waitForTimeout(1500);
@@ -211,10 +223,10 @@ async function closeDialogs(page) {
         .some((k) => /"symbol":\s*"SPY"/.test(localStorage.getItem(k) || "")),
     );
   check("paper trade saved to local storage", await saved(), status);
-  await page.reload({ waitUntil: "load" });
+  await page.navigate(() => page.reload({ waitUntil: "load" }));
   await settle(page);
   check("paper trade still saved after reload", await saved());
-  await page.goto(`${ORIGIN}/app/portfolio/`, { waitUntil: "load" });
+  await page.navigate(() => page.goto(`${ORIGIN}/app/portfolio/`, { waitUntil: "load" }));
   await settle(page);
   await closeDialogs(page);
   check("SPY shows in the portfolio after reload", /SPY/.test(await bodyText(page)));

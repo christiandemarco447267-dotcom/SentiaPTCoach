@@ -34,13 +34,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # The commit CI just verified (workflow_run otherwise checks out the default branch's tip).
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -50,7 +50,7 @@ jobs:
         # Best-effort auto-enable. Works once the repo is public (the token can
         # then create the Pages site); harmless no-op otherwise thanks to
         # continue-on-error, in which case Pages must be enabled once in Settings.
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
         continue-on-error: true
         with:
           enablement: true
@@ -122,9 +122,11 @@ jobs:
           if [ -n "$PAGES_DOMAIN" ]; then echo "$PAGES_DOMAIN" > out/CNAME; fi
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: out
+          # v4+ skips dotfiles by default; keep .well-known/security.txt and .nojekyll in the site.
+          include-hidden-files: true
 
   deploy:
     needs: build
@@ -135,4 +137,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

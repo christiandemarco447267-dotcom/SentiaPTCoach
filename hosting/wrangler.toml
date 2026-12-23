@@ -1,0 +1,23 @@
+# sentiacoach.com website: a Cloudflare Worker with static assets only (no script, so requests are
+# served straight from Cloudflare's asset store and don't count toward the Workers request limit).
+# Deployed by .github/workflows/deploy-site.yml after CI passes on main. See hosting/README.md.
+name = "sentia-site"
+compatibility_date = "2025-09-01"
+# Preview/fallback address: https://sentia-site.sentiacoach.workers.dev
+workers_dev = true
+preview_urls = false
+
+[assets]
+# The static export (npm run build:pages → ./out). hosting/prepare.sh copies _headers and
+# .assetsignore in before deploy.
+directory = "../out"
+# /app → /app/ redirect and /app/ → app/index.html, like GitHub Pages.
+html_handling = "auto-trailing-slash"
+# Unknown paths get out/404.html with status 404.
+not_found_handling = "404-page"
+
+# Live address. A zone Worker route (not a Custom Domain), so the proxied DNS records for the apex
+# stay as they are: deleting this route falls straight back to the old GitHub Pages origin.
+[[routes]]
+pattern = "sentiacoach.com/*"
+zone_name = "sentiacoach.com"

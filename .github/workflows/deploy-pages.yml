@@ -1,16 +1,11 @@
-name: Deploy to GitHub Pages
+name: Deploy to GitHub Pages (rollback only)
 
-# Deploys only after CI has passed on main: when the "CI" workflow finishes for a push to main with
-# success, this builds and publishes that exact commit. A failed or cancelled CI run deploys nothing.
-# "Run workflow" (workflow_dispatch) still deploys the chosen branch on demand.
+# ROLLBACK ONLY since Dec 23, 2026: sentiacoach.com is now served by Cloudflare
+# (.github/workflows/deploy-site.yml, hosting/README.md). This workflow no longer runs on its own;
+# it is kept so the old GitHub Pages copy can be refreshed by hand ("Run workflow") if we ever
+# need to roll back. A run here does NOT change the live site while the Cloudflare Worker routes
+# for sentiacoach.com/* and www.sentiacoach.com/* exist.
 on:
-  workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
-    branches:
-      - main
   workflow_dispatch:
 
 # Allow the workflow to publish to GitHub Pages.
@@ -138,24 +133,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
-
-  # After each release, check the live site and the live API together (the browser tests above use
-  # simulated services): pages load, the API is healthy, and a real quote comes back through it.
-  verify-live:
-    needs: deploy
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Live site, API health and one real quote
-        run: |
-          set -u
-          retry() { for i in 1 2 3 4 5 6; do if "$@"; then return 0; fi; sleep 10; done; return 1; }
-          page() { code=$(curl -s -o /dev/null -w '%{http_code}' "$1"); [ "$code" = "200" ] || { echo "$1 -> $code"; return 1; }; }
-          retry page https://sentiacoach.com/ || { echo "::error::sentiacoach.com did not return 200"; exit 1; }
-          retry page https://sentiacoach.com/app/ || { echo "::error::sentiacoach.com/app/ did not return 200"; exit 1; }
-          health() { curl -s https://api.sentiacoach.com/health | grep -q '"ok":true'; }
-          retry health || { echo "::error::api.sentiacoach.com/health is not ok"; exit 1; }
-          quote() { curl -s -H 'Origin: https://sentiacoach.com' 'https://api.sentiacoach.com/quote?symbols=SPY' | grep -q '"symbol":"SPY"'; }
-          retry quote || { echo "::warning::api.sentiacoach.com/quote returned no SPY price (providers may be down); the site shows labelled demo prices until they return."; }
-          echo "Live site, API health and quotes OK"

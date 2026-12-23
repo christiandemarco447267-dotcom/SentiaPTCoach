@@ -347,7 +347,14 @@ test("Pages site config: custom domain → root base path + CNAME, else /<repo>"
   assert.match(wf, /vars\.PAGES_CUSTOM_DOMAIN/);
   assert.match(wf, /out\/CNAME/);
   assert.doesNotMatch(wf, /NEXT_PUBLIC_FIREBASE_/, "Firebase accounts are retired");
-  assert.match(wf, /branches:\s*\n\s*- main/);
+  // Since Dec 23, 2026 the live site is deployed to Cloudflare after CI on main; Pages is manual rollback only.
+  assert.doesNotMatch(wf, /workflow_run:/, "GitHub Pages must not auto-deploy any more");
+  const site = readFileSync(path.join(process.cwd(), ".github", "workflows", "deploy-site.yml"), "utf8");
+  assert.match(site, /workflow_run:\s*\n\s*workflows:\s*\n\s*- CI/);
+  assert.match(site, /branches:\s*\n\s*- main/);
+  assert.match(site, /vars\.PAGES_CUSTOM_DOMAIN/);
+  assert.match(site, /npm run build:pages/);
+  assert.doesNotMatch(site, /NEXT_PUBLIC_FIREBASE_/, "Firebase accounts are retired");
 });
 
 test("service worker builds safe push notifications (same-origin links only)", () => {

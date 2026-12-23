@@ -586,9 +586,6 @@ html[data-theme="light"] .help-msg-bot > p {
   padding-bottom: 88px;
 }
 /* In Settings the launcher sits above the page's own last row. */
-.help-launcher-app {
-  bottom: max(20px, env(safe-area-inset-bottom, 0px));
-}
 
 /* ---------- Polish pass ---------- */
 /* Legal pages: comfortable reading width and rhythm. */

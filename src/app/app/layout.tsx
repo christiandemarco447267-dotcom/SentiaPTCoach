@@ -1,4 +1,6 @@
 import { preconnect } from "react-dom";
+// Styles only the in-app screens use (F32): the landing, legal and sign-in pages never download them.
+import "./app.css";
 import { AppShell } from "@/components/app-shell";
 import { SENTIA_API_URL } from "@/lib/api-config";
 

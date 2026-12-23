@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LEGEND_PORTFOLIOS } from "../data/legends";
 import { compareWithLegend, concentration, normalizeWeights } from "./legends";
+import { must } from "./test-must";
 
 const berkshire = LEGEND_PORTFOLIOS.find((l) => l.id === "berkshire")!;
 const sixty = LEGEND_PORTFOLIOS.find((l) => l.id === "sixty-forty")!;
@@ -27,8 +28,8 @@ test("weight-based overlap: identical = 100%, disjoint = 0%", () => {
 
 test("share classes merge (GOOG + GOOGL) and sectors compare side by side", () => {
   const c = compareWithLegend([{ symbol: "GOOG", value: 100 }], berkshire);
-  assert.equal(c.shared[0].symbol, "GOOGL");
-  assert.ok(c.shared[0].legend > 12); // 9.41 + 3.21, renormalized
+  assert.equal(must(c.shared[0]).symbol, "GOOGL");
+  assert.ok(must(c.shared[0]).legend > 12); // 9.41 + 3.21, renormalized
   const fin = c.sectors.find((s) => s.sector === "Financials");
   assert.ok(fin && fin.legend > 30 && fin.you === 0);
   const comm = c.sectors.find((s) => s.sector === "Communication Services");

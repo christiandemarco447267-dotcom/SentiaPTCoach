@@ -12,13 +12,14 @@ import {
   withdraw,
 } from "./storage";
 import { AppStateSchema, DEFAULT_SETTINGS, SCHEMA_VERSION } from "./types";
+import { must } from "./test-must";
 
 test("createInitialState produces a schema-valid, reconciled ledger", () => {
   const state = createInitialState();
   const parsed = AppStateSchema.safeParse(state);
   assert.ok(parsed.success, parsed.success ? "" : JSON.stringify(parsed.error.issues));
   // Cash after seeding equals the last transaction's cashAfter.
-  const last = state.transactions[state.transactions.length - 1];
+  const last = must(state.transactions[state.transactions.length - 1]);
   assert.equal(state.cash, last.cashAfter);
 });
 
@@ -26,7 +27,7 @@ test("buy moves cash and appends a transaction", () => {
   const start = createInitialState();
   const next = buy(start, { symbol: "AAPL", shares: 10, price: 100 });
   assert.equal(next.cash, Math.round((start.cash - 1000) * 100) / 100);
-  assert.equal(next.transactions[next.transactions.length - 1].type, "buy");
+  assert.equal(must(next.transactions[next.transactions.length - 1]).type, "buy");
   assert.ok(next.holdings.some((h) => h.symbol === "AAPL"));
 });
 
@@ -46,7 +47,7 @@ test("deposit rejects amounts that would exceed the max balance (no state corrup
 test("sell realizes P/L into the transaction ledger", () => {
   const bought = buy(createInitialState(), { symbol: "NVDA", shares: 4, price: 100 });
   const sold = sell(bought, { symbol: "NVDA", shares: 4, price: 150 });
-  const tx = sold.transactions[sold.transactions.length - 1];
+  const tx = must(sold.transactions[sold.transactions.length - 1]);
   assert.equal(tx.type, "sell");
   assert.equal(tx.realizedGain, 200);
 });
@@ -145,7 +146,7 @@ test("migrateUnknown upgrades a saved v3 state (localStorage / backup / Firestor
   assert.deepEqual(migrated?.replayHistory, []);
   assert.deepEqual(migrated?.leagues, []);
   assert.equal(migrated?.transactions.length, v4.transactions.length);
-  assert.equal(migrated?.transactions[0].mood, undefined);
+  assert.equal(must(migrated?.transactions[0]).mood, undefined);
   // Same path the backup importer and the Firestore loader use.
   assert.equal(importStateJson(JSON.stringify(v3)).version, SCHEMA_VERSION);
 });
@@ -154,12 +155,12 @@ test("buy/sell record mood, day change and the linked thesis on the ledger", () 
   let s = createInitialState();
   const vti = s.holdings.find((h) => h.symbol === "VTI");
   s = buy(s, { symbol: "VTI", shares: 1, price: 250 }, "", { mood: "calm", dayChange: 1.234 });
-  const b = s.transactions[s.transactions.length - 1];
+  const b = must(s.transactions[s.transactions.length - 1]);
   assert.equal(b.mood, "calm");
   assert.equal(b.dayChange, 1.23);
   assert.equal(b.thesisId, vti?.thesisId);
   s = sell(s, { symbol: "VTI", shares: 1, price: 260 }, "", { mood: "excited" });
-  const x = s.transactions[s.transactions.length - 1];
+  const x = must(s.transactions[s.transactions.length - 1]);
   assert.equal(x.mood, "excited");
   assert.equal(x.thesisId, vti?.thesisId);
   assert.ok(AppStateSchema.safeParse(s).success);
@@ -170,5 +171,5 @@ test("a new position auto-links to an existing thesis for its symbol", () => {
   s = buy(s, { symbol: "AAPL", shares: 1, price: 200 });
   const thesis = s.theses.find((t) => t.symbol === "AAPL");
   assert.equal(s.holdings.find((h) => h.symbol === "AAPL")?.thesisId, thesis?.id);
-  assert.equal(s.transactions[s.transactions.length - 1].thesisId, thesis?.id);
+  assert.equal(must(s.transactions[s.transactions.length - 1]).thesisId, thesis?.id);
 });

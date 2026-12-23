@@ -13,6 +13,7 @@ import { processMarketTick } from "./market-tick";
 import { placeOrder } from "./orders";
 import { buy, createInitialState, deposit, sell } from "./storage";
 import { AppStateSchema, type PerfSnapshot, type Quote } from "./types";
+import { must } from "./test-must";
 
 const q = (symbol: string, price: number): Quote => ({ symbol, price, previousClose: price, changePercent: 0, source: "demo" });
 const snap = (t: number, value: number, spy: number, flow = 0): PerfSnapshot => ({
@@ -24,12 +25,12 @@ const snap = (t: number, value: number, spy: number, flow = 0): PerfSnapshot => 
 
 test("benchmarkSeries indexes both lines to 100 and neutralizes deposits", () => {
   const series = benchmarkSeries([snap(0, 1000, 500), snap(1, 1100, 550), snap(2, 2100, 550, 1000)]);
-  assert.equal(series[0].portfolio, 100);
-  assert.equal(series[0].spy, 100);
-  assert.ok(Math.abs(series[1].portfolio - 110) < 1e-9);
-  assert.ok(Math.abs(series[1].spy - 110) < 1e-9);
+  assert.equal(must(series[0]).portfolio, 100);
+  assert.equal(must(series[0]).spy, 100);
+  assert.ok(Math.abs(must(series[1]).portfolio - 110) < 1e-9);
+  assert.ok(Math.abs(must(series[1]).spy - 110) < 1e-9);
   // The $1,000 deposit is not counted as performance.
-  assert.ok(Math.abs(series[2].portfolio - 110) < 1e-9);
+  assert.ok(Math.abs(must(series[2]).portfolio - 110) < 1e-9);
 });
 
 test("maxDrawdownPct and winRate", () => {
@@ -68,15 +69,15 @@ test("maybeRecordSnapshot needs SPY + every held quote, and respects the interva
 
   const first = maybeRecordSnapshot(start, quotes, now);
   assert.equal(first.snapshots.length, 1);
-  assert.equal(first.snapshots[0].spy, 500);
-  assert.equal(first.snapshots[0].value, Math.round((start.cash + 42 * 250 + 55 * 60 + 40 * 72) * 100) / 100);
+  assert.equal(must(first.snapshots[0]).spy, 500);
+  assert.equal(must(first.snapshots[0]).value, Math.round((start.cash + 42 * 250 + 55 * 60 + 40 * 72) * 100) / 100);
   assert.ok(AppStateSchema.safeParse(first).success);
 
   assert.equal(maybeRecordSnapshot(first, quotes, now + 60_000), first, "within the interval → skip");
   assert.equal(maybeRecordSnapshot(first, quotes, now + SNAPSHOT_INTERVAL_MS).snapshots.length, 2);
 
   // A deposit forces a snapshot and records the flow.
-  const anchored = { ...first, snapshots: [{ ...first.snapshots[0], t: start.createdAt }] };
+  const anchored = { ...first, snapshots: [{ ...must(first.snapshots[0]), t: start.createdAt }] };
   const deposited = deposit(anchored, 500);
   const later = new Date(Date.parse(start.createdAt) + 1000).toISOString();
   const funded = {
@@ -85,15 +86,15 @@ test("maybeRecordSnapshot needs SPY + every held quote, and respects the interva
   };
   const after = maybeRecordSnapshot(funded, quotes, Date.parse(start.createdAt) + 2000);
   assert.equal(after.snapshots.length, 2);
-  assert.equal(after.snapshots[1].flow, 500);
+  assert.equal(must(after.snapshots[1]).flow, 500);
 });
 
 test("capSnapshots keeps the anchor and latest points, carrying flows", () => {
   const list = Array.from({ length: 12 }, (_, i) => snap(i, 1000 + i, 500, i === 1 ? 50 : 0));
   const capped = capSnapshots(list, 8);
   assert.ok(capped.length <= 8);
-  assert.equal(capped[0].t, list[0].t);
-  assert.equal(capped[capped.length - 1].t, list[11].t);
+  assert.equal(must(capped[0]).t, must(list[0]).t);
+  assert.equal(must(capped[capped.length - 1]).t, must(list[11]).t);
   const totalFlow = capped.reduce((sum, p) => sum + p.flow, 0);
   assert.equal(totalFlow, 50);
 });

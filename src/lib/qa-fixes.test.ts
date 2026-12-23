@@ -12,6 +12,7 @@ import { requestSymbols } from "./store";
 import { setStressTest } from "./stress-test";
 import { getScenario, replayTrade, startReplay } from "./time-machine";
 import type { Quote } from "./types";
+import { must } from "./test-must";
 
 const q = (symbol: string, price: number): Quote => ({ symbol, price, previousClose: price, changePercent: 0, source: "demo" });
 const idGen = () => "00000000-0000-4000-8000-0000000000aa";
@@ -61,7 +62,7 @@ test("the simulated feed quotes every held symbol, even past the 20-symbol netwo
 
 test("updateThesis edits fields, ignores blank title/rationale, and clamps conviction", () => {
   const s = createInitialState();
-  const t = s.theses[0];
+  const t = must(s.theses[0]);
   const next = updateThesis(s, t.id, { title: "  New title ", rationale: "", risks: " r ", conviction: 9 });
   const edited = next.theses.find((x) => x.id === t.id)!;
   assert.equal(edited.title, "New title");
@@ -72,7 +73,7 @@ test("updateThesis edits fields, ignores blank title/rationale, and clamps convi
 
 test("deleting a thesis also removes its still-active stress-test alert", () => {
   let s = createInitialState();
-  const t = s.theses[0];
+  const t = must(s.theses[0]);
   s = setStressTest(s, t.id, { disproof: "x", exitPrice: 100, exitDirection: "below", createAlert: true });
   const alertId = s.theses.find((x) => x.id === t.id)!.stressTest!.alertId!;
   s = addAlert(s, { symbol: "MSFT", direction: "above", price: 999 }); // unrelated alert survives

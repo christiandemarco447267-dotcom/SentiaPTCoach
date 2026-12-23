@@ -14,6 +14,7 @@ import { summarizePortfolio } from "./portfolio";
 import { hasKnownAccount, KNOWN_ACCOUNT_KEY } from "./sentia-accounts";
 import { buy, createInitialState, saveProfile, startFresh } from "./storage";
 import type { AppState, Quote } from "./types";
+import { must } from "./test-must";
 
 const root = path.resolve(__dirname, "..", "..");
 const read = (...p: string[]) => readFileSync(path.join(root, ...p), "utf8");
@@ -174,9 +175,9 @@ test("dip tracking is idempotent: the same price never rewrites the state again"
   const quotes = [q("MSFT", 452.15, 439.2), q("AAPL", 214.31, 220)]; // AAPL −36.5502…%
   const first = trackDips(s, quotes, Date.parse("2026-12-21T15:00:00Z"));
   assert.equal(first.state.dips.length, 1);
-  assert.equal(first.state.dips[0].dipPct, -36.55);
+  assert.equal(must(first.state.dips[0]).dipPct, -36.55);
   const again = trackDips(first.state, quotes, Date.parse("2026-12-21T15:00:15Z"));
   assert.equal(again.state, first.state, "no new state for an unchanged price (else the tick effect loops: React #185)");
   const deeper = trackDips(first.state, [q("MSFT", 452.15, 439.2), q("AAPL", 200, 220)]);
-  assert.ok(deeper.state.dips[0].dipPct < -36.55);
+  assert.ok(must(deeper.state.dips[0]).dipPct < -36.55);
 });

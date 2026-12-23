@@ -6,6 +6,7 @@ import { accountDeviceKeys, applyExtras, buildPayload } from "./account-sync";
 import { cleanDays, DISCIPLINE_DAYS_MAX, disciplineDaysKey, mergeDisciplineDays, readDisciplineDays, recordDisciplineDay } from "./weekly-recap";
 import { createInitialState } from "./storage";
 import { FEATURES, PLANS, COMPARISON, PRICING_FAQ } from "./plans";
+import { must } from "./test-must";
 
 class Mem {
   map = new Map<string, string>();
@@ -34,7 +35,7 @@ test("one Discipline Score per day, written only when it changes, capped at 21 d
   for (let i = 1; i <= 30; i += 1) recordDisciplineDay(s, "u1", 50 + (i % 10), day("2026-12-20") + i * 86_400_000);
   const days = readDisciplineDays(s, "u1");
   assert.equal(days.length, DISCIPLINE_DAYS_MAX);
-  assert.ok(days.every((x, i) => i === 0 || x.d > days[i - 1].d));
+  assert.ok(days.every((x, i) => i === 0 || x.d > must(days[i - 1]).d));
   assert.equal(recordDisciplineDay(null, "u1", 5), false);
 });
 

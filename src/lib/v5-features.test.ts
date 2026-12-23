@@ -15,6 +15,7 @@ import { parseSearchResponse, searchSymbols, SYMBOL_DIRECTORY } from "./symbols"
 import { parseThemePref, resolveTheme, THEME_INIT_SCRIPT } from "./theme";
 import { AppStateSchema, DEFAULT_SETTINGS, SCHEMA_VERSION, type AppState, type PerfSnapshot, type Quote, type WeeklyReport } from "./types";
 import { pushPayloadAlerts, base64UrlToBytes } from "./push";
+import { must } from "./test-must";
 
 const q = (symbol: string, price: number): Quote => ({ symbol, price, previousClose: price, changePercent: 0, source: "demo" });
 const iso = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h, 0, 0).toISOString();
@@ -160,7 +161,7 @@ test("a quiet week still gets a fair report, and grades map to letters", () => {
   assert.equal(r.trades, 0);
   assert.equal(r.best, null);
   assert.equal(r.returnPct, null);
-  assert.ok(r.notes[0].startsWith("No trades this week"));
+  assert.ok(must(r.notes[0]).startsWith("No trades this week"));
   assert.deepEqual([95, 85, 75, 65, 10].map(gradeLetter), ["A", "B", "C", "D", "F"]);
   assert.match(coachTip({ buys: 0, planned: 0, sells: 0, reviewed: 0, biases: ["fomo"], perf: null, trades: 3, goals: [] }), /^Next week:/);
 });
@@ -187,10 +188,10 @@ test("5 planned buys, 3 reviews and 3 stock sectors complete their challenges", 
   const summary = summarizePortfolio(s, []);
   const progress = evaluateChallenges(s, summary, Date.now());
   const byId = Object.fromEntries(progress.map((p) => [p.def.id, p]));
-  assert.equal(byId["planned-trades"].done, true);
-  assert.equal(byId["review-trades"].done, true);
+  assert.equal(must(byId["planned-trades"]).done, true);
+  assert.equal(must(byId["review-trades"]).done, true);
   assert.deepEqual(heldSectors(["AAPL", "JPM", "VTI", "BND", "ZZZZ"]).sort(), ["Financials", "Technology"]);
-  assert.equal(byId["three-sectors"].done, false); // AAPL + JPM left (VTI/VXUS/BND don't count)
+  assert.equal(must(byId["three-sectors"]).done, false); // AAPL + JPM left (VTI/VXUS/BND don't count)
   const ids = newlyEarned(s, progress);
   assert.deepEqual(ids.sort(), ["first-plan", "first-review", "planned-trades", "review-trades"]);
   s = awardBadges(s, ids);
@@ -223,10 +224,10 @@ test("holding through a 5% dip back to cost earns Steady Hands; selling clears t
   assert.equal(r.state, s); // −3%: nothing to watch
   r = trackDips(s, [q("AAPL", 94)]);
   assert.equal(r.state.dips.length, 1);
-  assert.equal(r.state.dips[0].dipPct, -6);
+  assert.equal(must(r.state.dips[0]).dipPct, -6);
   s = r.state;
   r = trackDips(s, [q("AAPL", 90)]);
-  assert.equal(r.state.dips[0].dipPct, -10);
+  assert.equal(must(r.state.dips[0]).dipPct, -10);
   r = trackDips(r.state, [q("AAPL", 100.5)]);
   assert.equal(r.earned, true);
   assert.equal(r.state.dips.length, 0);
@@ -249,13 +250,13 @@ test("the practice goal is saved on the profile", () => {
 // ---- ticker search ----------------------------------------------------------------------
 
 test("ticker search ranks exact, prefix and company-name matches", () => {
-  assert.equal(searchSymbols("aapl")[0].symbol, "AAPL");
-  assert.equal(searchSymbols("apple")[0].symbol, "AAPL");
+  assert.equal(must(searchSymbols("aapl")[0]).symbol, "AAPL");
+  assert.equal(must(searchSymbols("apple")[0]).symbol, "AAPL");
   assert.ok(searchSymbols("micro").some((e) => e.symbol === "MSFT"));
   assert.ok(searchSymbols("v", 3).every((e) => e.symbol.startsWith("V")));
   assert.deepEqual(searchSymbols("  "), []);
   assert.equal(searchSymbols("zzzq9", 5, [{ symbol: "ZZZQ", name: "Zed" }]).length, 0);
-  assert.equal(searchSymbols("zed", 5, [{ symbol: "ZZZQ", name: "Zed Corp" }])[0].symbol, "ZZZQ");
+  assert.equal(must(searchSymbols("zed", 5, [{ symbol: "ZZZQ", name: "Zed Corp" }])[0]).symbol, "ZZZQ");
   assert.ok(SYMBOL_DIRECTORY.length > 100);
   assert.equal(new Set(SYMBOL_DIRECTORY.map((e) => e.symbol)).size, SYMBOL_DIRECTORY.length);
   assert.deepEqual(parseSearchResponse({ results: [{ symbol: "msft", name: "Microsoft" }, { symbol: "<x>" }, 5] }), [{ symbol: "MSFT", name: "Microsoft" }]);
@@ -290,12 +291,12 @@ test("CSV export quotes properly and neutralises spreadsheet formulas", () => {
   s = reviewTrade(s, s.transactions.at(-1)!.id, { rating: 4, lesson: "ok" });
   const csv = transactionsCsv(s);
   const lines = csv.split("\r\n");
-  assert.ok(lines[0].startsWith("date,type,symbol,shares,price,amount,realized_gain"));
+  assert.ok(must(lines[0]).startsWith("date,type,symbol,shares,price,amount,realized_gain"));
   assert.ok(csv.includes("'=cmd|calc"));
   assert.ok(csv.includes('"line1\nline2"'));
   assert.ok(lines.some((l) => l.includes(",sell,AAPL,1,210,210,10,") && l.includes(",4,ok,")));
   const h = holdingsCsv(summarizePortfolio(s, [q("VTI", 250)]));
-  assert.ok(h.split("\r\n")[0].startsWith("symbol,name,shares"));
+  assert.ok(must(h.split("\r\n")[0]).startsWith("symbol,name,shares"));
   assert.ok(h.includes("CASH,Cash"));
   assert.ok(h.includes("VTI,Vanguard Total Stock Market ETF,42,245.5,250,10500"));
 });
@@ -325,7 +326,7 @@ test("background push sends only active alerts and decodes the VAPID key", () =>
     { id: "11111111-2222-4333-8444-555555555555", symbol: "AAPL", direction: "above" as const, price: 200, status: "active" as const, createdAt: iso(2026, 11, 1) },
     { id: "11111111-2222-4333-8444-555555555556", symbol: "MSFT", direction: "below" as const, price: 300, status: "triggered" as const, createdAt: iso(2026, 11, 1) },
   ];
-  assert.deepEqual(pushPayloadAlerts({ ...s, alerts }.alerts), [{ id: alerts[0].id, symbol: "AAPL", direction: "above", price: 200 }]);
+  assert.deepEqual(pushPayloadAlerts({ ...s, alerts }.alerts), [{ id: must(alerts[0]).id, symbol: "AAPL", direction: "above", price: 200 }]);
   assert.deepEqual([...base64UrlToBytes("AQID_-8")], [1, 2, 3, 255, 239]);
 });
 

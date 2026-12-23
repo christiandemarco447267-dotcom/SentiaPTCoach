@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canonicalUrl, pageMetadata, SITE_URL } from "./site";
+import { must } from "./test-must";
 
 test("canonical URLs point at sentiacoach.com and honour the trailing-slash export", () => {
   assert.equal(SITE_URL, "https://sentiacoach.com/");
@@ -15,5 +16,5 @@ test("page metadata carries its own canonical and share card", () => {
   assert.equal(m.openGraph.url, m.alternates.canonical);
   assert.equal(m.openGraph.title, "Terms and Conditions · Sentia");
   assert.equal(m.twitter.card, "summary_large_image");
-  assert.match(m.openGraph.images[0].url, /^https:\/\/sentiacoach\.com\/og-image\.png/);
+  assert.match(must(m.openGraph.images[0]).url, /^https:\/\/sentiacoach\.com\/og-image\.png/);
 });

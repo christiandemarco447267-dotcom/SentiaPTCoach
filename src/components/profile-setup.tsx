@@ -12,6 +12,10 @@ import { LevelSummary } from "./level-summary";
 import { MultiChoice } from "./multi-choice";
 import { SIM_DISCLAIMER } from "@/lib/site";
 import { LIMITS } from "@/lib/validation";
+import { accountSizeLong, DEFAULT_ACCOUNT_SIZE, starterPositions } from "@/lib/account-size";
+import { isUntouchedStart } from "@/lib/past-runs";
+import { startingSizeOf } from "@/lib/storage";
+import { AccountSizePicker } from "./account-size-picker";
 
 export function ProfileSetup() {
   const { profileSetupOpen, closeProfileSetup, state, actions } = useApp();
@@ -28,7 +32,16 @@ export function ProfileSetup() {
       initialFocuses={state.profile.focuses}
       goals={state.profile.goals}
       behavior={behaviorFromState(state)}
-      onSave={(input) => {
+      // First setup of an account nobody has traded in yet: ask how big the practice account should be.
+      initialSize={!state.profileSetupAt && isUntouchedStart(state) ? (startingSizeOf(state) ?? DEFAULT_ACCOUNT_SIZE) : null}
+      onSave={(input, size) => {
+        if (size !== null) {
+          try {
+            actions.chooseStartingSize(size);
+          } catch {
+            // keep the account as it is; the profile still saves
+          }
+        }
         actions.saveProfile(input);
         closeProfileSetup();
       }}
@@ -44,6 +57,7 @@ function ProfileSetupDialog({
   initialFocuses,
   goals,
   behavior,
+  initialSize,
   onSave,
 }: {
   initialName: string;
@@ -53,7 +67,9 @@ function ProfileSetupDialog({
   initialFocuses: readonly FocusArea[];
   goals: Profile["goals"];
   behavior: ReturnType<typeof behaviorFromState>;
-  onSave: (input: ProfileInput) => void;
+  /** null = don't ask (setup was done before, or the account already has the user's own activity). */
+  initialSize: number | null;
+  onSave: (input: ProfileInput, size: number | null) => void;
 }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState(initialName);
@@ -61,11 +77,18 @@ function ProfileSetupDialog({
   const [experiences, setExperiences] = useState<ExperienceSignal[]>([...initialExperiences]);
   const [focuses, setFocuses] = useState<FocusArea[]>([...initialFocuses]);
 
-  const TOTAL = 4;
+  const askSize = initialSize !== null;
+  const [size, setSize] = useState<number | null>(initialSize);
+  // Steps: 0 name, 1 account size (new accounts only), then experience, focus, level.
+  const steps = askSize ? (["name", "size", "experience", "focus", "level"] as const) : (["name", "experience", "focus", "level"] as const);
+  const TOTAL = steps.length;
+  const current = steps[step] ?? "name";
   const isLast = step === TOTAL - 1;
   const initials = initialsOf(name) || "?";
+  const sizeBlocked = current === "size" && size === null;
 
-  const save = () => onSave({ name, avatarColor, experiences, focuses });
+  // A custom amount still being typed (invalid) keeps the size the account already has.
+  const save = () => onSave({ name, avatarColor, experiences, focuses }, askSize ? (size ?? initialSize) : null);
   const assessment = assessExperience({ experiences, focuses, goals }, behavior);
 
   // Escape behaves like "Skip" (saves what's entered so far and closes).
@@ -98,7 +121,7 @@ function ProfileSetupDialog({
           </button>
         </div>
 
-        {step === 0 ? (
+        {current === "name" ? (
           <div className="stack gap-md">
             <div className="row gap-md" style={{ alignItems: "center" }}>
               <span className="avatar avatar-lg" style={{ background: avatarColor, color: avatarInk(avatarColor) }}>
@@ -146,7 +169,26 @@ function ProfileSetupDialog({
           </div>
         ) : null}
 
-        {step === 1 ? (
+        {current === "size" ? (
+          <div className="stack gap-md">
+            <h2 id="setup-size-title" style={{ fontSize: "1.4rem" }}>
+              How big should your practice account be?
+            </h2>
+            <span className="small muted">
+              Pick the amount you&apos;d realistically invest, so the practice feels real. It&apos;s play money either way, and you can change it later in Settings.
+            </span>
+            <AccountSizePicker value={size} onChange={setSize} labelledBy="setup-size-title" />
+            {size !== null ? (
+              <span className="small dim" aria-live="polite">
+                {starterPositions(size).length
+                  ? `You'll start with ${accountSizeLong(size)}: about 40% in three sample index funds (VTI, VXUS, BND) and the rest in cash.`
+                  : `You'll start with ${accountSizeLong(size)} in cash.`}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {current === "experience" ? (
           <div className="stack gap-md">
             <h2 id="setup-exp-title" style={{ fontSize: "1.4rem" }}>
               How much investing experience do you have?
@@ -156,7 +198,7 @@ function ProfileSetupDialog({
           </div>
         ) : null}
 
-        {step === 2 ? (
+        {current === "focus" ? (
           <div className="stack gap-md">
             <h2 id="setup-focus-title" style={{ fontSize: "1.4rem" }}>
               What do you want to focus on?
@@ -165,7 +207,7 @@ function ProfileSetupDialog({
           </div>
         ) : null}
 
-        {step === 3 ? (
+        {current === "level" ? (
           <div className="stack gap-md">
             <h2 id="setup-level-title" style={{ fontSize: "1.4rem" }}>
               Here&apos;s where you&apos;re starting
@@ -192,6 +234,7 @@ function ProfileSetupDialog({
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              disabled={sizeBlocked}
               onClick={() => (isLast ? save() : setStep((s) => s + 1))}
             >
               {isLast ? "Finish setup" : "Next"}

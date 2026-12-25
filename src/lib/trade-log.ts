@@ -39,7 +39,8 @@ export function anchorOf(state: Pick<AppState, "transactions" | "createdAt">): s
 
 export function recordKey(rec: LogRecordOut): string {
   const d = rec.d;
-  if (rec.k === "tx") return `tx:${String(d.id)}`;
+  // Dec 25, 2026: an edited trade is sent again (one record per edit).
+  if (rec.k === "tx") return Array.isArray(d.edits) && d.edits.length ? `tx:${String(d.id)}:e${d.edits.length}` : `tx:${String(d.id)}`;
   if (rec.k === "order") return `order:${String(d.id)}:${String(d.updatedAt)}`;
   if (rec.k === "profile") return `profile:${String(d.profileSetupAt ?? d.onboardedAt)}`;
   if (rec.k === "restore") return `restore:${String(rec.at)}:${String(d.anchor)}`;
@@ -135,7 +136,7 @@ export function queueNewRecords(storage: KV | null, uid: string, state: AppState
 }
 
 /** The user deliberately replaced the account (reset all data, import): tell the server first. */
-export function queueReset(storage: KV | null, uid: string, state: AppState, reason: "reset" | "import"): void {
+export function queueReset(storage: KV | null, uid: string, state: AppState, reason: "reset" | "import" | "resize"): void {
   const box = readOutbox(storage, uid);
   box.push({ k: "reset", at: new Date().toISOString(), d: { anchor: anchorOf(state), reason } });
   writeJson(storage, outboxKey(uid), box.slice(Math.max(0, box.length - OUTBOX_MAX)));

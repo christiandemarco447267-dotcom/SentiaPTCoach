@@ -40,7 +40,10 @@ export function Dialog({
         return;
       }
       if (e.key !== "Tab" || !ref.current) return;
-      const items = ref.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea, select, [tabindex='0']");
+      // Elements taken out of the Tab order (tabindex="-1", e.g. the unchecked options of a radio group) don't count.
+      const items = ref.current.querySelectorAll<HTMLElement>(
+        "a[href]:not([tabindex='-1']), button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([tabindex='-1']), textarea:not([tabindex='-1']), select:not([tabindex='-1']), [tabindex='0']",
+      );
       const a = items[0];
       const z = items[items.length - 1];
       if (!a || !z) return; // nothing focusable

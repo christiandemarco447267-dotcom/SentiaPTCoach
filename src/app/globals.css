@@ -1280,6 +1280,29 @@ input[type="radio"] {
   box-shadow: var(--glow-primary), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
+/* Open orders: Edit / Cancel (Dec 25, 2026) */
+.order-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.order-edit-type {
+  align-self: flex-start;
+}
+@media (max-width: 560px) {
+  .list-row.order-row {
+    flex-wrap: wrap;
+  }
+  .order-row .order-actions {
+    flex-basis: 100%;
+  }
+  .order-row .order-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 44px;
+  }
+}
+
 /* ---------- Watchlist ---------- */
 .alert-form {
   align-items: center;
@@ -1913,4 +1936,11 @@ html[data-theme="light"] .choice-box {
 }
 html[data-theme="light"] .level-card {
   background: rgba(124, 58, 237, 0.08);
+}
+
+/* Edited filled trade: tap to see the original values (Dec 25, 2026). */
+.pill.trade-edited {
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
 }

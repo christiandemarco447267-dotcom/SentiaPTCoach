@@ -1,5 +1,5 @@
-// Mobile upgrade safety (Dec 23, 2026). An app update must never lose what a phone already saved:
-//   1. the workspace saved by every earlier format (schema v1–v6), under the current key and under each
+// Mobile upgrade safety (Dec 23, 2026; v7 added Dec 25, 2026). An app update must never lose what a phone already saved:
+//   1. the workspace saved by every earlier format (schema v1–v7), under the current key and under each
 //      pre-rebrand key, loads after the upgrade with its money, positions and history intact;
 //   2. saved data this build can't read (corrupt, cut short, written by a newer build) is kept as a
 //      backup, or left untouched when it can't be copied — never silently replaced;
@@ -69,8 +69,11 @@ const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const omit = (o: Raw, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
 /** The same workspace as each older build wrote it (each step undoes one migration in storage.ts). */
-function savedAs(version: 1 | 2 | 3 | 4 | 5 | 6, s: AppState): Raw {
-  const v6 = clone(s) as unknown as Raw;
+function savedAs(version: 1 | 2 | 3 | 4 | 5 | 6 | 7, s: AppState): Raw {
+  const v7 = clone(s) as unknown as Raw;
+  if (version === 7) return v7;
+  // v6 (before Dec 25, 2026): no chosen starting size and no past runs.
+  const v6: Raw = { ...omit(v7, ["startingSize", "pastRuns"]), version: 6 };
   if (version === 6) return v6;
   const p = v6.profile as Raw;
   // v5: single experience / focus / goal instead of lists; no ledger history section yet.
@@ -96,7 +99,7 @@ function savedAs(version: 1 | 2 | 3 | 4 | 5 | 6, s: AppState): Raw {
   };
 }
 
-const VERSIONS = [1, 2, 3, 4, 5, 6] as const;
+const VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const;
 const KEYS = [STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
 
 test("upgrade: a workspace saved by every earlier format, under the current key and each pre-rebrand key, loads intact", () => {
@@ -105,7 +108,7 @@ test("upgrade: a workspace saved by every earlier format, under the current key 
     for (const key of KEYS) {
       const device = new MemStorage();
       // Older builds pretty-printed the JSON; the current one too (serializeState). Both must load.
-      device.setItem(key, version === 6 ? serializeState(s) : JSON.stringify(savedAs(version, s)));
+      device.setItem(key, version === 7 ? serializeState(s) : JSON.stringify(savedAs(version, s)));
       const raw = readSavedState(asStorage(device));
       assert.ok(raw, `v${version} under ${key} is found`);
       const { state, outcome } = recoverSavedState(raw, asStorage(device));
@@ -119,6 +122,9 @@ test("upgrade: a workspace saved by every earlier format, under the current key 
       if (version >= 3) assert.deepEqual(state.watchlist, ["MSFT", "NVDA"], `v${version}: watchlist kept`);
       if (version >= 4) assert.equal(state.settings.celebrations, version === 4 ? false : s.settings.celebrations, `v${version}: settings kept`);
       if (version >= 5) assert.deepEqual([state.profile.experiences, state.profile.focuses, state.profile.goals], [["some"], ["growth"], ["plan"]], `v${version}: setup answers kept`);
+      // v7 (Dec 25, 2026): the starting size is kept, or read from the opening deposit on older saves.
+      if (version >= 2) assert.equal(state.startingSize, s.startingSize, `v${version}: starting size`);
+      assert.deepEqual(state.pastRuns, s.pastRuns, `v${version}: past runs`);
       assert.equal(device.getItem(UNREADABLE_BACKUP_KEY), null, "nothing was treated as unreadable");
       // The same file as a downloaded backup imports too.
       assert.equal(importStateJson(JSON.stringify(savedAs(version, s))).cash, s.cash);

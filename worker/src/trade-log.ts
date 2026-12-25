@@ -46,8 +46,8 @@ function pick(src: Obj, keys: readonly string[]): Obj {
   return out;
 }
 
-const TX_KEYS = ["id", "type", "symbol", "shares", "price", "amount", "realizedGain", "cashAfter", "note", "mood", "dayChange", "thesisId", "plan", "review", "ratio", "createdAt"] as const;
-const ORDER_KEYS = ["id", "symbol", "side", "type", "shares", "triggerPrice", "status", "createdAt", "updatedAt", "filledAt", "fillPrice", "reason", "plan"] as const;
+const TX_KEYS = ["id", "type", "symbol", "shares", "price", "amount", "realizedGain", "cashAfter", "note", "mood", "dayChange", "thesisId", "plan", "review", "ratio", "edits", "createdAt"] as const;
+const ORDER_KEYS = ["id", "symbol", "side", "type", "shares", "triggerPrice", "status", "createdAt", "updatedAt", "filledAt", "fillPrice", "reason", "plan", "editedAt"] as const;
 const PROFILE_KEYS = ["profileName", "profile", "profileSetupAt", "onboardedAt"] as const;
 
 /** A trade / cash move, as the app stores it (light checks; the app validates the full schema on load). */
@@ -62,6 +62,7 @@ export function cleanTx(raw: unknown): Obj | null {
   if (tx.symbol !== undefined && (typeof tx.symbol !== "string" || tx.symbol.length > LIMITS.symbolMax)) return null;
   if ((tx.type === "buy" || tx.type === "sell" || tx.type === "split") && (typeof tx.symbol !== "string" || !finite(tx.shares) || (tx.shares as number) <= 0)) return null;
   if (tx.type === "split" && (!finite(tx.ratio) || (tx.ratio as number) <= 0)) return null;
+  if (tx.edits !== undefined && (!Array.isArray(tx.edits) || tx.edits.length > LIMITS.maxTxEdits)) return null;
   if (JSON.stringify(tx).length > 4000) return null;
   return tx;
 }
@@ -242,8 +243,11 @@ export function appendRecords(doc: LogDoc, records: LogRecord[], now: number): n
       continue;
     }
     if (rec.k === "reset" || rec.k === "profile" || rec.k === "restore") continue;
-    // Same trade id: keep the first version, plus any field added later (e.g. a review).
-    const merged = rec.k === "tx" ? (cleanTx({ ...prev.d, ...rec.d }) ?? prev.d) : rec.d;
+    // Same trade id: the newer values, plus any field added later (e.g. a review). Dec 25, 2026: a
+    // trade the user edited (more `edits`) is never undone by a copy from before the edit.
+    const editsOf = (d: Obj) => (Array.isArray(d.edits) ? d.edits.length : 0);
+    const [base, top] = rec.k === "tx" && editsOf(prev.d) > editsOf(rec.d) ? [rec.d, prev.d] : [prev.d, rec.d];
+    const merged = rec.k === "tx" ? (cleanTx({ ...base, ...top }) ?? prev.d) : rec.d;
     if (JSON.stringify(prev.d) === JSON.stringify(merged)) continue;
     doc.records[i] = { ...prev, at: rec.k === "tx" ? prev.at : rec.at, d: merged };
     changed += 1;

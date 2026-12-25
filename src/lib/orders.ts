@@ -1,6 +1,6 @@
 // Pending limit / stop orders and the fill engine (pure; unit-tested).
 //
-// Orders are validated when placed, but cash and shares are NOT reserved:
+// Orders are validated when placed (and when edited), but cash and shares are NOT reserved:
 // they are re-checked at fill time through the normal buy/sell logic. An order
 // that can no longer be honoured is marked "rejected" and a note is written to
 // the ledger, so nothing ever happens silently.
@@ -61,7 +61,8 @@ function pruneOrders(orders: PendingOrder[]): PendingOrder[] {
   });
 }
 
-export function placeOrder(state: AppState, input: OrderInput): AppState {
+/** The checks shared by placing and editing an order (same messages either way). Returns the normalized symbol. */
+function checkOrder(state: AppState, input: Pick<OrderInput, "symbol" | "side" | "type" | "shares" | "triggerPrice">): string {
   const symbol = normalizeSymbol(input.symbol);
   if (!isValidSymbol(symbol)) throw new TradeError("Enter a valid ticker symbol.");
   // F29: an order needs a price the service can provide (an older holding can still be sold).
@@ -74,9 +75,6 @@ export function placeOrder(state: AppState, input: OrderInput): AppState {
   if (!Number.isFinite(input.triggerPrice) || input.triggerPrice <= 0 || input.triggerPrice > LIMITS.maxPrice) {
     throw new TradeError(`Enter a valid ${input.type} price.`);
   }
-  const open = state.orders.filter((o) => o.status === "open");
-  if (open.length >= 50) throw new TradeError("You already have 50 open orders. Cancel some first.");
-
   if (input.side === "buy") {
     const cost = round2(input.shares * input.triggerPrice);
     if (cost > state.cash + 1e-9) {
@@ -91,6 +89,13 @@ export function placeOrder(state: AppState, input: OrderInput): AppState {
       throw new TradeError(`You only hold ${formatNumber(held.shares)} ${symbol}.`);
     }
   }
+  return symbol;
+}
+
+export function placeOrder(state: AppState, input: OrderInput): AppState {
+  const symbol = checkOrder(state, input);
+  const open = state.orders.filter((o) => o.status === "open");
+  if (open.length >= 50) throw new TradeError("You already have 50 open orders. Cancel some first.");
 
   const now = nowIso();
   const order: PendingOrder = {
@@ -107,6 +112,56 @@ export function placeOrder(state: AppState, input: OrderInput): AppState {
   const plan = input.side === "buy" ? cleanPlan(input.plan) : null;
   if (plan) order.plan = plan;
   return commit({ ...state, orders: pruneOrders([...state.orders, order]) });
+}
+
+/** What can change on an open order: its size, its price and whether it is a limit or a stop. The side and ticker stay. */
+export type OrderEdit = { shares: number; triggerPrice: number; type: OrderType };
+
+/** One-line description used in notes: "Buy limit 10 AAPL @ $180.00". */
+export function orderSummary(order: Pick<PendingOrder, "side" | "type" | "shares" | "symbol" | "triggerPrice">): string {
+  return `${orderLabel(order)} ${formatNumber(order.shares)} ${order.symbol} @ ${formatCurrency(order.triggerPrice)}`;
+}
+
+/** Notes written to the activity list when an order is edited start with this (shown as "Edited", not "No fill"). */
+export const ORDER_EDIT_NOTE_PREFIX = "Order edited:";
+
+export function isOrderEditNote(tx: Pick<Transaction, "type" | "note">): boolean {
+  return tx.type === "order" && tx.note.startsWith(ORDER_EDIT_NOTE_PREFIX);
+}
+
+/**
+ * Change an OPEN order (Dec 25, 2026). The new size and price pass the same checks as placing an
+ * order (cash for a buy, shares held for a sell, the shared limits); filled, canceled and rejected
+ * orders can't be edited. Keeps the order's place in the fill queue (createdAt), stamps updatedAt
+ * and editedAt, and writes an informational note to the activity list (moves no money).
+ * Returns the same state when nothing changed.
+ */
+export function editOrder(state: AppState, id: string, edit: OrderEdit): AppState {
+  const target = state.orders.find((o) => o.id === id);
+  if (!target) throw new TradeError("That order no longer exists.");
+  if (target.status !== "open") throw new TradeError(`This order is already ${target.status === "cancelled" ? "canceled" : target.status} and can't be edited.`);
+  if (edit.type !== "limit" && edit.type !== "stop") throw new TradeError("Choose Limit or Stop.");
+  checkOrder(state, { symbol: target.symbol, side: target.side, type: edit.type, shares: edit.shares, triggerPrice: edit.triggerPrice });
+  const triggerPrice = round2(edit.triggerPrice);
+  if (edit.shares === target.shares && triggerPrice === target.triggerPrice && edit.type === target.type) return state;
+  const now = nowIso();
+  const updated: PendingOrder = { ...target, shares: edit.shares, triggerPrice, type: edit.type, updatedAt: now, editedAt: now };
+  const note: Transaction = {
+    id: newId(),
+    type: "order",
+    symbol: target.symbol,
+    shares: updated.shares,
+    price: updated.triggerPrice,
+    amount: 0,
+    cashAfter: state.cash,
+    note: `${ORDER_EDIT_NOTE_PREFIX} ${orderSummary(target)} → ${orderSummary(updated)}`.slice(0, LIMITS.txNoteMax),
+    createdAt: now,
+  };
+  return commit({
+    ...state,
+    orders: state.orders.map((o) => (o.id === id ? updated : o)),
+    transactions: pushTransaction(state.transactions, note),
+  });
 }
 
 export function cancelOrder(state: AppState, id: string): AppState {

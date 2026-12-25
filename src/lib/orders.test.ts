@@ -54,14 +54,16 @@ test("a buy limit waits, then fills at the market price through the normal buy l
 });
 
 test("a sell stop triggers on a drop and realizes P/L", () => {
-  const start = createInitialState(); // holds 42 VTI @ 245.50
-  const placed = placeOrder(start, { symbol: "VTI", side: "sell", type: "stop", shares: 42, triggerPrice: 240 });
+  const start = createInitialState(); // holds 50 VTI @ 245.50 ($50,000 default account)
+  const held = must(start.holdings.find((h) => h.symbol === "VTI")).shares;
+  assert.equal(held, 50);
+  const placed = placeOrder(start, { symbol: "VTI", side: "sell", type: "stop", shares: held, triggerPrice: 240 });
   const { state, events } = runFillEngine(placed, [q("VTI", 238)]);
   assert.equal(must(events[0]).kind, "filled");
   assert.equal(state.holdings.some((h) => h.symbol === "VTI"), false);
   const tx = must(state.transactions[state.transactions.length - 1]);
   assert.equal(tx.type, "sell");
-  assert.equal(tx.realizedGain, Math.round((238 - 245.5) * 42 * 100) / 100);
+  assert.equal(tx.realizedGain, Math.round((238 - 245.5) * held * 100) / 100);
 });
 
 test("insufficient cash at fill time rejects the order with a ledger note", () => {

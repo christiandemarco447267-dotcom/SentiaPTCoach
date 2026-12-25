@@ -30,7 +30,7 @@ function valid(s: AppState) {
 
 test("schema is v6 and a fresh workspace has the new defaults", () => {
   const s = createInitialState();
-  assert.equal(SCHEMA_VERSION, 6);
+  assert.equal(SCHEMA_VERSION, 7); // v7 (Dec 25, 2026): starting account size + past runs
   assert.deepEqual(s.settings, { ...DEFAULT_SETTINGS });
   assert.equal(s.settings.preTradeChecklist, true);
   assert.equal(s.settings.alertNotifications, false);
@@ -56,19 +56,19 @@ test("a saved v4 account upgrades cleanly to v6, keeping everything it had", () 
   );
   const migrated = migrateUnknown(v4);
   assert.ok(migrated);
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, SCHEMA_VERSION);
   assert.deepEqual(migrated.settings, { celebrations: false, haptics: true, preTradeChecklist: true, alertNotifications: false });
   assert.deepEqual(migrated.profile, { experiences: ["some"], focuses: ["discipline"], avatarColor: "#2563eb", goals: [] });
   assert.deepEqual(migrated.leagues, ["K7Q2MX"]);
   assert.equal(migrated.transactions.length, fresh.transactions.length);
   assert.deepEqual([migrated.reports, migrated.badges, migrated.dips], [[], [], []]);
   // Same path as backup import and the Firestore loader.
-  assert.equal(importStateJson(JSON.stringify(v4)).version, 6);
+  assert.equal(importStateJson(JSON.stringify(v4)).version, SCHEMA_VERSION);
 });
 
 test("a v1 → v6 chain and garbage are both handled", () => {
   const v1 = { version: 1, cash: 10, holdings: [], theses: [], createdAt: iso(2025, 1, 1), updatedAt: iso(2025, 1, 1) };
-  assert.equal(migrateUnknown(v1)?.version, 6);
+  assert.equal(migrateUnknown(v1)?.version, SCHEMA_VERSION);
   assert.equal(migrateUnknown({ version: 99 }), null);
   assert.equal(migrateUnknown("nope"), null);
 });
@@ -298,7 +298,7 @@ test("CSV export quotes properly and neutralises spreadsheet formulas", () => {
   const h = holdingsCsv(summarizePortfolio(s, [q("VTI", 250)]));
   assert.ok(must(h.split("\r\n")[0]).startsWith("symbol,name,shares"));
   assert.ok(h.includes("CASH,Cash"));
-  assert.ok(h.includes("VTI,Vanguard Total Stock Market ETF,42,245.5,250,10500"));
+  assert.ok(h.includes("VTI,Vanguard Total Stock Market ETF,50,245.5,250,12500"));
 });
 
 // ---- theme, push helpers, Pages config, service worker -------------------------------------

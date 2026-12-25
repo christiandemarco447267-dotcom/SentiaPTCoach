@@ -1,14 +1,14 @@
 name: Mobile apps
 
-# Builds the native app shells from this commit so a change that breaks the Android (or iOS) app is
+# Builds the Android app shell from this commit so a change that breaks the Android app is
 # caught before release, not when someone next opens Android Studio / Xcode (F30).
 #  - "Android build (Gradle assemble + unit tests)" runs on every pull request and push to main, so it
 #    can be made a required check: the app-store web bundle (npm run build:mobile = static export with
 #    --target=native, then cap sync), a check that the synced bundle and Capacitor settings are the
 #    ones the app ships with, then ./gradlew assembleDebug testDebugUnitTest. Nothing is signed or
 #    uploaded to a store.
-#  - "iOS simulator build (optional)" runs on pushes to main, weekly and on demand (macOS runner;
-#    unsigned simulator build). Not meant to be a required check.
+#  - The iOS simulator build lives in its own workflow, mobile-ios.yml ("Mobile apps (iOS, optional)"),
+#    so a GitHub macOS runner shortage can't turn this workflow red (Dec 24, 2026).
 
 on:
   pull_request:
@@ -88,32 +88,3 @@ jobs:
             android/app/build/reports/tests/
           if-no-files-found: ignore
           retention-days: 7
-
-  ios:
-    name: iOS simulator build (optional)
-    if: github.event_name != 'pull_request'
-    runs-on: macos-latest
-    timeout-minutes: 40
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build the app bundle and sync it into the native projects (npm run build:mobile)
-        run: npm run build:mobile
-
-      - name: Unsigned simulator build
-        working-directory: ios/App
-        run: |
-          set -o pipefail
-          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 60

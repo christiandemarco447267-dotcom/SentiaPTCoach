@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * Accessible modal: focus moves in on open (and back on close), Escape and a click
  * on the backdrop call onClose, and Tab stays inside the dialog.
+ * Rendered into <body> (portal): a dialog opened from inside a frosted panel would otherwise be
+ * positioned and clipped by that panel (backdrop-filter makes it the box for position: fixed).
  */
 export function Dialog({
   open,
@@ -62,8 +65,8 @@ export function Dialog({
     };
   }, [open]);
 
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
     <div
       className="modal-overlay"
       onClick={(e) => {
@@ -73,6 +76,7 @@ export function Dialog({
       <div ref={ref} className={`modal stack gap-md ${className ?? ""}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy} tabIndex={-1}>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

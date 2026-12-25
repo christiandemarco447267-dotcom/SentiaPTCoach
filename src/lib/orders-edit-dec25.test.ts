@@ -112,3 +112,10 @@ test("trade screen: Edit only on open orders, in an accessible dialog", () => {
   assert.match(trap, /aria-modal="true"/);
   assert.match(trap, /e\.key !== "Tab"/);
 });
+
+test("dialogs render into <body>, so a frosted panel can't clip or position them", () => {
+  const src = readFileSync(join(process.cwd(), "src", "components", "dialog.tsx"), "utf8");
+  assert.match(src, /import \{ createPortal \} from "react-dom";/);
+  assert.match(src, /return createPortal\(\s*<div\s+className="modal-overlay"/);
+  assert.match(src, /document\.body,\s*\);/);
+});

@@ -1585,3 +1585,40 @@ html[data-fold="v"] .trade-layout .trade-sizer {
 .elite-badge {
   margin-left: 6px;
 }
+/* ---------- Starting account size (Dec 25, 2026) ---------- */
+.size-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.chip.size-chip {
+  justify-content: center;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+.input.size-custom-on {
+  border-color: rgba(167, 139, 250, 0.7);
+}
+.past-run {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.past-run summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+@media (max-width: 420px) {
+  .size-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* A dialog is open: the usage / feedback cards wait, so they never cover its buttons on a phone (Dec 25, 2026). */
+body:has(.modal-overlay) .pilot-stack {
+  display: none;
+}

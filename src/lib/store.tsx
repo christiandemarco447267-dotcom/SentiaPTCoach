@@ -34,6 +34,8 @@ import {
 import { snapshotFeed } from "./benchmark";
 import * as alertOps from "./alerts";
 import * as orderOps from "./orders";
+import * as runOps from "./past-runs";
+import * as tradeEditOps from "./trade-edit";
 import { replayOps } from "./replay-ops";
 import type { ReplayTradeInput } from "./time-machine";
 import * as stressOps from "./stress-test";
@@ -343,7 +345,7 @@ function persist(state: AppState) {
 }
 
 /** A deliberate replacement of a signed-in account (reset all data, import): tell its trade log first. */
-function noteReset(next: AppState, reason: "reset" | "import"): AppState {
+function noteReset(next: AppState, reason: "reset" | "import" | "resize"): AppState {
   if (mode?.kind === "cloud" && mode.backend === "sentia") queueReset(accountStorage(), mode.uid, next, reason);
   return next;
 }
@@ -748,6 +750,22 @@ function mutate(fn: (state: AppState) => AppState, owns?: readonly string[]) {
 }
 
 /**
+ * Replace the current run on purpose (Dec 25, 2026: choose / change the starting account size). Same
+ * checks as any change; the account's trade log is told first (noteReset) so the new run is accepted
+ * as the account's copy and trades of the old run are never merged back into it.
+ */
+function replaceRun(fn: (state: AppState) => AppState) {
+  if (!current) throw new Error("Store not ready yet.");
+  const next = fn(current);
+  if (next === current) return;
+  const result = commitState(current, next, (s) => AppStateSchema.safeParse(s));
+  if (!result.ok) throw new Error("That change was canceled because it would exceed allowed limits.");
+  const accepted = noteReset(result.state, "resize");
+  markUrgent();
+  setCurrent(accepted);
+}
+
+/**
  * F38: apply recent stock splits to positions held on their date (at most every 12 hours per
  * device), so a split-adjusted price never reads as a loss. Loaded on demand (splits.ts).
  */
@@ -885,6 +903,10 @@ export type AppApi = {
     sell: (input: TradeInput) => void;
     placeOrder: (input: orderOps.OrderInput) => void;
     cancelOrder: (id: string) => void;
+    /** Change an open order's shares, price or type (limit/stop). Throws a readable error when the change isn't allowed. */
+    editOrder: (id: string, edit: orderOps.OrderEdit) => void;
+    /** Correct a filled buy/sell (shares, fill price) and recompute everything after it. Throws a readable error when not allowed. */
+    editTrade: (txId: string, input: tradeEditOps.TradeEditInput, dayRange: tradeEditOps.DayRange | null) => void;
     clearClosedOrders: () => void;
     toggleWatch: (symbol: string) => void;
     addAlert: (input: alertOps.AlertInput) => void;
@@ -908,6 +930,10 @@ export type AppApi = {
     dismissStarter: () => void;
     /** Replace the sample starter portfolio with cash only. */
     startFresh: (cash?: number) => void;
+    /** Sign-up: start the untouched demo account at the size the user picked (no-op once they've traded). */
+    chooseStartingSize: (size: number) => void;
+    /** Settings: keep the current run as a past run and start a new one at `size`. */
+    changeAccountSize: (size: number, options?: runOps.ChangeSizeOptions) => void;
     setStressTest: (thesisId: string, input: stressOps.StressTestInput) => void;
     clearStressTest: (thesisId: string) => void;
     startReplay: (scenarioId: string) => void;
@@ -1244,6 +1270,8 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       sell: ({ mood, dayChange, ...input }) => mutate((s) => mutations.sell(s, input, "", { mood, dayChange }), TRADING_SECTIONS),
       placeOrder: (input) => mutate((s) => orderOps.placeOrder(s, input), TRADING_SECTIONS),
       cancelOrder: (id) => mutate((s) => orderOps.cancelOrder(s, id), TRADING_SECTIONS),
+      editOrder: (id, edit) => mutate((s) => orderOps.editOrder(s, id, edit), TRADING_SECTIONS),
+      editTrade: (txId, input, dayRange) => mutate((s) => tradeEditOps.editFilledTrade(s, txId, input, dayRange), [...TRADING_SECTIONS, "snapshots", "dips"]),
       clearClosedOrders: () => mutate((s) => orderOps.clearClosedOrders(s), TRADING_SECTIONS),
       toggleWatch: (symbol) => mutate((s) => alertOps.toggleWatch(s, symbol)),
       addAlert: (input) => mutate((s) => alertOps.addAlert(s, input)),
@@ -1260,7 +1288,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       reset: () => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
         markUrgent();
-        setCurrent(noteReset(mutations.createInitialState(), "reset"));
+        setCurrent(noteReset(current ? runOps.resetWorkspace(current) : mutations.createInitialState(), "reset"));
       },
       importJson: (raw) => {
         const next = noteReset(mutations.importStateJson(raw), "import");
@@ -1274,6 +1302,11 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       startFresh: (cash) => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
         mutate((s) => mutations.startFresh(s, cash ?? mutations.freshStartCash(s)));
+      },
+      chooseStartingSize: (size) => replaceRun((s) => runOps.chooseStartingSize(s, size)),
+      changeAccountSize: (size, options) => {
+        clearCoachHistory(browserHistoryStorage(), scopeRef.current);
+        replaceRun((s) => runOps.changeAccountSize(s, size, options));
       },
       setStressTest: (thesisId, input) => mutate((s) => stressOps.setStressTest(s, thesisId, input)),
       clearStressTest: (thesisId) => mutate((s) => stressOps.clearStressTest(s, thesisId)),

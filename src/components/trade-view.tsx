@@ -4,18 +4,19 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Share2, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Pencil, Share2, X } from "lucide-react";
 import { previewTradeBiases } from "@/lib/biases";
 import { MOOD_INFO } from "@/lib/moods";
 import { MOODS, type Mood } from "@/lib/types";
-import { formatCurrency, formatNumber, formatRelativeDay, formatPercent, inSentence } from "@/lib/format";
+import { formatCurrency, formatDate, formatNumber, formatRelativeDay, formatPercent, inSentence } from "@/lib/format";
 import { track } from "@/lib/analytics";
 import { playTradeFx } from "@/lib/trade-fx";
 import { TRADE_SIDE_EVENT } from "@/lib/shortcuts";
 import { formatAsOfET, noLivePriceMessage } from "@/lib/live-quotes";
 import { demoQuote, nameForSymbol, priceSourceOf } from "@/lib/market";
 import { resolveMarketFill } from "@/lib/market-fill";
-import { orderCondition, orderLabel } from "@/lib/orders";
+import { isOrderEditNote, orderCondition, orderLabel } from "@/lib/orders";
+import { originalSummary, tradeEditBlock } from "@/lib/trade-edit";
 import { quoteMap, round2 } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import { isStarterTx } from "@/lib/storage";
@@ -58,6 +59,8 @@ const ShareTradeButton = dynamic(() => import("./share-card").then((m) => m.Shar
 });
 const PreTradeChecklist = dynamic(() => import("./trade-journal-dialogs").then((m) => m.PreTradeChecklist), { ssr: false });
 const TradeReviewDialog = dynamic(() => import("./trade-journal-dialogs").then((m) => m.TradeReviewDialog), { ssr: false });
+const TradeEditDialog = dynamic(() => import("./trade-edit-dialog").then((m) => m.TradeEditDialog), { ssr: false });
+const EditOrderDialog = dynamic(() => import("./order-edit-dialog").then((m) => m.EditOrderDialog), { ssr: false });
 
 type Mode = "buy" | "sell";
 type OrderKind = "market" | "limit" | "stop";
@@ -142,6 +145,9 @@ export function TradeView() {
   const [sizerPlan, setSizerPlan] = useState<{ risk: number; stop: number; symbol: string } | null>(null);
   const [reviewAfter, setReviewAfter] = useState<{ afterId: string | null; symbol: string } | null>(null);
   const [reviewId, setReviewId] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editTxId, setEditTxId] = useState<string | null>(null);
+  const [shownOriginal, setShownOriginal] = useState<string | null>(null);
 
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
   // A ticker typed here that isn't held, watched or on an order still gets a live quote: the store
@@ -363,6 +369,11 @@ export function TradeView() {
 
   const recent = [...state.transactions].slice(-8).reverse();
   const openOrders = state.orders.filter((o) => o.status === "open").reverse();
+  // Only an order that is still open can be edited: one that fills or is canceled meanwhile closes the dialog.
+  const editing = editId ? (state.orders.find((o) => o.id === editId && o.status === "open") ?? null) : null;
+  // Filled trades (Dec 25, 2026): the trade being corrected, and the one account-wide reason edits are off (leagues).
+  const editingTx = editTxId ? (state.transactions.find((t) => t.id === editTxId && (t.type === "buy" || t.type === "sell")) ?? null) : null;
+  const leagueLock = state.leagues.length > 0;
   const closedOrders = state.orders.filter((o) => o.status !== "open").slice(-6).reverse();
   const priceLabel = liveMarket ? "Limit price (optional)" : kind === "market" ? "Price / share" : kind === "limit" ? "Limit price" : "Stop price";
 
@@ -605,6 +616,9 @@ export function TradeView() {
 
         <Panel className="stack gap-md trade-activity">
           <strong>Recent activity</strong>
+          {leagueLock && recent.some((tx) => (tx.type === "buy" || tx.type === "sell") && !isStarterTx(tx)) ? (
+            <span className="small muted">Filled trades can&apos;t be edited while you&apos;re in a friend league, so league standings stay fair.</span>
+          ) : null}
           {recent.length === 0 ? (
             <EmptyState icon={<ArrowLeftRight size={24} />} title="No trades yet" hint="Pick a ticker, choose how many shares, and place your first practice trade. It's all play money." action={{ label: "Start a trade", onClick: () => document.getElementById("symbol")?.focus() }} />
           ) : (
@@ -620,7 +634,9 @@ export function TradeView() {
                         {tx.symbol ?? "Cash"}
                         {tx.type !== "order" && tx.type !== "split" && tx.shares && tx.price ? ` · ${formatNumber(tx.shares)} @ ${formatCurrency(tx.price)}` : ""}
                       </strong>
-                      {tx.type === "order" ? (
+                      {isOrderEditNote(tx) ? (
+                        <span className="small muted">Edited</span>
+                      ) : tx.type === "order" ? (
                         <span className="small loss">No fill</span>
                       ) : tx.type === "split" ? (
                         <span className="small muted">Shares adjusted</span>
@@ -633,6 +649,34 @@ export function TradeView() {
                     </div>
                     {tx.note && tx.note !== "Opening position" && tx.note !== "Starting balance" ? (
                       <span className="small muted">{tx.note}</span>
+                    ) : null}
+                    {(tx.type === "buy" || tx.type === "sell") && (tx.edits?.length || !tradeEditBlock(state, tx)) ? (
+                      <span className="row gap-sm wrap small">
+                        {tx.edits?.length ? (
+                          <button
+                            type="button"
+                            className="pill pill-compact trade-edited"
+                            aria-expanded={shownOriginal === tx.id}
+                            onClick={() => setShownOriginal((v) => (v === tx.id ? null : tx.id))}
+                          >
+                            Edited
+                          </button>
+                        ) : null}
+                        {shownOriginal === tx.id ? <span className="muted">{originalSummary(tx)}</span> : null}
+                        {!tradeEditBlock(state, tx) ? (
+                          <button
+                            type="button"
+                            className="link-btn small"
+                            aria-label={`Edit ${tx.type} of ${tx.symbol ?? ""}`}
+                            onClick={() => {
+                              setError("");
+                              setEditTxId(tx.id);
+                            }}
+                          >
+                            <Pencil size={12} /> Edit
+                          </button>
+                        ) : null}
+                      </span>
                     ) : null}
                     <div className="row between small dim">
                       <span>{isStarterTx(tx) ? "Starter" : formatRelativeDay(tx.createdAt)}</span>
@@ -683,7 +727,16 @@ export function TradeView() {
         ) : (
           <div className="list">
             {openOrders.map((order) => (
-              <OrderRow key={order.id} order={order} price={prices.get(order.symbol)?.price} onCancel={() => actions.cancelOrder(order.id)} />
+              <OrderRow
+                key={order.id}
+                order={order}
+                price={prices.get(order.symbol)?.price}
+                onCancel={() => actions.cancelOrder(order.id)}
+                onEdit={() => {
+                  setError("");
+                  setEditId(order.id);
+                }}
+              />
             ))}
           </div>
         )}
@@ -703,6 +756,34 @@ export function TradeView() {
           </>
         ) : null}
       </Panel>
+
+      {editingTx ? (
+        <TradeEditDialog
+          tx={editingTx}
+          state={state}
+          onClose={() => setEditTxId(null)}
+          onSave={(input, dayRange) => {
+            // Throws a readable message (shown in the dialog) when the edit isn't allowed.
+            actions.editTrade(editingTx.id, input, dayRange);
+            setEditTxId(null);
+            setNotice(`Trade updated. Cash, positions and performance were recomputed from ${formatDate(editingTx.createdAt)} on.`);
+          }}
+        />
+      ) : null}
+
+      {editing ? (
+        <EditOrderDialog
+          order={editing}
+          price={prices.get(editing.symbol)?.price}
+          onClose={() => setEditId(null)}
+          onSave={(edit) => {
+            // Throws a readable message (shown in the dialog) when the change isn't allowed.
+            actions.editOrder(editing.id, edit);
+            setEditId(null);
+            setNotice(`${orderLabel({ side: editing.side, type: edit.type })} order for ${editing.symbol} updated.`);
+          }}
+        />
+      ) : null}
 
       {settled || checklist || reviewTx ? (
         <>
@@ -732,6 +813,12 @@ export function TradeView() {
   );
 }
 
+/** "today", "yesterday", "3 days ago", or the date. */
+function editedWhen(iso: string): string {
+  const rel = formatRelativeDay(iso);
+  return rel === "Today" || rel === "Yesterday" ? rel.toLowerCase() : rel;
+}
+
 const STATUS_CLASS: Record<PendingOrder["status"], string> = {
   open: "pill-primary",
   filled: "pill-accent",
@@ -739,7 +826,7 @@ const STATUS_CLASS: Record<PendingOrder["status"], string> = {
   rejected: "pill-loss",
 };
 
-function OrderRow({ order, price, onCancel }: { order: PendingOrder; price?: number; onCancel?: () => void }) {
+function OrderRow({ order, price, onCancel, onEdit }: { order: PendingOrder; price?: number; onCancel?: () => void; onEdit?: () => void }) {
   const detail =
     order.status === "filled" && order.fillPrice !== undefined
       ? `Filled at ${formatCurrency(order.fillPrice)} · ${formatRelativeDay(order.filledAt ?? order.updatedAt)}`
@@ -747,9 +834,9 @@ function OrderRow({ order, price, onCancel }: { order: PendingOrder; price?: num
         ? `Rejected: ${order.reason ?? "could not fill"}`
         : order.status === "cancelled"
           ? `Canceled · ${formatRelativeDay(order.updatedAt)}`
-          : `${orderCondition(order)}${price !== undefined ? ` · now ${formatCurrency(price)}` : ""}`;
+          : `${orderCondition(order)}${price !== undefined ? ` · now ${formatCurrency(price)}` : ""}${order.editedAt ? ` · edited ${editedWhen(order.editedAt)}` : ""}`;
   return (
-    <div className="list-row">
+    <div className="list-row order-row">
       <span className={`pill ${STATUS_CLASS[order.status]}`} style={{ minWidth: 86, justifyContent: "center", textTransform: "capitalize" }}>
         {order.status === "cancelled" ? "canceled" : order.status}
       </span>
@@ -759,10 +846,19 @@ function OrderRow({ order, price, onCancel }: { order: PendingOrder; price?: num
         </strong>
         <span className="small dim">{detail}</span>
       </div>
-      {onCancel ? (
-        <button type="button" className="btn btn-sm btn-danger" onClick={onCancel} aria-label={`Cancel ${orderLabel(order)} order for ${order.symbol}`}>
-          <X size={14} /> Cancel
-        </button>
+      {order.status === "open" && (onEdit || onCancel) ? (
+        <span className="row gap-sm order-actions">
+          {onEdit ? (
+            <button type="button" className="btn btn-sm" onClick={onEdit} aria-label={`Edit ${orderLabel(order)} order for ${order.symbol}`}>
+              <Pencil size={14} /> Edit
+            </button>
+          ) : null}
+          {onCancel ? (
+            <button type="button" className="btn btn-sm btn-danger" onClick={onCancel} aria-label={`Cancel ${orderLabel(order)} order for ${order.symbol}`}>
+              <X size={14} /> Cancel
+            </button>
+          ) : null}
+        </span>
       ) : null}
     </div>
   );

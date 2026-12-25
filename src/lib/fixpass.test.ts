@@ -172,7 +172,7 @@ test("starter portfolio notice, Starter labels and Start fresh", () => {
   assert.equal(showStarterNotice(s0), true);
   assert.ok(s0.transactions.every(isStarterTx));
   const cash = freshStartCash(s0);
-  assert.ok(cash > 40_000 && cash < 50_000);
+  assert.equal(cash, 50_000, "the default account is $50,000 in total");
 
   assert.equal(showStarterNotice(dismissStarterNotice(s0)), false);
 

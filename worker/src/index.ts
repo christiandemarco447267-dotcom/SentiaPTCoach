@@ -46,6 +46,7 @@ import { effectivePlan, type PlanId } from "./plans";
 import { callSupport, SUPPORT_EMAIL, validateSupportRequest } from "./support-chat";
 import { trimTrailingSlashes } from "./text";
 import { handleSplitsRoute } from "./splits";
+import { handleDayRangeRoute } from "./day-range";
 
 const quoteLimiter = new MemoryRateLimiter(60, 60_000);
 const eventLimiter = new MemoryRateLimiter(30, 60_000);
@@ -136,6 +137,11 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
 
     if (path === "/splits" && request.method === "GET") {
       const r = await handleSplitsRoute(url, ip, f, now);
+      return json(r.body, r.status, { ...cors, "Cache-Control": "no-store" });
+    }
+
+    if (path === "/dayrange" && request.method === "GET") {
+      const r = await handleDayRangeRoute(url, ip, f, now);
       return json(r.body, r.status, { ...cors, "Cache-Control": "no-store" });
     }
 

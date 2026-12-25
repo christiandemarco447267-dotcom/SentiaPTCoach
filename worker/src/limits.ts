@@ -61,6 +61,8 @@ export const LIMITS = {
   passwordMin: 8,
   passwordMax: 128,
   accountNameMax: 60,
+  /** The custom starting-size box ("$1,000,000.00"). */
+  accountSizeInputMax: 14,
   // ---- numbers ----
   maxShares: 1_000_000_000,
   maxMoney: 1_000_000_000,
@@ -84,6 +86,22 @@ export const LIMITS = {
   maxLeagues: 10,
   maxReports: 52,
   maxBadges: 200,
+  // ---- starting account size (Dec 25, 2026) ----
+  /** Smallest and largest starting account size a user can pick (whole dollars). */
+  minStartingSize: 1_000,
+  maxStartingSize: 1_000_000,
+  /** Earlier runs kept after "Change account size" (oldest dropped past this). */
+  maxPastRuns: 5,
+  /** What one archived run keeps: its newest activity entries, journal entries, performance points and report cards. */
+  maxPastRunTransactions: 500,
+  maxPastRunJournal: 300,
+  maxPastRunSnapshots: 120,
+  maxPastRunReports: 12,
+  // ---- editing filled trades (Dec 25, 2026) ----
+  /** Edits kept on one trade (each keeps the values it replaced). */
+  maxTxEdits: 10,
+  /** Without that day's low–high, an edited fill price stays within this share of the original (0.2 = ±20%). */
+  tradeEditBand: 0.2,
   /**
    * Symbols the app asks the price service for in one refresh (split into Worker-sized batches): 12
    * requests of 25, under the price service's 60 requests a minute per visitor at one refresh every

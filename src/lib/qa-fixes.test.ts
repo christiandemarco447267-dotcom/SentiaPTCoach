@@ -46,7 +46,7 @@ test("a market buy or sell at $0 is rejected (no free shares)", () => {
 test("trade errors show formatted currency, not raw decimals", () => {
   const s = createInitialState();
   assert.throws(() => computeBuy(s, { symbol: "NVDA", shares: 100000, price: 120 }, "now", idGen), /costs \$12,000,000\.00 but only \$[\d,]+\.\d\d/);
-  assert.throws(() => computeSell(s, { symbol: "VTI", shares: 1000, price: 100 }, "now"), /You only hold 42 VTI, so you can't sell 1,000\./);
+  assert.throws(() => computeSell(s, { symbol: "VTI", shares: 1000, price: 100 }, "now"), /You only hold 50 VTI, so you can't sell 1,000\./);
 });
 
 test("the simulated feed quotes every held symbol, even past the 20-symbol network cap", () => {
@@ -102,7 +102,7 @@ test("Ask Sentia answers return, single-holding and advice questions", () => {
   assert.equal(detectIntent("What should I review this week?"), "review");
   const pos = ruleBasedAnswer("how many shares of VTI do I own", { state: s, summary });
   assert.equal(pos.intent, "position");
-  assert.match(pos.text, /You hold 42 VTI/);
+  assert.match(pos.text, /You hold 50 VTI/);
   const advice = ruleBasedAnswer("should I sell VTI?", { state: s, summary });
   assert.equal(advice.intent, "advice");
   assert.match(advice.text, /can't tell you what to buy or sell/);

@@ -31,7 +31,7 @@ test("store marks the visitor's changes (mutate, reset, import, restore) as urge
   const store = read("lib", "store.tsx");
   const mutate = store.slice(store.indexOf("function mutate("), store.indexOf("function stepReplay"));
   assert.match(mutate, /markUrgent\(\);\s*setCurrent\(result\.state\)/);
-  assert.match(store, /markUrgent\(\);\s*setCurrent\(noteReset\(mutations\.createInitialState\(\), "reset"\)\)/);
+  assert.match(store, /markUrgent\(\);\s*setCurrent\(noteReset\(current \? runOps\.resetWorkspace\(current\) : mutations\.createInitialState\(\), "reset"\)\)/);
   assert.match(store, /markUrgent\(\);\s*setCurrent\(next\);/);
   // Restore (Dec 23, 2026): the restore record is queued first, then the swap draws at once.
   assert.match(store, /queueRestore\(accountStorage\(\), mode\.uid, next, next\.updatedAt\);\s*markUrgent\(\);\s*setCurrent\(next\);/);

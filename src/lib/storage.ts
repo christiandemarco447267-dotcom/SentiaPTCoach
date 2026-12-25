@@ -20,6 +20,7 @@ import {
 import { isTradableSymbol, LIMITS } from "./validation";
 import { cleanPicks } from "./multi-pick";
 import { emptyHistory, rollActivity } from "./ledger";
+import { DEFAULT_ACCOUNT_SIZE, starterPositions, type StarterSymbol } from "./account-size";
 
 export const STORAGE_KEY = "sentia.state.v2";
 // Older keys read as a fallback so data from before the rebrand isn't lost.
@@ -50,16 +51,19 @@ export function newId(): string {
     .join("")}-${hex.slice(10, 16).join("")}`;
 }
 
-export function createInitialState(): AppState {
+/**
+ * A new practice account of `size` dollars in total (Dec 25, 2026: the user picks it; default
+ * $50,000). With `starter` (default) about 40% of it starts in three sample funds bought as whole
+ * shares and the rest is cash; a size too small for whole shares of all three starts as cash only.
+ * The opening deposit is exactly `size`, so cash + positions at cost always equal the chosen size.
+ */
+export function createInitialState(size: number = DEFAULT_ACCOUNT_SIZE, options: { starter?: boolean } = {}): AppState {
   const created = nowIso();
-  const seedHoldings: { symbol: "VTI" | "VXUS" | "BND"; shares: number; avgCost: number }[] = [
-    { symbol: "VTI", shares: 42, avgCost: 245.5 },
-    { symbol: "VXUS", shares: 55, avgCost: 58.2 },
-    { symbol: "BND", shares: 40, avgCost: 72.1 },
-  ];
+  const total = Number.isFinite(size) && size > 0 ? Math.min(Math.round(size), LIMITS.maxMoney) : DEFAULT_ACCOUNT_SIZE;
+  const seedHoldings = options.starter === false ? [] : starterPositions(total);
   // A starter thesis for each seeded holding so the demo shows the linkage
   // (and the "thesis coverage" insight) working out of the box.
-  const seedTheses: Record<(typeof seedHoldings)[number]["symbol"], Pick<Thesis, "title" | "rationale" | "risks" | "conviction">> = {
+  const seedTheses: Record<StarterSymbol, Pick<Thesis, "title" | "rationale" | "risks" | "conviction">> = {
     VTI: {
       title: "Own the entire US market",
       rationale:
@@ -83,9 +87,7 @@ export function createInitialState(): AppState {
     },
   };
 
-  const startingCash = 25_000;
-  const investedCost = seedHoldings.reduce((sum, h) => sum + h.shares * h.avgCost, 0);
-  const initialDeposit = round2(startingCash + investedCost);
+  const initialDeposit = total;
 
   const transactions: Transaction[] = [
     {
@@ -166,6 +168,8 @@ export function createInitialState(): AppState {
     reports: [],
     badges: [],
     dips: [],
+    startingSize: total,
+    pastRuns: [],
     createdAt: created,
     updatedAt: created,
   };
@@ -457,7 +461,7 @@ export function isStarterTx(tx: Pick<Transaction, "type" | "note">): boolean {
 /** The cash a fresh start gives: the starter account's opening deposit (so the account size stays the same). */
 export function freshStartCash(state: AppState): number {
   const dep = state.transactions.find((tx) => tx.type === "deposit" && tx.note === STARTER_NOTES.deposit);
-  return dep ? dep.amount : 25_000;
+  return dep ? dep.amount : (state.startingSize ?? DEFAULT_ACCOUNT_SIZE);
 }
 
 /**
@@ -506,6 +510,7 @@ export function startFresh(state: AppState, cash: number = freshStartCash(state)
     reports: [],
     dips: [],
     replay: null,
+    startingSize: amount,
     achievements: { ...state.achievements, starterNoticeDismissed: true },
   });
 }
@@ -552,6 +557,7 @@ export function migrateUnknown(raw: unknown): AppState | null {
     if (data.version === 3) data = migrateV3(data);
     if (data.version === 4) data = migrateV4(data);
     if (data.version === 5) data = migrateV5(data);
+    if (data.version === 6) data = migrateV6(data);
     if (data.version === SCHEMA_VERSION) {
       const migrated = AppStateSchema.safeParse(data);
       if (migrated.success) return migrated.data;
@@ -654,6 +660,37 @@ export function migrateV5(v5: Record<string, unknown>): Record<string, unknown> 
       goals: cleanPicks(toPickList(rest.goals, goal), PRACTICE_GOALS),
     },
   };
+}
+
+/**
+ * v6 → v7 (Dec 25, 2026): adds the chosen starting account size and the list of earlier runs.
+ * An older save never recorded a size, so it is read from the deposit that opened the current
+ * account (the starter "Starting balance" or a "Fresh start"); null when that rolled off the list.
+ * Nothing else changes: money, positions, trades and history load exactly as saved.
+ */
+export function migrateV6(v6: Record<string, unknown>): Record<string, unknown> {
+  return { ...v6, version: 7, startingSize: inferStartingSize(v6.transactions), pastRuns: [] };
+}
+
+/** The amount of the latest opening deposit ("Starting balance" / "Fresh start"), or null. */
+export function inferStartingSize(transactions: unknown): number | null {
+  if (!Array.isArray(transactions)) return null;
+  let best: { amount: number; at: number } | null = null;
+  for (const raw of transactions) {
+    if (!raw || typeof raw !== "object") continue;
+    const tx = raw as Record<string, unknown>;
+    if (tx.type !== "deposit" || (tx.note !== STARTER_NOTES.deposit && tx.note !== "Fresh start")) continue;
+    const amount = typeof tx.amount === "number" && Number.isFinite(tx.amount) ? tx.amount : 0;
+    const at = typeof tx.createdAt === "string" ? Date.parse(tx.createdAt) : NaN;
+    if (amount <= 0 || amount > LIMITS.maxMoney || Number.isNaN(at)) continue;
+    if (!best || at >= best.at) best = { amount, at };
+  }
+  return best ? best.amount : null;
+}
+
+/** The current run's starting size: the one the user chose, else the opening deposit (older saves). */
+export function startingSizeOf(state: Pick<AppState, "startingSize" | "transactions">): number | null {
+  return state.startingSize ?? inferStartingSize(state.transactions);
 }
 
 /** Parse saved data; null when it is missing, not JSON, or not a readable Sentia state. */

@@ -217,7 +217,8 @@ export type FitResult = { payload: AccountPayload; bytes: number; compacted: boo
 /**
  * Keep a save under the Worker's limit by trimming what can be rebuilt or summarized, in this
  * order: the oldest coach messages, then performance points (thinned, the index kept), then old
- * activity rows (rolled into the lifetime history, so P/L and the journal stay whole). Theses,
+ * past runs' activity rows, then old activity rows (rolled into the lifetime history, so P/L and the
+ * journal stay whole), then (last resort) the oldest past runs. Theses,
  * notes, journal entries, positions and cash are never trimmed. `compacted` = something was.
  */
 export function fitPayload(payload: AccountPayload, budget: number = ACCOUNT_SAVE_BUDGET_BYTES): FitResult {
@@ -238,12 +239,26 @@ export function fitPayload(payload: AccountPayload, budget: number = ACCOUNT_SAV
   for (const max of [250, 120, 60]) {
     steps.push((p) => (p.state.snapshots.length > max ? { ...p, state: { ...p.state, snapshots: capSnapshots(p.state.snapshots, max) } } : null));
   }
+  // Dec 25, 2026: earlier runs (Change account size) keep their summary, theses and newest entries.
+  const pastRuns = (p: AccountPayload) => p.state.pastRuns ?? [];
+  for (const keep of [150, 40]) {
+    steps.push((p) => {
+      const runs = pastRuns(p);
+      if (!runs.some((r) => r.transactions.length > keep || r.journal.length > keep || r.snapshots.length > keep / 2)) return null;
+      const thinned = runs.map((r) => ({ ...r, transactions: r.transactions.slice(-keep), journal: r.journal.slice(-keep), snapshots: capSnapshots(r.snapshots, Math.max(2, keep / 2)) }));
+      return { ...p, state: { ...p.state, pastRuns: thinned } };
+    });
+  }
   for (const max of [600, 300, 100]) {
     steps.push((p) => {
       if (p.state.transactions.length <= max) return null;
       const rolled = rollActivity(p.state.transactions, p.state.history, max);
       return { ...p, state: { ...p.state, transactions: rolled.transactions, history: rolled.history as AppState["history"] } };
     });
+  }
+  // Last resort: the oldest past runs (they stay on this device; the newest is kept while it fits).
+  for (let i = 0; i < 4; i += 1) {
+    steps.push((p) => (pastRuns(p).length > 1 ? { ...p, state: { ...p.state, pastRuns: pastRuns(p).slice(1) } } : null));
   }
   let compacted = false;
   for (const step of steps) {

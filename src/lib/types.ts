@@ -2,7 +2,7 @@ import { z } from "@/lib/zod";
 import { lazyParser } from "./lazy-schema";
 import { LEAGUE_CODE_RE, LIMITS, SYMBOL_REGEX } from "./validation";
 
-export const SCHEMA_VERSION = 6 as const;
+export const SCHEMA_VERSION = 7 as const;
 
 // "order" is an informational ledger entry (e.g. a pending order rejected at fill time, or a trade
 // from another device that was no longer possible); it moves no money. "split" (Dec 23, 2026) is a
@@ -48,6 +48,7 @@ export type Thesis = z.infer<Schemas["ThesisSchema"]>;
 export type TradePlan = z.infer<Schemas["TradePlanSchema"]>;
 export type TradeReview = z.infer<Schemas["TradeReviewSchema"]>;
 export type Transaction = z.infer<Schemas["TransactionSchema"]>;
+export type TxEdit = z.infer<Schemas["TxEditSchema"]>;
 export type LedgerHistory = z.infer<Schemas["LedgerHistorySchema"]>;
 export type Profile = z.infer<Schemas["ProfileSchema"]>;
 export type PriceAlert = z.infer<Schemas["PriceAlertSchema"]>;
@@ -61,6 +62,7 @@ export type ReportTrade = z.infer<Schemas["ReportTradeSchema"]>;
 export type WeeklyReport = z.infer<Schemas["WeeklyReportSchema"]>;
 export type Badge = z.infer<Schemas["BadgeSchema"]>;
 export type DipWatch = z.infer<Schemas["DipWatchSchema"]>;
+export type PastRun = z.infer<Schemas["PastRunSchema"]>;
 export type AppState = z.infer<Schemas["AppStateSchema"]>;
 
 // ---- Zod schemas (built lazily; see getSchemas() below) ----------------------
@@ -127,6 +129,15 @@ function buildSchemas() {
     reviewedAt: isoDate,
   });
 
+  /** One correction of a filled trade: when it was made and the values it replaced. */
+  const TxEditSchema = z.object({
+    at: isoDate,
+    shares: z.number().positive().max(LIMITS.maxShares),
+    price: z.number().positive().max(LIMITS.maxPrice),
+    amount: z.number().nonnegative().max(LIMITS.maxMoney),
+    realizedGain: z.number().optional(),
+  });
+
   const TransactionSchema = z.object({
     id: uuid,
     type: z.enum(TRANSACTION_TYPES),
@@ -149,6 +160,8 @@ function buildSchemas() {
     review: TradeReviewSchema.optional(),
     /** Dec 23, 2026: new shares per old share on a "split" entry (2 = two-for-one, 0.1 = one-for-ten). */
     ratio: z.number().positive().max(1000).optional(),
+    /** v7 (Dec 25, 2026): a filled buy/sell the user corrected; each entry keeps the values it replaced (first = original). */
+    edits: z.array(TxEditSchema).max(LIMITS.maxTxEdits).optional(),
     createdAt: isoDate,
   });
 
@@ -212,6 +225,8 @@ function buildSchemas() {
     reason: z.string().trim().max(LIMITS.orderReasonMax).optional(),
     /** Pre-trade checklist answers for a limit/stop buy, saved on the buy when it fills. */
     plan: TradePlanSchema.optional(),
+    /** Dec 25, 2026: when the user last edited this order while it was open (absent = never edited). */
+    editedAt: isoDate.optional(),
   });
 
   // ---- v3: performance snapshots (portfolio vs. SPY) -------------------------
@@ -316,6 +331,36 @@ function buildSchemas() {
     dipPct: z.number().min(-100).max(0),
   });
 
+  // ---- v7: chosen starting account size and archived earlier runs ---------------------
+
+  const PastRunHoldingSchema = z.object({
+    symbol: symbolField,
+    shares: z.number().positive().max(LIMITS.maxShares),
+    avgCost: z.number().nonnegative().max(LIMITS.maxPrice),
+  });
+
+  /** An earlier run, kept when the user changed their account size (Settings → Change account size). */
+  const PastRunSchema = z.object({
+    id: uuid,
+    /** The run's starting account size (null when an older save never recorded it). */
+    startingSize: z.number().positive().max(LIMITS.maxMoney).nullable(),
+    startedAt: isoDate,
+    endedAt: isoDate,
+    /** Account value (cash + positions) when the run ended; null when it wasn't known. */
+    endValue: z.number().nonnegative().max(LIMITS.maxMoney * 10).nullable(),
+    /** Time-weighted return over the run (deposits/withdrawals excluded), or the simple return vs the starting size. */
+    returnPct: z.number().min(-100).max(100_000).nullable(),
+    spyReturnPct: z.number().min(-100).max(100_000).nullable(),
+    realized: z.number().min(-LIMITS.maxMoney * 10).max(LIMITS.maxMoney * 10).default(0),
+    trades: z.number().int().nonnegative().max(1_000_000).default(0),
+    holdings: z.array(PastRunHoldingSchema).max(LIMITS.maxHoldings).default([]),
+    transactions: z.array(TransactionSchema).max(LIMITS.maxPastRunTransactions).default([]),
+    journal: z.array(TransactionSchema).max(LIMITS.maxPastRunJournal).default([]),
+    theses: z.array(ThesisSchema).max(LIMITS.maxTheses).default([]),
+    snapshots: z.array(PerfSnapshotSchema).max(LIMITS.maxPastRunSnapshots).default([]),
+    reports: z.array(WeeklyReportSchema).max(LIMITS.maxPastRunReports).default([]),
+  });
+
   const AppStateSchema = z.object({
     version: z.literal(SCHEMA_VERSION),
     profileName: z.string().trim().max(LIMITS.profileNameMax).default(""),
@@ -342,6 +387,11 @@ function buildSchemas() {
     reports: z.array(WeeklyReportSchema).max(LIMITS.maxReports).default([]),
     badges: z.array(BadgeSchema).max(LIMITS.maxBadges).default([]),
     dips: z.array(DipWatchSchema).max(LIMITS.maxHoldings).default([]),
+    // v7
+    /** The starting account size the user chose for the current run (null = an older save that never recorded one). */
+    startingSize: z.number().positive().max(LIMITS.maxMoney).nullable().default(null),
+    /** Earlier runs, oldest first (kept when the account size was changed). */
+    pastRuns: z.array(PastRunSchema).max(LIMITS.maxPastRuns).default([]),
     createdAt: isoDate,
     updatedAt: isoDate,
   });
@@ -352,6 +402,7 @@ function buildSchemas() {
     ThesisSchema,
     TradePlanSchema,
     TradeReviewSchema,
+    TxEditSchema,
     TransactionSchema,
     LedgerHistorySchema,
     ProfileSchema,
@@ -367,6 +418,7 @@ function buildSchemas() {
     WeeklyReportSchema,
     BadgeSchema,
     DipWatchSchema,
+    PastRunSchema,
     AppStateSchema,
   };
 }

@@ -14,6 +14,7 @@ import { experienceLabel, focusLabels, initialsOf, avatarInk } from "@/lib/profi
 import { useApp } from "@/lib/store";
 import { Loading, Panel, PageHeader } from "./ui";
 import { LevelSummary } from "./level-summary";
+import { AccountSizePanel } from "./account-size-panel";
 import { SentiaAccountPanel } from "./auth/sentia-account-panel";
 import { AboutPanel, DeleteDataPanel } from "./delete-data";
 import { AppLegalFooter } from "./site-footer";
@@ -25,6 +26,9 @@ import { ReferralPanel } from "./referral-panel";
 import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
 import { exportSizeWarning, importSizeError } from "@/lib/backup-file";
 import { LIMITS } from "@/lib/validation";
+import { DEFAULT_ACCOUNT_SIZE } from "@/lib/account-size";
+import { formatCurrency } from "@/lib/format";
+import { startingSizeOf } from "@/lib/storage";
 
 const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
 
@@ -84,9 +88,13 @@ export function SettingsView() {
   };
 
   const reset = () => {
-    const prompt = cloud
-      ? "Reset your account's paper portfolio, ledger, and theses to the starting demo? This replaces what's saved in the cloud and cannot be undone."
-      : "Reset your workspace to the starting demo state? This cannot be undone.";
+    const size = formatCurrency(startingSizeOf(state) ?? DEFAULT_ACCOUNT_SIZE);
+    const runs = state.pastRuns.length;
+    const kept = runs ? ` Your ${runs} past run${runs === 1 ? " is" : "s are"} kept.` : "";
+    const prompt =
+      `Reset your ${cloud ? "account's " : ""}paper portfolio, ledger, and theses to the starting demo (${size})?` +
+      ` The current run is cleared, not saved as a past run (to keep it, use Change account size instead).${kept}` +
+      (cloud ? " This replaces what's saved in the cloud and cannot be undone." : " This cannot be undone.");
     if (!confirm(prompt)) return;
     actions.reset();
     setMessage({ tone: "ok", text: "Workspace reset to the starting demo." });
@@ -155,6 +163,7 @@ export function SettingsView() {
         </span>
       </Panel>
 
+      <AccountSizePanel />
       <PlanBillingPanel />
       <ReferralPanel />
       <ThemeSettings />

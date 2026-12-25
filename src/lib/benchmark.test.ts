@@ -70,7 +70,7 @@ test("maybeRecordSnapshot needs SPY + every held quote, and respects the interva
   const first = maybeRecordSnapshot(start, quotes, now);
   assert.equal(first.snapshots.length, 1);
   assert.equal(must(first.snapshots[0]).spy, 500);
-  assert.equal(must(first.snapshots[0]).value, Math.round((start.cash + 42 * 250 + 55 * 60 + 40 * 72) * 100) / 100);
+  assert.equal(must(first.snapshots[0]).value, Math.round((start.cash + 50 * 250 + 68 * 60 + 48 * 72) * 100) / 100);
   assert.ok(AppStateSchema.safeParse(first).success);
 
   assert.equal(maybeRecordSnapshot(first, quotes, now + 60_000), first, "within the interval → skip");

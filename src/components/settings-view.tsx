@@ -26,8 +26,7 @@ import { ReferralPanel } from "./referral-panel";
 import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
 import { exportSizeWarning, importSizeError } from "@/lib/backup-file";
 import { LIMITS } from "@/lib/validation";
-import { DEFAULT_ACCOUNT_SIZE } from "@/lib/account-size";
-import { formatCurrency } from "@/lib/format";
+import { accountSizeLong, DEFAULT_ACCOUNT_SIZE } from "@/lib/account-size";
 import { startingSizeOf } from "@/lib/storage";
 
 const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
@@ -88,7 +87,7 @@ export function SettingsView() {
   };
 
   const reset = () => {
-    const size = formatCurrency(startingSizeOf(state) ?? DEFAULT_ACCOUNT_SIZE);
+    const size = accountSizeLong(startingSizeOf(state) ?? DEFAULT_ACCOUNT_SIZE);
     const runs = state.pastRuns.length;
     const kept = runs ? ` Your ${runs} past run${runs === 1 ? " is" : "s are"} kept.` : "";
     const prompt =

@@ -1,0 +1,60 @@
+name: Mobile apps (iOS, optional)
+
+# Unsigned iOS simulator build of the Capacitor shell (F30). Optional: not a required check, never
+# signed, never uploaded to a store. Runs on pushes to main, weekly and on demand.
+#
+# Split out of mobile.yml on Dec 24, 2026: since Nov 2026 GitHub's hosted macOS arm64 pool is short of
+# machines, and some jobs sit queued ~15 minutes and are cancelled with zero steps ("The job was not
+# acquired by Runner of type hosted even after multiple attempts" + "Due to capacity constraints, jobs
+# targeting macOS arm64 runners may experience longer queue times."). That is GitHub's side, not this
+# build. ios-runner-retry.yml re-runs this workflow (max 3 more attempts) only when the iOS job never
+# got a runner; a real build failure has steps and is left alone.
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    name: iOS simulator build (optional)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Show Xcode and simulator SDK
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i simulator || true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app bundle and sync it into the native projects (npm run build:mobile)
+        run: npm run build:mobile
+
+      - name: Unsigned simulator build
+        working-directory: ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 60

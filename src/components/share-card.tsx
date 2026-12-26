@@ -84,14 +84,17 @@ export function ShareCardDialog({ txId, onClose }: { txId: string; onClose: () =
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal stack gap-md" role="dialog" aria-modal="true" aria-label="Share trade card" style={{ maxWidth: 520 }}>
         <div className="row between">
-          <strong>Share your trade</strong>
+          <span className="row gap-sm wrap">
+            <strong>Share your trade</strong>
+            {data ? <span className="pill pill-compact run-tag" data-testid="share-run-tag">{data.runLabel}</span> : null}
+          </span>
           <button type="button" className="btn btn-icon btn-sm" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
         </div>
         {data ? (
           <>
-            <canvas ref={canvasRef} className="share-canvas" width={1080} height={1080} aria-label={`${data.symbol} trade card: ${formatSignedPercent(data.resultPct, 1)}, held ${data.holdLabel}`} />
+            <canvas ref={canvasRef} className="share-canvas" width={1080} height={1080} aria-label={`${data.symbol} trade card: ${formatSignedPercent(data.resultPct, 1)}, held ${data.holdLabel}, ${data.runLabel}`} />
             <div className="switch-row">
               <span className="small">Show dollar amount</span>
               <button type="button" role="switch" aria-checked={showDollars} className="switch" onClick={() => setShowDollars((v) => !v)} aria-label="Show dollar amount" />

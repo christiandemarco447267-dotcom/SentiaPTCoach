@@ -3,6 +3,7 @@
 import { closedTrades } from "./biases";
 import type { AppState } from "./types";
 import { MINUS, formatCurrency, formatPercent } from "./format";
+import { runTag } from "./run-tag";
 
 export type TradeCardData = {
   txId: string;
@@ -13,6 +14,8 @@ export type TradeCardData = {
   holdDays: number;
   holdLabel: string;
   closedAt: string;
+  /** "Run 2 · $10K": the practice run the trade belongs to and its starting size. */
+  runLabel: string;
 };
 
 const DAY = 86_400_000;
@@ -48,6 +51,7 @@ export function tradeCardData(state: AppState, txId: string): TradeCardData | nu
     holdDays: closed.holdMs / DAY,
     holdLabel: holdLabel(closed.holdMs),
     closedAt: tx.createdAt,
+    runLabel: runTag(state),
   };
 }
 
@@ -149,10 +153,22 @@ export function drawTradeCard(
   ctx.fillStyle = "#ecebf7";
   ctx.font = `700 44px ${font}`;
   ctx.fillText("Sentia", 244, 202);
+  // Run + size tag (top right), e.g. "Run 2 · $10K".
+  ctx.font = `600 28px ${font}`;
+  const tagW = ctx.measureText(data.runLabel).width + 48;
+  roundRect(ctx, S - 150 - tagW, 152, tagW, 62, 31);
+  ctx.fillStyle = "rgba(124,58,237,0.32)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(196,181,253,0.4)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#ecebf7";
+  ctx.textAlign = "center";
+  ctx.fillText(data.runLabel, S - 150 - tagW / 2, 193);
   ctx.font = `500 26px ${font}`;
   ctx.fillStyle = "#b9b5d3";
-  ctx.textAlign = "right";
-  ctx.fillText("Paper trade · closed", S - 150, 198);
+  ctx.textAlign = "left";
+  ctx.fillText("Paper trade · closed", 150, 272);
 
   // Symbol pill.
   ctx.textAlign = "left";

@@ -28,6 +28,7 @@ import { exportSizeWarning, importSizeError } from "@/lib/backup-file";
 import { LIMITS } from "@/lib/validation";
 import { accountSizeLong, DEFAULT_ACCOUNT_SIZE } from "@/lib/account-size";
 import { startingSizeOf } from "@/lib/storage";
+import { runTag } from "@/lib/run-tag";
 
 const IS_STATIC_EXPORT = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
 
@@ -122,6 +123,9 @@ export function SettingsView() {
               {state.profileName || "Unnamed investor"}
               <EliteBadge />
             </strong>
+            <span className="pill pill-compact run-tag" data-testid="profile-run-tag" title="Your practice run and the account size it started with">
+              {runTag(state)}
+            </span>
             <span className="small muted">
               {[state.profile.experiences.map(experienceLabel).join(", "), focusLabels(state.profile.focuses)]
                 .filter(Boolean)

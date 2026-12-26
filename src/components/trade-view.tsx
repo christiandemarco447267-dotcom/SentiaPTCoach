@@ -17,6 +17,7 @@ import { demoQuote, nameForSymbol, priceSourceOf } from "@/lib/market";
 import { resolveMarketFill } from "@/lib/market-fill";
 import { isOrderEditNote, orderCondition, orderLabel } from "@/lib/orders";
 import { originalSummary, tradeEditBlock } from "@/lib/trade-edit";
+import { ACTIVITY_FIRST_PAGE, activityPage } from "@/lib/activity-page";
 import { quoteMap, round2 } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import { isStarterTx } from "@/lib/storage";
@@ -148,6 +149,8 @@ export function TradeView() {
   const [editId, setEditId] = useState<string | null>(null);
   const [editTxId, setEditTxId] = useState<string | null>(null);
   const [shownOriginal, setShownOriginal] = useState<string | null>(null);
+  // Activity paging (Dec 25, 2026): the full ledger, newest first, a page at a time.
+  const [activityShown, setActivityShown] = useState(ACTIVITY_FIRST_PAGE);
 
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
   // A ticker typed here that isn't held, watched or on an order still gets a live quote: the store
@@ -367,7 +370,8 @@ export function TradeView() {
     }
   };
 
-  const recent = [...state.transactions].slice(-8).reverse();
+  const activity = activityPage(state.transactions, activityShown);
+  const recent = activity.rows;
   const openOrders = state.orders.filter((o) => o.status === "open").reverse();
   // Only an order that is still open can be edited: one that fills or is canceled meanwhile closes the dialog.
   const editing = editId ? (state.orders.find((o) => o.id === editId && o.status === "open") ?? null) : null;
@@ -615,7 +619,14 @@ export function TradeView() {
         </div>
 
         <Panel className="stack gap-md trade-activity">
-          <strong>Recent activity</strong>
+          <div className="row between wrap gap-sm">
+            <strong>Activity</strong>
+            {activity.total > ACTIVITY_FIRST_PAGE ? (
+              <span className="small muted" data-testid="activity-count">
+                Showing {formatNumber(recent.length)} of {formatNumber(activity.total)}
+              </span>
+            ) : null}
+          </div>
           {leagueLock && recent.some((tx) => (tx.type === "buy" || tx.type === "sell") && !isStarterTx(tx)) ? (
             <span className="small muted">Filled trades can&apos;t be edited while you&apos;re in a friend league, so league standings stay fair.</span>
           ) : null}
@@ -711,6 +722,27 @@ export function TradeView() {
               ))}
             </div>
           )}
+          {activity.remaining > 0 || recent.length > ACTIVITY_FIRST_PAGE ? (
+            <div className="row gap-sm wrap">
+              {activity.remaining > 0 ? (
+                <>
+                  <button type="button" className="btn btn-sm" data-testid="activity-more" onClick={() => setActivityShown((n) => n + activity.nextStep)}>
+                    <ChevronDown size={14} /> Show {formatNumber(activity.nextStep)} more
+                  </button>
+                  {activity.remaining > activity.nextStep ? (
+                    <button type="button" className="btn btn-sm" data-testid="activity-all" onClick={() => setActivityShown(activity.total)}>
+                      Show all {formatNumber(activity.total)}
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+              {recent.length > ACTIVITY_FIRST_PAGE ? (
+                <button type="button" className="btn btn-sm" onClick={() => setActivityShown(ACTIVITY_FIRST_PAGE)}>
+                  Show fewer
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </Panel>
       </div>
 

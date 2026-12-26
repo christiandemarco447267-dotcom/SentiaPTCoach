@@ -2,12 +2,13 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Award, BellRing, CircleCheck, CircleX, Clock3, FlaskConical, Radio, Star, X } from "lucide-react";
 import { quoteBadge } from "@/lib/live-quotes";
 import { priceSourceOf, sparklineForSymbol } from "@/lib/market";
 import type { Quote } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { holdToasts, useApp } from "@/lib/store";
+import { useDialogOpen } from "@/lib/dialog-open";
 
 export function Loading({ label, header = true }: { label?: string; header?: boolean }) {
   // Without a label this is the workspace placeholder: a page-shaped shimmer so nothing jumps when data arrives.
@@ -283,9 +284,13 @@ export function StarButton({ symbol, withLabel }: { symbol: string; withLabel?: 
 /** Stack of in-app notifications (order fills, price alerts). */
 export function ToastHost() {
   const { toasts, dismissToast } = useApp();
+  // Dec 25, 2026: while a dialog is open, toasts wait (their clocks stop) and show once it closes,
+  // so they never cover a dialog's buttons on a phone.
+  const dialogOpen = useDialogOpen();
+  useEffect(() => holdToasts(dialogOpen), [dialogOpen]);
   return (
-    <div className="toast-host" role="region" aria-label="Notifications" aria-live="polite">
-      {toasts.map((toast) => (
+    <div className="toast-host" role="region" aria-label="Notifications" aria-live="polite" data-held={dialogOpen && toasts.length ? toasts.length : undefined}>
+      {(dialogOpen ? [] : toasts).map((toast) => (
         <div key={toast.id} className={clsx("toast", `toast-${toast.tone}`, toast.fx === "badge" && "badge-earned-fx")} role="status">
           <span className="toast-icon" aria-hidden="true">
             {toast.fx === "badge" ? <Award size={18} /> : toast.tone === "gain" ? <CircleCheck size={18} /> : toast.tone === "loss" ? <CircleX size={18} /> : <BellRing size={18} />}

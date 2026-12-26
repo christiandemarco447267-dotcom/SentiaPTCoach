@@ -85,6 +85,7 @@ import {
 } from "./account-sync";
 import { AccountError, currentToken, getSessionSnapshot, isNetworkError } from "./sentia-accounts";
 import { flushOutbox, markLogged, queueNewRecords, queueReset, queueRestore } from "./trade-log";
+import { createToastQueue, type Toast } from "./toast-queue";
 
 // ---- Market config ---------------------------------------------------------
 
@@ -179,36 +180,34 @@ function subscribe(listener: () => void): () => void {
 
 // ---- Toasts (order fills, price alerts) ------------------------------------
 
-export type ToastTone = "gain" | "loss" | "info";
-export type Toast = { id: number; title: string; body: string; tone: ToastTone; fx?: "badge" };
+export type { Toast, ToastTone } from "./toast-queue";
 /** Also show this toast as a system (phone) notification when the user turned that on. */
 type ToastNotify = { tag: string; url?: string };
 
-let toasts: Toast[] = [];
-let toastSeq = 0;
 const TOAST_TTL_MS = 9_000;
 const MAX_TOASTS = 4;
 const NO_TOASTS: Toast[] = [];
+// Held while a dialog is open (see toast-queue.ts and ToastHost); emit() re-renders the host.
+const toastQueue = createToastQueue({ ttlMs: TOAST_TTL_MS, max: MAX_TOASTS, onChange: () => emit() });
 
 function getToastsSnapshot(): Toast[] {
-  return toasts;
+  return toastQueue.list();
 }
 function getServerToastsSnapshot(): Toast[] {
   return NO_TOASTS;
 }
 
 export function dismissToast(id: number) {
-  if (!toasts.some((t) => t.id === id)) return;
-  toasts = toasts.filter((t) => t.id !== id);
-  emit();
+  toastQueue.dismiss(id);
+}
+
+/** A dialog opened (true) or every dialog closed (false): hold toasts back instead of covering it. */
+export function holdToasts(on: boolean) {
+  toastQueue.hold(on);
 }
 
 function pushToast(toast: Omit<Toast, "id">, notify?: ToastNotify) {
-  toastSeq += 1;
-  const id = toastSeq;
-  toasts = [...toasts, { ...toast, id }].slice(-MAX_TOASTS);
-  emit();
-  setTimeout(() => dismissToast(id), TOAST_TTL_MS);
+  toastQueue.push(toast);
   // Price alerts and order fills are mirrored to a system notification (via the
   // service worker) when the user switched that on in Settings and granted permission.
   if (notify && current?.settings.alertNotifications) {
@@ -932,6 +931,8 @@ export type AppApi = {
     recordDisciplineMilestone: (milestone: number) => void;
     /** Hide the sample starter portfolio banner (keep the sample). */
     dismissStarter: () => void;
+    /** Hide the one-time "Realistic mode is on" tip on the Trade page for good. */
+    dismissRealisticTip: () => void;
     /** Replace the sample starter portfolio with cash only. */
     startFresh: (cash?: number) => void;
     /** Sign-up: start the untouched demo account at the size the user picked (no-op once they've traded). */
@@ -1302,7 +1303,13 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       },
       exportJson: () => (current ? mutations.exportStateJson(current) : "{}"),
       updateSettings: (patch) => mutate((s) => mutations.updateSettings(s, patch)),
-      updateRealistic: (patch) => mutate((s) => mutations.updateSettings(s, realisticSettingsPatch(s, patch))),
+      updateRealistic: (patch) =>
+        mutate((s) => {
+          const next = mutations.updateSettings(s, realisticSettingsPatch(s, patch));
+          // Turning it on yourself in Settings means you already know: the Trade page tip isn't needed.
+          return patch.realisticMode === true ? mutations.dismissRealisticTip(next) : next;
+        }),
+      dismissRealisticTip: () => mutate((s) => mutations.dismissRealisticTip(s)),
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),
       dismissStarter: () => mutate((s) => mutations.dismissStarterNotice(s)),
       startFresh: (cash) => {

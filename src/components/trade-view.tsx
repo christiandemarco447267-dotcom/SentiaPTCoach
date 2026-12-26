@@ -31,6 +31,7 @@ import type { ChecklistDraft } from "./trade-journal-dialogs";
 import { usePageSettled } from "@/lib/after-idle";
 import { usePlan } from "@/lib/use-plan";
 import { LockTag } from "./plan-gate";
+import { RealisticTip } from "./realistic-tip";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
 // sizer (collapsed until opened), the share-card button on closed trades, and the checklist /
@@ -396,6 +397,7 @@ export function TradeView() {
       {/* The page title lives in app/app/trade/page.tsx so it is in the prerendered HTML. */}
       <div className="grid grid-2 trade-layout">
         <div className="stack gap-lg trade-col-main" style={{ minWidth: 0 }}>
+        <RealisticTip />
         <Panel strong className="stack gap-md trade-order">
           <div className="row gap-sm" role="group" aria-label="Order side">
             <button

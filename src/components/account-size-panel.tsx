@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { History, Scale } from "lucide-react";
+import { Columns3, History, Scale } from "lucide-react";
 import { accountSizeLong, isValidAccountSize, starterPositions } from "@/lib/account-size";
 import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { startingSizeOf } from "@/lib/storage";
@@ -10,6 +10,7 @@ import type { PastRun } from "@/lib/types";
 import { AccountSizePicker } from "./account-size-picker";
 import { Dialog } from "./dialog";
 import { Panel } from "./ui";
+import { RunCompare } from "./run-compare";
 import { LIMITS } from "@/lib/validation";
 
 /**
@@ -23,6 +24,7 @@ export function AccountSizePanel() {
   const [starter, setStarter] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const [comparing, setComparing] = useState(false);
   if (!state) return null;
 
   const currentSize = startingSizeOf(state);
@@ -79,9 +81,19 @@ export function AccountSizePanel() {
 
       {state.pastRuns.length ? (
         <div className="stack gap-sm">
-          <span className="row gap-sm eyebrow">
-            <History size={14} /> Past runs
-          </span>
+          <div className="row between wrap gap-sm">
+            <span className="row gap-sm eyebrow">
+              <History size={14} /> Past runs
+            </span>
+            <button type="button" className="btn btn-sm" aria-expanded={comparing} aria-controls="run-compare" onClick={() => setComparing((v) => !v)}>
+              <Columns3 size={15} /> {comparing ? "Hide comparison" : "Compare runs"}
+            </button>
+          </div>
+          {comparing ? (
+            <div id="run-compare">
+              <RunCompare state={state} currentValue={summary?.total ?? null} />
+            </div>
+          ) : null}
           {[...state.pastRuns].reverse().map((run) => (
             <PastRunCard key={run.id} run={run} number={state.pastRuns.indexOf(run) + 1} />
           ))}

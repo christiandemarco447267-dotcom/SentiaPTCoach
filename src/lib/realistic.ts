@@ -78,3 +78,12 @@ export function realisticSettingsPatch(state: Pick<AppState, "settings" | "leagu
   if (patch.slippagePct !== undefined) out.slippagePct = clampSlippage(patch.slippagePct);
   return out;
 }
+
+/** The tip's sentence for these settings on the Trade page (Dec 25, 2026; shown once while realistic mode is on). */
+export function realisticTipText(slippagePct: number, commission: number): string {
+  const slip = clampSlippage(slippagePct);
+  const fee = clampCommission(commission);
+  const fills = slip > 0 ? `market orders fill ${slip}% worse than the quote, like a real broker` : "trades cost what a real broker would charge";
+  const feePart = fee > 0 ? `, plus ${formatCurrency(fee)} commission per trade` : "";
+  return `Realistic mode is on: ${fills}${feePart}.`;
+}

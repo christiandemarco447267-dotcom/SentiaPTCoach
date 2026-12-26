@@ -52,7 +52,7 @@ export function RealisticSettings() {
 
   return (
     <Panel className="stack gap-md realistic-settings">
-      <span className="row gap-sm">
+      <span id="realistic" className="row gap-sm" style={{ scrollMarginTop: 80 }}>
         <Scale size={18} /> <strong>Realistic mode</strong>
       </span>
       <div className="switch-row">

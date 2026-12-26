@@ -328,6 +328,8 @@ function buildSchemas() {
     disciplineMilestone: z.number().int().min(0).max(100).nullable().default(null),
     /** The "sample starter portfolio" banner was dismissed (kept, or replaced with cash). */
     starterNoticeDismissed: z.boolean().optional(),
+    /** Dec 25, 2026: the one-time "Realistic mode is on" tip on the Trade page was dismissed (optional, no version bump). */
+    realisticTipDismissed: z.boolean().optional(),
   });
 
   // ---- v5: weekly report cards, badges and "hold through a dip" tracking ----------

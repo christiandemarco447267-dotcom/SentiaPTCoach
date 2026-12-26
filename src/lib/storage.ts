@@ -509,6 +509,20 @@ export function showStarterNotice(state: AppState): boolean {
   return state.holdings.some((h) => seeded.has(h.symbol.toUpperCase()));
 }
 
+/**
+ * Dec 25, 2026: show the one-time "Realistic mode is on" tip on the Trade page? Only while realistic mode
+ * is on and applying (not paused by a friend league) and the tip wasn't dismissed. Accounts that have it
+ * off never see it.
+ */
+export function showRealisticTip(state: Pick<AppState, "settings" | "leagues" | "achievements">): boolean {
+  return Boolean(state.settings.realisticMode) && state.leagues.length === 0 && !state.achievements.realisticTipDismissed;
+}
+
+export function dismissRealisticTip(state: AppState): AppState {
+  if (state.achievements.realisticTipDismissed) return state;
+  return commit({ ...state, achievements: { ...state.achievements, realisticTipDismissed: true } });
+}
+
 export function dismissStarterNotice(state: AppState): AppState {
   if (state.achievements.starterNoticeDismissed) return state;
   return commit({ ...state, achievements: { ...state.achievements, starterNoticeDismissed: true } });

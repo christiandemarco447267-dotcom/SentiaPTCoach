@@ -1622,3 +1622,82 @@ html[data-fold="v"] .trade-layout .trade-sizer {
 body:has(.modal-overlay) .pilot-stack {
   display: none;
 }
+/* Dec 25, 2026: one-time "Realistic mode is on" tip above the trade form. */
+.realistic-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(167, 139, 250, 0.4);
+  background: rgba(124, 58, 237, 0.12);
+  color: var(--text);
+  line-height: 1.45;
+}
+.realistic-tip > svg {
+  flex: none;
+  color: #c4b5fd;
+}
+.realistic-tip .btn-icon {
+  flex: none;
+}
+html[data-theme="light"] .realistic-tip > svg {
+  color: #6d28d9;
+}
+/* Dec 25, 2026: Settings → Past runs → Compare runs. Scrolls sideways on phones; row names stay pinned. */
+.run-compare {
+  border: 1px solid var(--border);
+  background: rgba(15, 18, 40, 0.55);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  -webkit-overflow-scrolling: touch;
+}
+.run-compare table {
+  width: max-content;
+  min-width: 100%;
+  font-size: 14px;
+}
+.run-compare th,
+.run-compare td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.run-compare tbody tr:last-child th,
+.run-compare tbody tr:last-child td {
+  border-bottom: 0;
+}
+.run-compare thead th {
+  font-weight: 700;
+}
+.run-compare th[scope="row"],
+.run-compare thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: rgba(14, 16, 36, 0.97);
+  color: var(--text-muted, inherit);
+  font-weight: 600;
+}
+.run-compare td:nth-child(2),
+.run-compare thead th:nth-child(2) {
+  background: rgba(124, 58, 237, 0.1);
+}
+.run-compare tbody th {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 14px;
+}
+.run-compare-now {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+html[data-theme="light"] .run-compare {
+  background: var(--panel);
+}
+html[data-theme="light"] .run-compare th[scope="row"],
+html[data-theme="light"] .run-compare thead th:first-child {
+  background: #f4f2fb;
+}

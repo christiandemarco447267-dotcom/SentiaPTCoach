@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Download, Share2, X } from "lucide-react";
 import { assetPath } from "@/lib/asset";
 import { drawTradeCard, tradeCardData } from "@/lib/share-card";
@@ -15,7 +16,8 @@ export function ShareTradeButton({ txId, symbol }: { txId: string; symbol?: stri
       <button type="button" className="btn btn-sm btn-icon" onClick={() => setOpen(true)} aria-label={`Share ${symbol ?? "trade"} result card`} title="Share card">
         <Share2 size={14} />
       </button>
-      {open ? <ShareCardDialog txId={txId} onClose={() => setOpen(false)} /> : null}
+      {/* Portal into <body>: inside a frosted panel (backdrop-filter) a fixed overlay is clipped to that panel. */}
+      {open && typeof document !== "undefined" ? createPortal(<ShareCardDialog txId={txId} onClose={() => setOpen(false)} />, document.body) : null}
     </>
   );
 }

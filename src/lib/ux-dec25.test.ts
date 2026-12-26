@@ -123,3 +123,10 @@ test("dialogs: backdrop and panel are dark/opaque enough that page text doesn't 
   const lightOverlay = css.match(/html\[data-theme="light"\] \.modal-overlay \{[^}]*?rgba\([^)]*,\s*([\d.]+)\)/)?.[1];
   assert.ok(Number(lightOverlay) >= 0.45);
 });
+
+test("dialogs opened from inside frosted panels render into <body> (portal), so they aren't clipped", () => {
+  const read = (f: string) => readFileSync(new URL(`../components/${f}`, import.meta.url), "utf8");
+  assert.match(read("dialog.tsx"), /createPortal\(/);
+  assert.match(read("share-card.tsx"), /createPortal\(<ShareCardDialog/);
+  assert.match(read("feedback-sheet.tsx"), /createPortal\(<FeedbackSheet/);
+});

@@ -141,6 +141,7 @@ type Tx = {
   mood?: string;
   plan?: { why?: string; exit?: string };
   review?: { rating?: number; lesson?: string; reviewedAt?: string };
+  edits?: unknown[];
   createdAt?: string;
 };
 type Snap = { t: string; value: number; spy: number; flow?: number; src?: string };
@@ -161,6 +162,8 @@ export type RecapData = {
   disciplineChange: number | null;
   tip: string;
   lastActivity: number;
+  /** Dec 25, 2026: trades this week the user corrected after placing them (the numbers use the corrected values). */
+  editedTrades: number;
 };
 
 const ms = (iso: unknown) => (typeof iso === "string" ? Date.parse(iso) : Number.NaN);
@@ -295,6 +298,7 @@ export function buildRecap(state: Record<string, unknown> | null | undefined, ex
     disciplineChange: disc.change,
     tip: recapTip(txs, weekTxs, now),
     lastActivity,
+    editedTrades: weekTxs.filter((t) => Array.isArray(t.edits) && t.edits.length > 0).length,
   };
 }
 
@@ -320,6 +324,10 @@ export function recapEmail(to: string, r: RecapData, unsubscribeUrl: string): Ou
     ],
     ["Discipline Score", r.discipline === null ? "—" : String(r.discipline), r.disciplineChange === null ? (r.discipline === null ? "Open Sentia to update it" : "change shows next week") : `${signed(r.disciplineChange)} vs last week`],
   ];
+  // A week with edited trades says so, so the numbers never look different from an earlier view without a reason.
+  const editNote = r.editedTrades
+    ? `Includes ${r.editedTrades} trade${r.editedTrades === 1 ? "" : "s"} you edited after placing ${r.editedTrades === 1 ? "it" : "them"}; these numbers use the corrected values.`
+    : "";
   const subject = `Your Sentia week: ${r.trades} trade${r.trades === 1 ? "" : "s"}${r.weekReturnPct === null ? "" : `, ${pct(r.weekReturnPct)}`}${r.disciplineChange ? `, Discipline ${signed(r.disciplineChange)}` : ""}`;
   const appUrl = `${SITE}/app/`;
   const settingsUrl = `${SITE}/app/settings/`;
@@ -349,7 +357,8 @@ export function recapEmail(to: string, r: RecapData, unsubscribeUrl: string): Ou
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
             <tr>${tileHtml[0]}${tileHtml[1]}</tr>
             <tr>${tileHtml[2]}${tileHtml[3]}</tr>
-          </table>
+          </table>${editNote ? `
+          <p style="margin:8px 6px 0;font-size:12px;line-height:1.5;color:#6b6480;">${esc(editNote)}</p>` : ""}
           <div style="margin:14px 6px 18px;border-left:4px solid ${PURPLE};background:#faf8ff;border-radius:8px;padding:12px 14px;">
             <div style="font-size:12px;font-weight:700;color:${PURPLE};text-transform:uppercase;letter-spacing:0.6px;">Coach tip for next week</div>
             <div style="font-size:15px;line-height:1.5;color:#1f1b2e;margin-top:4px;">${esc(r.tip)}</div>
@@ -374,6 +383,7 @@ export function recapEmail(to: string, r: RecapData, unsubscribeUrl: string): Ou
     `Hi ${r.name}, here's your week.`,
     "",
     ...tiles.map(([l, v, s]) => `${l}: ${v} (${s})`),
+    ...(editNote ? [editNote] : []),
     "",
     `Coach tip for next week: ${r.tip}`,
     "",

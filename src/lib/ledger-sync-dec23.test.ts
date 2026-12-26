@@ -479,7 +479,7 @@ test("F08: a failed save retries on a timer while online, and a save that can't 
   const src = readFileSync(path.join(__dirname, "store.tsx"), "utf8");
   const offline = src.slice(src.indexOf("if (isNetworkError(error) || !online()) {\n          setSync({ status: \"offline\" });"));
   assert.match(offline.slice(0, 600), /sentiaTimers\.push\(setTimeout\(retry, nextRetryDelay\(\)\)\)/);
-  assert.match(src, /error\.status === 413 \|\| error\.status === 400\)\) return;/);
+  assert.match(src, /error\.status === 413 \|\| error\.status === 400 \|\| error\.status === 422\)\) return;/);
 });
 
 test("F09: unreadable data that couldn't be backed up is left untouched and the message says so", () => {

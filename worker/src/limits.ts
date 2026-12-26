@@ -102,6 +102,13 @@ export const LIMITS = {
   maxTxEdits: 10,
   /** Without that day's low–high, an edited fill price stays within this share of the original (0.2 = ±20%). */
   tradeEditBand: 0.2,
+  // ---- realistic mode (Dec 25, 2026; off by default) ----
+  /** Commission per trade in dollars: the default when realistic mode is turned on, and the most it can be set to. */
+  commissionDefault: 1,
+  commissionMax: 10,
+  /** Slippage on market orders, in percent of the price (0.05 = 0.05% worse fill): default and maximum. */
+  slippageDefaultPct: 0.05,
+  slippageMaxPct: 1,
   /**
    * Symbols the app asks the price service for in one refresh (split into Worker-sized batches): 12
    * requests of 25, under the price service's 60 requests a minute per visitor at one refresh every

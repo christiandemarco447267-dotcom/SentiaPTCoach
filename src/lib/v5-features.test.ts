@@ -30,7 +30,7 @@ function valid(s: AppState) {
 
 test("schema is v6 and a fresh workspace has the new defaults", () => {
   const s = createInitialState();
-  assert.equal(SCHEMA_VERSION, 7); // v7 (Dec 25, 2026): starting account size + past runs
+  assert.equal(SCHEMA_VERSION, 8); // v8 (Dec 25, 2026): order↔trade link, realistic mode, report-card refresh
   assert.deepEqual(s.settings, { ...DEFAULT_SETTINGS });
   assert.equal(s.settings.preTradeChecklist, true);
   assert.equal(s.settings.alertNotifications, false);
@@ -57,7 +57,7 @@ test("a saved v4 account upgrades cleanly to v6, keeping everything it had", () 
   const migrated = migrateUnknown(v4);
   assert.ok(migrated);
   assert.equal(migrated.version, SCHEMA_VERSION);
-  assert.deepEqual(migrated.settings, { celebrations: false, haptics: true, preTradeChecklist: true, alertNotifications: false });
+  assert.deepEqual(migrated.settings, { celebrations: false, haptics: true, preTradeChecklist: true, alertNotifications: false, realisticMode: false, commission: 1, slippagePct: 0.05 });
   assert.deepEqual(migrated.profile, { experiences: ["some"], focuses: ["discipline"], avatarColor: "#2563eb", goals: [] });
   assert.deepEqual(migrated.leagues, ["K7Q2MX"]);
   assert.equal(migrated.transactions.length, fresh.transactions.length);

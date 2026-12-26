@@ -30,6 +30,7 @@ import {
   type LogRecord,
 } from "./trade-log";
 import { readJson } from "./http";
+import { checkTradeEdits, editProblemText, type EditProblem } from "./edit-check";
 
 // ---- trade log helpers ------------------------------------------------------------------------
 
@@ -129,9 +130,10 @@ const TOO_LARGE = "Your saved data is too large to sync (max 1 MB).";
 const NEWER = "A newer copy was saved from another device.";
 const utf8 = new TextEncoder();
 
-export async function runAccountWrite(op: WriteOp, rawBody: unknown, store: AccountStore, now: number): Promise<WriteResult> {
+/** `f`: how the edited-trade check reaches the day-range source (tests pass a fake). */
+export async function runAccountWrite(op: WriteOp, rawBody: unknown, store: AccountStore, now: number, f: typeof fetch = (...a) => fetch(...a)): Promise<WriteResult> {
   const body = rawBody && typeof rawBody === "object" && !Array.isArray(rawBody) ? (rawBody as Record<string, unknown>) : null;
-  if (op === "log") return appendLog(body, store, now);
+  if (op === "log") return appendLog(body, store, now, f);
   if (op === "backup") {
     if (!body) return { status: 413, body: { error: TOO_LARGE } };
     const payload = validatePayload(body.payload);
@@ -140,20 +142,33 @@ export async function runAccountWrite(op: WriteOp, rawBody: unknown, store: Acco
     const record = await writeBackupIn(store, payload, reason, now);
     return { status: 200, body: { ok: true, updatedAt: record.updatedAt, savedAt: record.savedAt } };
   }
-  return saveAccountCopy(body, store, now);
+  return saveAccountCopy(body, store, now, f);
 }
 
-async function appendLog(body: Record<string, unknown> | null, store: AccountStore, now: number): Promise<WriteResult> {
+const splitsIn = (doc: LogDoc, txs: unknown[]): unknown[] => [...txs, ...doc.records.filter((r) => r.k === "tx" && r.d.type === "split").map((r) => r.d)];
+const problemList = (problems: EditProblem[]) => problems.map((p) => ({ txId: p.txId, symbol: p.symbol, date: p.date, price: p.price, low: p.low, high: p.high, source: p.source }));
+
+async function appendLog(body: Record<string, unknown> | null, store: AccountStore, now: number, f: typeof fetch): Promise<WriteResult> {
   if (!body || !Array.isArray(body.records)) return { status: 400, body: { error: "Invalid records." } };
   if (body.records.length > RECORDS_PER_REQUEST) return { status: 413, body: { error: `Send at most ${RECORDS_PER_REQUEST} records at a time.` } };
-  const records = body.records.map(cleanRecord).filter((r): r is LogRecord => r !== null);
+  let records = body.records.map(cleanRecord).filter((r): r is LogRecord => r !== null);
   const doc = await loadLogIn(store, undefined, now);
+  // Edited trades must pass the same price rule as in the app (edit-check.ts); failing ones aren't logged.
+  const txs = records.filter((r) => r.k === "tx").map((r) => r.d);
+  const problems = txs.length ? await checkTradeEdits(txs, doc, splitsIn(doc, txs), f, now) : [];
+  if (problems.length) {
+    const bad = new Set(problems.map((p) => `tx:${p.txId}`));
+    records = records.filter((r) => !bad.has(r.id));
+  }
   const changed = appendRecords(doc, records, now);
   if (changed || doc.__new) await store.putLog(stripNew(doc));
-  return { status: 200, body: { ok: true, accepted: records.length, rejected: body.records.length - records.length, changed } };
+  return {
+    status: 200,
+    body: { ok: true, accepted: records.length, rejected: body.records.length - records.length, changed, ...(problems.length ? { invalidEdits: problemList(problems) } : {}) },
+  };
 }
 
-async function saveAccountCopy(body: Record<string, unknown> | null, store: AccountStore, now: number): Promise<WriteResult> {
+async function saveAccountCopy(body: Record<string, unknown> | null, store: AccountStore, now: number, f: typeof fetch): Promise<WriteResult> {
   if (!body) return { status: 413, body: { error: TOO_LARGE } };
   const base = typeof body.baseRevision === "number" && Number.isInteger(body.baseRevision) && body.baseRevision >= 0 ? body.baseRevision : -1;
   if (base < 0) return { status: 400, body: { error: "Invalid save data." } };
@@ -198,6 +213,14 @@ async function saveAccountCopy(body: Record<string, unknown> | null, store: Acco
   if (existing && existing.revision !== base && !force) {
     if (doc.__new) await store.putLog(stripNew(doc));
     return { status: 409, body: { error: NEWER, ...conflictBody(existing, doc, now) } };
+  }
+  // A copy holding a trade edit that fails the price rule is refused (a modified app can't bypass it).
+  const txs = Array.isArray(payload.state.transactions) ? (payload.state.transactions as unknown[]) : [];
+  const problems = await checkTradeEdits(txs, doc, splitsIn(doc, txs), f, now);
+  const first = problems[0];
+  if (first) {
+    if (doc.__new) await store.putLog(stripNew(doc));
+    return { status: 422, body: { error: editProblemText(first), invalidEdits: problemList(problems) } };
   }
   const view = mergedPayload(payload, doc, now);
   const logChanged = absorbSnapshot(doc, view.payload.state, verdict, now);

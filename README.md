@@ -24,6 +24,17 @@ Ask Sentia, Legend portfolios, the Time Machine and friend leagues.
   buy-stop and sell-stop** orders. Open orders are listed with *Cancel*; a fill engine checks every price
   update and executes through the normal buy/sell logic at the market price. Cash/shares are re-checked at
   fill time: an order that can't be honoured is marked *rejected* with a note in the ledger.
+- **Editing trades (Dec 25, 2026)** — Open orders and filled trades can be corrected. An edited fill price must sit
+  inside that day's low–high (`GET /dayrange`), else within ±20% of the original; the Worker re-checks every synced
+  edit with the same rule (`worker/src/edit-check.ts`) and refuses a copy that fails (422). A filled order and its
+  trade are linked exactly (`order.txId` / `trade.orderId`, schema v8), so an edit updates exactly that order. A weekly
+  report card already issued for the edited trade's week is recomputed and marked *Updated after trade edit*; the
+  weekly recap email notes edited trades.
+- **Realistic mode (optional, off by default)** — Settings → Realistic mode adds a commission to every new trade
+  (default $1, $0–$10) and slippage to market orders (default 0.05%, 0–1%); limit/stop fills pay only the commission.
+  Shown in the trade confirmation and the activity list; earlier trades never change. **Leagues:** it is paused (no
+  costs) while the account is in any friend league and can't be switched until every league is left, so league
+  standings never include it.
 - **You vs. S&P 500** — Sentia snapshots your total value and SPY (same feed) on every trade and at most every
   5 minutes while open, then charts both **indexed to 100** (time-weighted, so deposits don't count as gains)
   with your return, SPY's return, outperformance, max drawdown and win rate of closed trades (Portfolio +

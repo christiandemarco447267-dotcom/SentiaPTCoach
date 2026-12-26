@@ -18,6 +18,7 @@ import { resolveMarketFill } from "@/lib/market-fill";
 import { isOrderEditNote, orderCondition, orderLabel } from "@/lib/orders";
 import { originalSummary, tradeEditBlock } from "@/lib/trade-edit";
 import { ACTIVITY_FIRST_PAGE, activityPage } from "@/lib/activity-page";
+import { costsLine, realisticCosts, realisticPaused, slippedPrice } from "@/lib/realistic";
 import { quoteMap, round2 } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import { isStarterTx } from "@/lib/storage";
@@ -220,6 +221,13 @@ export function TradeView() {
     if (quote) setPrice(String(quote.price));
   };
 
+  /** Realistic mode (v8): the fill a market trade gets after slippage and the confirmation's cost note. */
+  const costed = (side: "buy" | "sell", px: number): { price: number; suffix: string } => {
+    const c = realisticCosts(state, "market");
+    if (!c) return { price: px, suffix: "" };
+    return { price: slippedPrice(px, side, c.slippagePct), suffix: ` (realistic mode: ${costsLine(c)})` };
+  };
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
@@ -322,12 +330,12 @@ export function TradeView() {
       if (mode === "buy") {
         actions.buy({ symbol: normalized, shares: sharesNum, price: fill.price, ...meta });
         playTradeFx("buy", sharesNum, normalized, document.getElementById("trade-submit"));
-        setNotice(`Bought ${formatNumber(sharesNum)} ${normalized} at ${formatCurrency(fill.price)}${at}.`);
+        setNotice(`Bought ${formatNumber(sharesNum)} ${normalized} at ${formatCurrency(costed("buy", fill.price).price)}${at}${costed("buy", fill.price).suffix}.`);
       } else {
         const afterId = state.transactions.at(-1)?.id ?? null;
         actions.sell({ symbol: normalized, shares: sharesNum, price: fill.price, ...meta });
         playTradeFx("sell", sharesNum, normalized, document.getElementById("trade-submit"));
-        setNotice(`Sold ${formatNumber(sharesNum)} ${normalized} at ${formatCurrency(fill.price)}${at}.`);
+        setNotice(`Sold ${formatNumber(sharesNum)} ${normalized} at ${formatCurrency(costed("sell", fill.price).price)}${at}${costed("sell", fill.price).suffix}.`);
         setReviewAfter({ afterId, symbol: normalized });
       }
       track("trade_placed");
@@ -360,7 +368,7 @@ export function TradeView() {
     try {
       actions.buy({ symbol: sym, shares: qty, price: px, ...meta, plan });
       playTradeFx("buy", qty, sym, document.getElementById("trade-submit"));
-      setNotice(`Bought ${formatNumber(qty)} ${sym} at ${formatCurrency(px)}${at}.${plan ? " Plan saved with the trade." : ""}`);
+      setNotice(`Bought ${formatNumber(qty)} ${sym} at ${formatCurrency(costed("buy", px).price)}${at}${costed("buy", px).suffix}.${plan ? " Plan saved with the trade." : ""}`);
       track("trade_placed");
       setShares("");
       setMood(undefined);
@@ -372,6 +380,8 @@ export function TradeView() {
 
   const activity = activityPage(state.transactions, activityShown);
   const recent = activity.rows;
+  // Realistic mode (v8): what a market trade pays right now (null = off, or paused by a league).
+  const marketCosts = realisticCosts(state, "market");
   const openOrders = state.orders.filter((o) => o.status === "open").reverse();
   // Only an order that is still open can be edited: one that fills or is canceled meanwhile closes the dialog.
   const editing = editId ? (state.orders.find((o) => o.id === editId && o.status === "open") ?? null) : null;
@@ -572,6 +582,14 @@ export function TradeView() {
               {notice ? <span className="form-ok">{notice}</span> : null}
             </div>
 
+            {kind === "market" && marketCosts ? (
+              <span className="small dim realistic-hint">Realistic mode: {costsLine(marketCosts)} per trade. Change it in Settings.</span>
+            ) : kind !== "market" && realisticCosts(state, "order") ? (
+              <span className="small dim realistic-hint">Realistic mode: {costsLine(realisticCosts(state, "order"))} when the order fills.</span>
+            ) : realisticPaused(state) ? (
+              <span className="small dim realistic-hint">Realistic mode is paused while you&apos;re in a friend league.</span>
+            ) : null}
+
             {mode === "buy" ? (
               <span className="small dim">
                 {!can("tradeChecklist") ? (
@@ -661,6 +679,7 @@ export function TradeView() {
                     {tx.note && tx.note !== "Opening position" && tx.note !== "Starting balance" ? (
                       <span className="small muted">{tx.note}</span>
                     ) : null}
+                    {tx.fee || tx.slippagePct ? <span className="small muted trade-costs">Includes {costsLine(tx)}</span> : null}
                     {(tx.type === "buy" || tx.type === "sell") && (tx.edits?.length || !tradeEditBlock(state, tx)) ? (
                       <span className="row gap-sm wrap small">
                         {tx.edits?.length ? (

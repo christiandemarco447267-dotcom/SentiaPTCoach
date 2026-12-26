@@ -19,6 +19,7 @@
 // Every edit keeps the values it replaced on the trade (`edits`, oldest first = the original).
 
 import { estimatePrice, priceObservations } from "./benchmark";
+import { buildWeeklyReport, weekKey } from "./report-card";
 import { formatCurrency, formatDate, formatNumber } from "./format";
 import { applyLedgerTx, roundQty } from "./ledger";
 import { nameForSymbol } from "./market";
@@ -214,7 +215,8 @@ export function editFilledTrade(state: AppState, txId: string, input: TradeEditI
 
   const now = nowIso();
   const record = { at: now, shares: tx.shares ?? shares, price: tx.price ?? price, amount: tx.amount, ...(tx.realizedGain !== undefined ? { realizedGain: tx.realizedGain } : {}) };
-  const edited: Transaction = { ...tx, shares, price, edits: [...(tx.edits ?? []), record].slice(-LIMITS.maxTxEdits) };
+  const link = linkedOrder(state.orders, tx);
+  const edited: Transaction = { ...tx, shares, price, edits: [...(tx.edits ?? []), record].slice(-LIMITS.maxTxEdits), ...(link && !tx.orderId ? { orderId: link.id } : {}) };
   const list = state.transactions.map((t) => (t.id === txId ? edited : t));
   const after = replay(state, list);
   if (!after.ok) {
@@ -234,22 +236,48 @@ export function editFilledTrade(state: AppState, txId: string, input: TradeEditI
   const changed = new Set(holdings.filter((h) => prior.get(normalizeSymbol(h.symbol))?.avgCost !== h.avgCost).map((h) => h.id));
   const dips = state.dips.filter((d) => holdings.some((h) => h.id === d.holdingId) && !changed.has(d.holdingId));
   const orders = syncFilledOrder(state.orders, tx, shares, price, now);
-  return commit({ ...state, cash: Math.max(0, round2(end.cash)), holdings, transactions: after.txs, snapshots, dips, orders });
+  const next: AppState = { ...state, cash: Math.max(0, round2(end.cash)), holdings, transactions: after.txs, snapshots, dips, orders };
+  return commit({ ...next, reports: refreshReportsAfterEdit(next, tx.createdAt, now) });
 }
 
 /**
- * A limit/stop order that filled into this trade keeps the trade's corrected shares and fill price,
- * so the Orders list matches the activity list. Orders don't store their trade's id, so the order is
- * the single filled order with the same symbol and side, filled within a few seconds of the trade,
- * at the trade's (pre-edit) shares and price. No unique match = orders left as they are.
+ * Report cards after a trade edit (Dec 25, 2026): a weekly report card already issued for the week the
+ * edited trade was made in is recomputed from the corrected account (grade, score, returns, trades,
+ * best/worst, notes) and marked "Updated after trade edit" (`updatedAt`, `updatedReason`). Its coach
+ * tip and the date it was first issued stay. A card whose numbers come out the same is left as it was.
  */
-export function syncFilledOrder(orders: AppState["orders"], tx: Transaction, shares: number, price: number, now: string): AppState["orders"] {
+export function refreshReportsAfterEdit(state: AppState, tradeAt: string, now: string): AppState["reports"] {
+  const key = weekKey(Date.parse(tradeAt));
+  if (!state.reports.some((r) => r.week === key)) return state.reports;
+  const fresh = buildWeeklyReport(state, key);
+  return state.reports.map((r) => {
+    if (r.week !== key) return r;
+    const same =
+      r.grade === fresh.grade &&
+      r.score === fresh.score &&
+      r.returnPct === fresh.returnPct &&
+      r.spyReturnPct === fresh.spyReturnPct &&
+      r.trades === fresh.trades &&
+      JSON.stringify(r.best) === JSON.stringify(fresh.best) &&
+      JSON.stringify(r.worst) === JSON.stringify(fresh.worst);
+    if (same) return r;
+    return { ...r, grade: fresh.grade, score: fresh.score, returnPct: fresh.returnPct, spyReturnPct: fresh.spyReturnPct, trades: fresh.trades, best: fresh.best, worst: fresh.worst, notes: fresh.notes, updatedAt: now, updatedReason: "trade-edit" as const };
+  });
+}
+
+/** The filled order linked to this trade: exactly (v8: order.txId / trade.orderId), else, for orders saved before v8, the one best-guess match. */
+export function linkedOrder(orders: AppState["orders"], tx: Transaction): AppState["orders"][number] | undefined {
+  const exact = orders.find((o) => o.txId === tx.id) ?? (tx.orderId ? orders.find((o) => o.id === tx.orderId) : undefined);
+  if (exact) return exact;
+  // Fallback for old data only: never an order that is already linked to some trade.
+  if (tx.orderId) return undefined;
   const side = tx.type === "buy" ? "buy" : tx.type === "sell" ? "sell" : null;
   const at = Date.parse(tx.createdAt);
-  if (!side || !Number.isFinite(at)) return orders;
+  if (!side || !Number.isFinite(at)) return undefined;
   const sym = normalizeSymbol(tx.symbol ?? "");
   const matches = orders.filter(
     (o) =>
+      !o.txId &&
       o.status === "filled" &&
       o.side === side &&
       normalizeSymbol(o.symbol) === sym &&
@@ -258,9 +286,20 @@ export function syncFilledOrder(orders: AppState["orders"], tx: Transaction, sha
       Math.abs((o.fillPrice ?? -1) - (tx.price ?? -2)) < 0.005 &&
       Math.abs(o.shares - (tx.shares ?? -1)) < 1e-6,
   );
-  const match = matches.length === 1 ? matches[0] : undefined;
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/**
+ * A limit/stop order that filled into this trade keeps the trade's corrected shares and fill price,
+ * so the Orders list matches the activity list. The order is found by its exact link (v8); orders
+ * saved before v8 fall back to the single filled order with the same symbol and side, filled within a
+ * few seconds of the trade at its (pre-edit) shares and price, and get linked by the edit.
+ * No order found = orders left as they are.
+ */
+export function syncFilledOrder(orders: AppState["orders"], tx: Transaction, shares: number, price: number, now: string): AppState["orders"] {
+  const match = linkedOrder(orders, tx);
   if (!match) return orders;
-  return orders.map((o) => (o.id === match.id ? { ...o, shares, fillPrice: price, updatedAt: now } : o));
+  return orders.map((o) => (o.id === match.id ? { ...o, shares, fillPrice: price, txId: tx.id, updatedAt: now } : o));
 }
 
 /** "Originally 10 @ $180.00" for the Edited label. */

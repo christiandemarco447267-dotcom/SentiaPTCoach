@@ -8,7 +8,7 @@ import { useApiConfigured } from "@/lib/use-api-configured";
 import { buildCoachContext } from "@/lib/coach-context";
 import { DISCIPLINE_NAME, disciplineBandsText } from "@/lib/discipline";
 import { useDiscipline } from "./discipline-card";
-import { formatCurrency, formatPercent, formatPoints } from "@/lib/format";
+import { formatCurrency, formatDate, formatPercent, formatPoints } from "@/lib/format";
 import { buildWeeklyReport, dueReportWeek, reportPrompt, weekKey, weekLabel } from "@/lib/report-card";
 import { useApp } from "@/lib/store";
 import { SIM_DISCLAIMER } from "@/lib/site";
@@ -74,7 +74,7 @@ function TradeLine({ label, trade, icon }: { label: string; trade: ReportTrade |
   );
 }
 
-export function ReportCard({ report, preview = false }: { report: Pick<WeeklyReport, "week" | "grade" | "score" | "returnPct" | "spyReturnPct" | "trades" | "best" | "worst" | "notes" | "tip" | "tipSource">; preview?: boolean }) {
+export function ReportCard({ report, preview = false }: { report: Pick<WeeklyReport, "week" | "grade" | "score" | "returnPct" | "spyReturnPct" | "trades" | "best" | "worst" | "notes" | "tip" | "tipSource"> & Partial<Pick<WeeklyReport, "updatedAt" | "updatedReason">>; preview?: boolean }) {
   const diff = report.returnPct !== null && report.spyReturnPct !== null ? report.returnPct - report.spyReturnPct : null;
   // Free: the grade summary. Base/Elite: best and worst trade, discipline notes and the coach tip.
   const { can } = usePlan();
@@ -85,6 +85,9 @@ export function ReportCard({ report, preview = false }: { report: Pick<WeeklyRep
         <div className="stack" style={{ gap: 2 }}>
           <span className="eyebrow">{preview ? "This week so far" : "Week of"}</span>
           <strong style={{ fontSize: "1.15rem" }}>{weekLabel(report.week)}</strong>
+          {!preview && report.updatedReason === "trade-edit" && report.updatedAt ? (
+            <span className="small muted report-updated">Updated after trade edit · {formatDate(report.updatedAt)}</span>
+          ) : null}
         </div>
         <div className={`grade-badge grade-${report.grade}`} aria-label={`Weekly grade ${report.grade}, ${report.score} out of 100 weekly points`}>
           <span className="grade-letter">{report.grade}</span>
@@ -228,6 +231,7 @@ export function ReportCardView() {
                   <span className="small dim">
                     {r.trades} trade{r.trades === 1 ? "" : "s"}
                     {r.returnPct !== null && r.spyReturnPct !== null ? ` · you ${formatPercent(r.returnPct, true)} vs SPY ${formatPercent(r.spyReturnPct, true)}` : ""}
+                    {r.updatedReason === "trade-edit" ? " · updated after trade edit" : ""}
                   </span>
                 </span>
                 <span className="small muted">{r.score}/100</span>

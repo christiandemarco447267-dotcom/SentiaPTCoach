@@ -63,7 +63,7 @@ test("a saved v5 profile's single answers become 1-item lists", () => {
   const migrated = migrateUnknown(v5State({ experience: "experienced", focus: "growth", avatarColor: "#7c3aed", goal: "diversify" }));
   assert.ok(migrated);
   assert.equal(migrated.version, SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 7);
+  assert.equal(SCHEMA_VERSION, 8);
   assert.deepEqual(migrated.profile, { experiences: ["experienced"], focuses: ["growth"], avatarColor: "#7c3aed", goals: ["diversify"] });
   assert.equal("experience" in migrated.profile, false);
 });

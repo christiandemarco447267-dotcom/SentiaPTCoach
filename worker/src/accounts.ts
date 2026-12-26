@@ -491,7 +491,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
       if (viaVault === undefined) return errorJson(503, "We couldn't save just now. Your changes are kept on this device; we'll try again.", cors);
       if (viaVault) return json(await viaVault.json(), viaVault.status, noStore(cors));
     }
-    const result = await runAccountWrite(writeOp, body, kvAccountStore(kv, user.id), now);
+    const result = await runAccountWrite(writeOp, body, kvAccountStore(kv, user.id), now, f);
     return json(result.body, result.status, noStore(cors));
   }
 

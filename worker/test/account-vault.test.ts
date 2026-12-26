@@ -379,3 +379,40 @@ describe("F27: saving only the changed sections", () => {
     expect(applyPatch(rec as any, { set: { version: "x" }, unset: [], length: JSON.stringify({ ...rec.payload.state, version: "x" }).length })).toBeNull();
   });
 });
+
+describe("Dec 25, 2026: a page load reads the vault, not a lagging KV copy", () => {
+  it("a reload right after a save (KV at that location still serving the older copy) shows the save", async () => {
+    const w = world(true);
+    const me = await signIn(w);
+    expect((await call(w.phone, "/account/state", { token: me.token, body: { payload: copy("First", 1), baseRevision: 0 } })).status).toBe(200);
+    const stale = w.kv.store.get(`acct:state:${me.uid}`)!;
+    expect((await call(w.phone, "/account/state", { token: me.token, body: { payload: copy("Edited", 2), baseRevision: 1 } })).status).toBe(200);
+    // The laptop's location still has revision 1 cached (KV edge cache, up to ~60 s).
+    w.kv.views.get("ord")!.set(`acct:state:${me.uid}`, stale);
+    const load = await call(w.laptop, "/account/state", { token: me.token });
+    expect(load.body.revision).toBe(2);
+    expect(load.body.payload.state.profileName).toBe("Edited");
+    // Saving from what it loaded works (no false "newer copy" conflict).
+    expect((await call(w.laptop, "/account/state", { token: me.token, body: { payload: copy("Next", 3), baseRevision: 2 } })).status).toBe(200);
+  });
+
+  it("the minute-by-minute quick check stays on KV; with no vault the load reads KV as before", async () => {
+    const w = world(true);
+    const me = await signIn(w);
+    await call(w.phone, "/account/state", { token: me.token, body: { payload: copy("First", 1), baseRevision: 0 } });
+    const reads = w.vaults!.instances.size;
+    const poll = await call(w.laptop, "/account/state?known=1", { token: me.token });
+    expect(poll.body.unchanged).toBe(true);
+    expect(w.vaults!.instances.size).toBe(reads);
+    const kvOnly = world(false);
+    const me2 = await signIn(kvOnly);
+    await call(kvOnly.phone, "/account/state", { token: me2.token, body: { payload: copy("KV", 1), baseRevision: 0 } });
+    expect((await call(kvOnly.laptop, "/account/state", { token: me2.token })).body.payload.state.profileName).toBe("KV");
+  });
+
+  it("an account never saved still loads as new through the vault", async () => {
+    const w = world(true);
+    const me = await signIn(w);
+    expect((await call(w.laptop, "/account/state", { token: me.token })).body).toEqual({ exists: false, revision: 0 });
+  });
+});

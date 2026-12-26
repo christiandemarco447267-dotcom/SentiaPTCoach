@@ -59,7 +59,7 @@ import {
 } from "./auth";
 import { readBackup, readState } from "./account-state";
 import { kvAccountStore, loadLogIn, mergedPayload, readWriteBody, runAccountWrite, stripNew, type WriteOp } from "./account-writes";
-import { callVault } from "./account-vault";
+import { callVault, readVault } from "./account-vault";
 import { logKey, logStamp, writeLog } from "./trade-log";
 import { errorJson, json, readJson } from "./http";
 import { deleteAccountEverywhere } from "./account-deletion";
@@ -458,12 +458,16 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
   }
 
   if (path === "/account/state" && method === "GET") {
-    const record = await readState(kv, user.id);
-    if (!record) return json({ exists: false, revision: 0 }, 200, noStore(cors));
     const known = Number.parseInt(url.searchParams.get("known") ?? "", 10);
+    // A full load (no `known`) reads the account's vault, so a reload right after a save shows that
+    // save (KV can lag it by up to a minute at the edge). The quick checks every minute stay on KV;
+    // a lagging answer there is older than the device's copy and the app ignores it.
+    const fresh = Number.isNaN(known) ? await readVault(env, user.id, now) : null;
+    const record = fresh ? fresh.state : await readState(kv, user.id);
+    if (!record) return json({ exists: false, revision: 0 }, 200, noStore(cors));
     // The quick check also watches the trade log (F55): a trade sent to the log by another device
     // (its full save delayed or failed) changes `logAt` even though the save number didn't move.
-    const logRaw = await kv.get(logKey(user.id));
+    const logRaw = fresh ? fresh.logRaw : await kv.get(logKey(user.id));
     const logAt = logStamp(logRaw);
     const knownLog = url.searchParams.get("log");
     if (known === record.revision && (knownLog === null || knownLog === logAt)) {

@@ -17,6 +17,7 @@
 // Internal routes (reachable only through the binding, never from the internet):
 //   POST /<uid>/state | /<uid>/log | /<uid>/backup   the account writes (body as the public route)
 //   POST /<uid>/wipe     account deletion: drop everything and refuse later writes (410)
+//   POST /<uid>/read     the account's current copy and trade log as stored here ({ state, log } JSON text)
 //   POST /<uid>/resync   admin restore: drop the cached copy and read KV again once it shows
 //                        { revision } (and { logAt } when given); 409 { retry } until it does
 
@@ -28,7 +29,7 @@ import type { Env } from "./env";
 /** Characters per stored chunk (≤ 2 MB even if every character were stored as UTF-16 surrogates). */
 export const CHUNK_CHARS = 450_000;
 const UID_RE = /^[A-Za-z0-9_-]{1,80}$/;
-const OPS = new Set(["state", "log", "backup", "wipe", "resync"]);
+const OPS = new Set(["state", "log", "backup", "wipe", "resync", "read"]);
 /** After this long, a "deleted" vault whose account still exists is treated as an interrupted deletion. */
 export const GONE_RECHECK_MS = 15 * 60_000;
 
@@ -134,6 +135,8 @@ export class AccountVault {
       await this.loadMeta(kv, uid);
     }
     if (op === "resync") return this.resync(kv, uid, body);
+    // GET /account/state (full load): the vault's own copy, never a lagging KV read (Dec 25, 2026).
+    if (op === "read") return { status: 200, body: { state: await this.text("state"), log: await this.text("log") } };
     return runAccountWrite(op as WriteOp, body, this.store(kv, uid), now);
   }
 
@@ -201,13 +204,28 @@ export class AccountVault {
 // ---- callers ------------------------------------------------------------------------------------
 
 /** Send one account operation to its vault. null when the binding isn't configured (KV-only fallback). */
-export async function callVault(env: Env, uid: string, op: WriteOp | "wipe" | "resync", init: { body: BodyInit | null; headers?: HeadersInit; now: number }): Promise<Response | null> {
+export async function callVault(env: Env, uid: string, op: WriteOp | "wipe" | "resync" | "read", init: { body: BodyInit | null; headers?: HeadersInit; now: number }): Promise<Response | null> {
   const ns = env.ACCOUNT_VAULT;
   if (!ns) return null;
   const stub = ns.get(ns.idFromName(uid));
   const headers = new Headers(init.headers);
   headers.set("X-Sentia-Now", String(init.now));
   return stub.fetch(`https://vault/${uid}/${op}`, { method: "POST", headers, body: init.body });
+}
+
+/**
+ * The account's copy and trade log exactly as its vault holds them (null = no vault, or it couldn't
+ * answer: the caller reads KV). KV is written through by the vault but its reads can lag a save by up
+ * to about a minute at the edge, so a reload right after a save (or an edited trade) would show the
+ * older copy and the next save from it would conflict. Page loads read here; quick polls stay on KV.
+ */
+export async function readVault(env: Env, uid: string, now: number): Promise<{ state: StateRecord | null; logRaw: string | null } | null> {
+  const res = await callVault(env, uid, "read", { body: "{}", headers: { "Content-Type": "application/json" }, now }).catch(() => null);
+  if (!res || res.status !== 200) return null;
+  const body = (await res.json().catch(() => null)) as { state?: unknown; log?: unknown } | null;
+  if (!body) return null;
+  const state = typeof body.state === "string" ? parse<StateRecord>(body.state) : null;
+  return { state, logRaw: typeof body.log === "string" ? body.log : null };
 }
 
 /** Account deletion: empty the account's vault and mark it gone (true = done or no vault configured). */

@@ -18,7 +18,7 @@ import { resolveMarketFill } from "@/lib/market-fill";
 import { isOrderEditNote, orderCondition, orderLabel } from "@/lib/orders";
 import { originalSummary, tradeEditBlock } from "@/lib/trade-edit";
 import { ACTIVITY_FIRST_PAGE, activityPage } from "@/lib/activity-page";
-import { costsLine, realisticCosts, realisticPaused, slippedPrice } from "@/lib/realistic";
+import { costsHint, costsLine, realisticCosts, realisticPaused, slippedPrice } from "@/lib/realistic";
 import { quoteMap, round2 } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import { isStarterTx } from "@/lib/storage";
@@ -583,9 +583,9 @@ export function TradeView() {
             </div>
 
             {kind === "market" && marketCosts ? (
-              <span className="small dim realistic-hint">Realistic mode: {costsLine(marketCosts)} per trade. Change it in Settings.</span>
+              <span className="small dim realistic-hint">{costsHint(marketCosts, "market")}</span>
             ) : kind !== "market" && realisticCosts(state, "order") ? (
-              <span className="small dim realistic-hint">Realistic mode: {costsLine(realisticCosts(state, "order"))} when the order fills.</span>
+              <span className="small dim realistic-hint">{costsHint(realisticCosts(state, "order"), "order")}</span>
             ) : realisticPaused(state) ? (
               <span className="small dim realistic-hint">Realistic mode is paused while you&apos;re in a friend league.</span>
             ) : null}

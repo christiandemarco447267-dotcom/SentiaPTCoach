@@ -1,6 +1,6 @@
 "use client";
 
-// Settings → Realistic mode (Dec 25, 2026; off by default): a commission on every new trade and
+// Settings → Realistic mode (Dec 25, 2026; on for new accounts, $0 commission + 0.05% slippage): a commission on every new trade and
 // slippage on market orders. Locked while the account is in a friend league (see lib/realistic.ts).
 import { useState } from "react";
 import { Scale } from "lucide-react";
@@ -102,7 +102,7 @@ export function RealisticSettings() {
             </label>
           </div>
           <span id="realistic-hint" className="small muted">
-            Commission $0 to {formatCurrency(LIMITS.commissionMax)} (default {formatCurrency(LIMITS.commissionDefault)}). Slippage 0% to {LIMITS.slippageMaxPct}% (default {LIMITS.slippageDefaultPct}%); limit and stop orders pay only the commission.
+            Commission $0 to {formatCurrency(LIMITS.commissionMax)} (new accounts start at {formatCurrency(LIMITS.commissionDefault)}). Slippage 0% to {LIMITS.slippageMaxPct}% (default {LIMITS.slippageDefaultPct}%); limit and stop orders pay only the commission.
           </span>
           <button type="submit" className="btn btn-sm" style={{ width: "fit-content" }}>
             Save costs

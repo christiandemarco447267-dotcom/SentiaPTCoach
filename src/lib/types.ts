@@ -2,7 +2,7 @@ import { z } from "@/lib/zod";
 import { lazyParser } from "./lazy-schema";
 import { LEAGUE_CODE_RE, LIMITS, SYMBOL_REGEX } from "./validation";
 
-export const SCHEMA_VERSION = 7 as const;
+export const SCHEMA_VERSION = 8 as const;
 
 // "order" is an informational ledger entry (e.g. a pending order rejected at fill time, or a trade
 // from another device that was no longer possible); it moves no money. "split" (Dec 23, 2026) is a
@@ -40,7 +40,15 @@ export const LEAGUE_CODE_REGEX = LEAGUE_CODE_RE;
 const PROFILE_DEFAULTS = { experiences: [], focuses: [], avatarColor: "#0d9488", goals: [] };
 export const DEFAULT_PROFILE: Profile = PROFILE_DEFAULTS;
 
-export const DEFAULT_SETTINGS = { celebrations: true, haptics: true, preTradeChecklist: true, alertNotifications: false } as const;
+export const DEFAULT_SETTINGS = {
+  celebrations: true,
+  haptics: true,
+  preTradeChecklist: true,
+  alertNotifications: false,
+  realisticMode: false,
+  commission: LIMITS.commissionDefault,
+  slippagePct: LIMITS.slippageDefaultPct,
+} as const;
 
 export type Holding = z.infer<Schemas["HoldingSchema"]>;
 export type StressTest = z.infer<Schemas["StressTestSchema"]>;
@@ -162,6 +170,12 @@ function buildSchemas() {
     ratio: z.number().positive().max(1000).optional(),
     /** v7 (Dec 25, 2026): a filled buy/sell the user corrected; each entry keeps the values it replaced (first = original). */
     edits: z.array(TxEditSchema).max(LIMITS.maxTxEdits).optional(),
+    /** v8 (Dec 25, 2026): realistic mode's commission paid on this trade, in dollars (cash moved = amount ± fee). */
+    fee: z.number().nonnegative().max(LIMITS.commissionMax).optional(),
+    /** v8: realistic mode's slippage on this market trade, in % (the price is already the worse fill). */
+    slippagePct: z.number().nonnegative().max(LIMITS.slippageMaxPct).optional(),
+    /** v8: the limit/stop order that filled into this trade. */
+    orderId: uuid.optional(),
     createdAt: isoDate,
   });
 
@@ -227,6 +241,8 @@ function buildSchemas() {
     plan: TradePlanSchema.optional(),
     /** Dec 25, 2026: when the user last edited this order while it was open (absent = never edited). */
     editedAt: isoDate.optional(),
+    /** v8 (Dec 25, 2026): the trade this order filled into (exact link; older fills are matched by time and price). */
+    txId: uuid.optional(),
   });
 
   // ---- v3: performance snapshots (portfolio vs. SPY) -------------------------
@@ -283,6 +299,15 @@ function buildSchemas() {
     preTradeChecklist: z.boolean().default(true),
     /** v5: mirror price alerts and order fills to system (phone) notifications. */
     alertNotifications: z.boolean().default(false),
+    /**
+     * v8 (Dec 25, 2026): realistic mode (off by default) adds a commission to every new trade and
+     * slippage to market orders. Paused (and locked) while the account is in a friend league.
+     */
+    realisticMode: z.boolean().default(false),
+    /** Dollars per trade, $0–$10. */
+    commission: z.number().min(0).max(LIMITS.commissionMax).default(LIMITS.commissionDefault),
+    /** Percent worse fill on market orders, 0–1%. */
+    slippagePct: z.number().min(0).max(LIMITS.slippageMaxPct).default(LIMITS.slippageDefaultPct),
   });
 
   const AchievementsSchema = z.object({
@@ -314,6 +339,9 @@ function buildSchemas() {
     tip: z.string().trim().min(1).max(LIMITS.reportTipMax),
     tipSource: z.enum(["coach", "ai"]),
     createdAt: isoDate,
+    /** v8 (Dec 25, 2026): when the card's numbers were recomputed after a trade in its week was edited. */
+    updatedAt: isoDate.optional(),
+    updatedReason: z.enum(["trade-edit"]).optional(),
   });
 
   const BadgeSchema = z.object({

@@ -46,8 +46,8 @@ function pick(src: Obj, keys: readonly string[]): Obj {
   return out;
 }
 
-const TX_KEYS = ["id", "type", "symbol", "shares", "price", "amount", "realizedGain", "cashAfter", "note", "mood", "dayChange", "thesisId", "plan", "review", "ratio", "edits", "createdAt"] as const;
-const ORDER_KEYS = ["id", "symbol", "side", "type", "shares", "triggerPrice", "status", "createdAt", "updatedAt", "filledAt", "fillPrice", "reason", "plan", "editedAt"] as const;
+const TX_KEYS = ["id", "type", "symbol", "shares", "price", "amount", "realizedGain", "cashAfter", "note", "mood", "dayChange", "thesisId", "plan", "review", "ratio", "edits", "fee", "slippagePct", "orderId", "createdAt"] as const;
+const ORDER_KEYS = ["id", "symbol", "side", "type", "shares", "triggerPrice", "status", "createdAt", "updatedAt", "filledAt", "fillPrice", "reason", "plan", "editedAt", "txId"] as const;
 const PROFILE_KEYS = ["profileName", "profile", "profileSetupAt", "onboardedAt"] as const;
 
 /** A trade / cash move, as the app stores it (light checks; the app validates the full schema on load). */
@@ -63,6 +63,10 @@ export function cleanTx(raw: unknown): Obj | null {
   if ((tx.type === "buy" || tx.type === "sell" || tx.type === "split") && (typeof tx.symbol !== "string" || !finite(tx.shares) || (tx.shares as number) <= 0)) return null;
   if (tx.type === "split" && (!finite(tx.ratio) || (tx.ratio as number) <= 0)) return null;
   if (tx.edits !== undefined && (!Array.isArray(tx.edits) || tx.edits.length > LIMITS.maxTxEdits)) return null;
+  // v8 (Dec 25, 2026): realistic-mode costs and the exact link to the order a trade filled.
+  if (tx.fee !== undefined && (!finite(tx.fee) || tx.fee < 0 || tx.fee > LIMITS.commissionMax)) return null;
+  if (tx.slippagePct !== undefined && (!finite(tx.slippagePct) || tx.slippagePct < 0 || tx.slippagePct > LIMITS.slippageMaxPct)) return null;
+  if (tx.orderId !== undefined && (typeof tx.orderId !== "string" || !ID_RE.test(tx.orderId))) return null;
   if (JSON.stringify(tx).length > 4000) return null;
   return tx;
 }
@@ -75,6 +79,7 @@ export function cleanOrder(raw: unknown): Obj | null {
   if (o.side !== "buy" && o.side !== "sell") return null;
   if (!finite(o.shares) || !finite(o.triggerPrice)) return null;
   if (!isIso(o.createdAt) || !isIso(o.updatedAt)) return null;
+  if (o.txId !== undefined && (typeof o.txId !== "string" || !ID_RE.test(o.txId))) return null;
   if (JSON.stringify(o).length > 4000) return null;
   return o;
 }

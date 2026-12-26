@@ -36,6 +36,7 @@ import * as alertOps from "./alerts";
 import * as orderOps from "./orders";
 import * as runOps from "./past-runs";
 import * as tradeEditOps from "./trade-edit";
+import { realisticCosts, realisticSettingsPatch } from "./realistic";
 import { replayOps } from "./replay-ops";
 import type { ReplayTradeInput } from "./time-machine";
 import * as stressOps from "./stress-test";
@@ -536,7 +537,8 @@ function activateSentia(uid: string, gen: number) {
         setSync({ status: "error", error: error instanceof Error ? error.message : "Couldn't save to your account. We'll try again shortly." });
         // A save the server will refuse again as it is (too large, invalid) isn't re-sent on a timer;
         // the next change tries again (F08). Others retry with a growing delay.
-        if (error instanceof AccountError && (error.status === 413 || error.status === 400)) return;
+        // 422 (Dec 25, 2026): an edited trade's price failed the server's check; editing it again fixes it.
+        if (error instanceof AccountError && (error.status === 413 || error.status === 400 || error.status === 422)) return;
         sentiaTimers.push(setTimeout(retry, nextRetryDelay()));
       },
     },
@@ -925,6 +927,8 @@ export type AppApi = {
     exportJson: () => string;
     // v4
     updateSettings: (patch: Partial<Settings>) => void;
+    /** v8: realistic-mode switch and amounts; throws (plain reason) while in a friend league. */
+    updateRealistic: (patch: Partial<Pick<Settings, "realisticMode" | "commission" | "slippagePct">>) => void;
     recordDisciplineMilestone: (milestone: number) => void;
     /** Hide the sample starter portfolio banner (keep the sample). */
     dismissStarter: () => void;
@@ -1266,12 +1270,13 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
   const actions = useMemo<AppApi["actions"]>(
     () => ({
       // Trades, cash moves and orders own only the ledger: a failing feature section never cancels them (F28).
-      buy: ({ mood, dayChange, plan, ...input }) => mutate((s) => mutations.buy(s, input, "", { mood, dayChange, plan }), TRADING_SECTIONS),
-      sell: ({ mood, dayChange, ...input }) => mutate((s) => mutations.sell(s, input, "", { mood, dayChange }), TRADING_SECTIONS),
+      // v8: realistic mode (when on and not paused by a league) adds its commission and market slippage.
+      buy: ({ mood, dayChange, plan, ...input }) => mutate((s) => mutations.buy(s, input, "", { mood, dayChange, plan, costs: realisticCosts(s, "market") }), TRADING_SECTIONS),
+      sell: ({ mood, dayChange, ...input }) => mutate((s) => mutations.sell(s, input, "", { mood, dayChange, costs: realisticCosts(s, "market") }), TRADING_SECTIONS),
       placeOrder: (input) => mutate((s) => orderOps.placeOrder(s, input), TRADING_SECTIONS),
       cancelOrder: (id) => mutate((s) => orderOps.cancelOrder(s, id), TRADING_SECTIONS),
       editOrder: (id, edit) => mutate((s) => orderOps.editOrder(s, id, edit), TRADING_SECTIONS),
-      editTrade: (txId, input, dayRange) => mutate((s) => tradeEditOps.editFilledTrade(s, txId, input, dayRange), [...TRADING_SECTIONS, "snapshots", "dips"]),
+      editTrade: (txId, input, dayRange) => mutate((s) => tradeEditOps.editFilledTrade(s, txId, input, dayRange), [...TRADING_SECTIONS, "snapshots", "dips", "reports"]),
       clearClosedOrders: () => mutate((s) => orderOps.clearClosedOrders(s), TRADING_SECTIONS),
       toggleWatch: (symbol) => mutate((s) => alertOps.toggleWatch(s, symbol)),
       addAlert: (input) => mutate((s) => alertOps.addAlert(s, input)),
@@ -1297,6 +1302,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       },
       exportJson: () => (current ? mutations.exportStateJson(current) : "{}"),
       updateSettings: (patch) => mutate((s) => mutations.updateSettings(s, patch)),
+      updateRealistic: (patch) => mutate((s) => mutations.updateSettings(s, realisticSettingsPatch(s, patch))),
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),
       dismissStarter: () => mutate((s) => mutations.dismissStarterNotice(s)),
       startFresh: (cash) => {

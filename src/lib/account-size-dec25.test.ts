@@ -251,7 +251,7 @@ test("upgrade v6 → v7: everything loads as saved; the starting size comes from
   const v6 = asV6(s);
   const up = up7(v6);
   assert.equal(up.version, SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 7);
+  assert.equal(SCHEMA_VERSION, 8);
   assert.equal(up.startingSize, 25_000);
   assert.deepEqual(up.pastRuns, []);
   assert.equal(up.cash, s.cash);
@@ -268,8 +268,8 @@ test("upgrade v6 → v7: everything loads as saved; the starting size comes from
   const trimmed = up7({ ...v6, transactions: (v6.transactions as unknown[]).filter((t) => (t as { type: string }).type !== "deposit") });
   assert.equal(trimmed.startingSize, null);
   assert.equal(startingSizeOf(trimmed), null);
-  // A v7 save from a newer build is not readable as v6 data by mistake, and garbage stays rejected.
-  assert.equal(migrateUnknown({ ...v6, version: 8 }), null);
+  // A save from a newer build (v9+) is not readable as older data by mistake.
+  assert.equal(migrateUnknown({ ...v6, version: SCHEMA_VERSION + 1 }), null);
 });
 
 // ---- fair comparisons: everything is a percentage of the account's own size ----------------------

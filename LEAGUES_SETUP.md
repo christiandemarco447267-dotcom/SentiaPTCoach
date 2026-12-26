@@ -54,6 +54,13 @@ Rough cost: about 2–4 writes per active member per league per day. KV is event
 members updating the same league in the same second can drop one update; the app re-sends on its next
 change and quietly re-joins if its row went missing.
 
+## Fair play: edits and realistic mode (Dec 25, 2026)
+
+- Filled trades can't be edited while the account is in any league (standings use the account's own returns).
+- Realistic mode (commission + market-order slippage, Settings) is **paused while in a league**: no costs are
+  applied to league trades, and the switch can't be changed until every league is left. League scoring therefore
+  never includes realistic-mode costs. See `src/lib/realistic.ts`.
+
 ## Old Firebase leagues
 
 The site never had Firebase configured in production (no `NEXT_PUBLIC_FIREBASE_*` variables), so no

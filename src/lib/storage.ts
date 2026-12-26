@@ -227,7 +227,26 @@ export function withdraw(state: AppState, amount: number, note = ""): AppState {
 // ---- Trading -------------------------------------------------------------
 
 /** Optional context recorded on a trade: the user's mood and the symbol's day change (v4), pre-trade plan (v5, buys). */
-export type TradeMeta = { mood?: Mood; dayChange?: number; plan?: TradePlan };
+/**
+ * `costs` (v8, realistic mode): commission and market-order slippage for this trade (see realistic.ts);
+ * the price passed in is the quote, and the trade records the worse fill. `orderId` (v8): the limit/stop
+ * order this trade fills, stored on the trade so the two stay exactly linked.
+ */
+export type TradeMeta = { mood?: Mood; dayChange?: number; plan?: TradePlan; costs?: { fee: number; slippagePct: number } | null; orderId?: string };
+
+/** The fill price and the extra fields realistic-mode costs and an order link add to a trade. */
+function costFields(side: "buy" | "sell", price: number, meta: TradeMeta | undefined): { price: number; fee?: number; extra: Pick<Transaction, "fee" | "slippagePct" | "orderId"> } {
+  const extra: Pick<Transaction, "fee" | "slippagePct" | "orderId"> = {};
+  if (meta?.orderId) extra.orderId = meta.orderId;
+  const c = meta?.costs;
+  if (!c) return { price, extra };
+  const slip = Number.isFinite(c.slippagePct) && c.slippagePct > 0 ? Math.min(LIMITS.slippageMaxPct, c.slippagePct) : 0;
+  const fee = Number.isFinite(c.fee) && c.fee > 0 ? round2(Math.min(LIMITS.commissionMax, c.fee)) : 0;
+  const filled = slip ? round2(side === "buy" ? price * (1 + slip / 100) : price * (1 - slip / 100)) : price;
+  if (slip) extra.slippagePct = slip;
+  if (fee) extra.fee = fee;
+  return { price: filled > 0 ? filled : price, ...(fee ? { fee } : {}), extra };
+}
 
 /** Trim and bound pre-trade checklist answers; null when they're incomplete. */
 export function cleanPlan(plan: TradePlan | undefined): TradePlan | null {
@@ -258,7 +277,9 @@ export function buy(
   if (!isTradableSymbol(sym) && !state.holdings.some((h) => h.symbol.toUpperCase() === sym)) {
     throw new TradeError("Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.");
   }
-  const result = computeBuy(state, input, now, newId);
+  const cf = costFields("buy", input.price, meta);
+  input = { ...input, price: cf.price };
+  const result = computeBuy(state, { ...input, ...(cf.fee ? { fee: cf.fee } : {}) }, now, newId);
   // A brand-new position picks up the latest thesis already written for its symbol.
   const existingThesis = [...state.theses].reverse().find((t) => t.symbol.toUpperCase() === sym);
   if (existingThesis) {
@@ -279,6 +300,7 @@ export function buy(
     ...metaFields(meta),
     ...(thesisId ? { thesisId } : {}),
     ...(cleanPlan(meta?.plan) ? { plan: cleanPlan(meta?.plan) as TradePlan } : {}),
+    ...cf.extra,
     createdAt: now,
   };
   return commit({
@@ -297,7 +319,9 @@ export function sell(
 ): AppState {
   const now = nowIso();
   const thesisId = state.holdings.find((h) => h.symbol.toUpperCase() === input.symbol.trim().toUpperCase())?.thesisId;
-  const result = computeSell(state, input, now);
+  const cf = costFields("sell", input.price, meta);
+  input = { ...input, price: cf.price };
+  const result = computeSell(state, { ...input, ...(cf.fee ? { fee: cf.fee } : {}) }, now);
   const tx: Transaction = {
     id: newId(),
     type: "sell",
@@ -310,6 +334,7 @@ export function sell(
     note: note.slice(0, LIMITS.txNoteMax),
     ...metaFields(meta),
     ...(thesisId ? { thesisId } : {}),
+    ...cf.extra,
     createdAt: now,
   };
   return commit({
@@ -551,13 +576,14 @@ export function migrateUnknown(raw: unknown): AppState | null {
 
   if (raw && typeof raw === "object" && "version" in raw) {
     let data = raw as Record<string, unknown>;
-    // Step through each migration in order: v1 → v2 → v3 → v4 → v5 → v6.
+    // Step through each migration in order: v1 → v2 → … → v8.
     if (data.version === 1) data = migrateV1(data);
     if (data.version === 2) data = migrateV2(data);
     if (data.version === 3) data = migrateV3(data);
     if (data.version === 4) data = migrateV4(data);
     if (data.version === 5) data = migrateV5(data);
     if (data.version === 6) data = migrateV6(data);
+    if (data.version === 7) data = migrateV7(data);
     if (data.version === SCHEMA_VERSION) {
       const migrated = AppStateSchema.safeParse(data);
       if (migrated.success) return migrated.data;
@@ -670,6 +696,64 @@ export function migrateV5(v5: Record<string, unknown>): Record<string, unknown> 
  */
 export function migrateV6(v6: Record<string, unknown>): Record<string, unknown> {
   return { ...v6, version: 7, startingSize: inferStartingSize(v6.transactions), pastRuns: [] };
+}
+
+/**
+ * v7 → v8 (Dec 25, 2026): filled orders and their trades get an exact link (order.txId and
+ * trade.orderId), and Settings gain realistic mode (off; the schema fills its defaults). Orders saved
+ * before v8 never stored their trade, so each filled order is linked to the one trade that matches it
+ * (same symbol and side, made within 5 seconds of the fill, same shares and price); an order with no
+ * single match stays unlinked and trade edits fall back to that same match. Money, positions and
+ * trades load exactly as saved.
+ */
+export function migrateV7(v7: Record<string, unknown>): Record<string, unknown> {
+  const orders = Array.isArray(v7.orders) ? (v7.orders as Record<string, unknown>[]) : [];
+  const txs = Array.isArray(v7.transactions) ? (v7.transactions as Record<string, unknown>[]) : [];
+  const linked = linkFilledOrders(orders, txs);
+  return { ...v7, version: 8, orders: linked.orders, transactions: linked.transactions };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : NaN);
+
+/** The best-guess trade a filled order produced (pre-v8 data only): exactly one candidate, else null. */
+export function guessOrderTrade<T extends Record<string, unknown>>(order: Record<string, unknown>, txs: T[], taken?: ReadonlySet<string>): T | null {
+  if (order.status !== "filled" || typeof order.filledAt !== "string") return null;
+  const at = Date.parse(order.filledAt);
+  if (Number.isNaN(at)) return null;
+  const sym = String(order.symbol ?? "").toUpperCase();
+  const hits = txs.filter(
+    (t) =>
+      isObj(t) &&
+      t.type === order.side &&
+      String(t.symbol ?? "").toUpperCase() === sym &&
+      typeof t.createdAt === "string" &&
+      Math.abs(Date.parse(t.createdAt) - at) <= 5000 &&
+      Math.abs(num(t.price) - num(order.fillPrice)) < 0.005 &&
+      Math.abs(num(t.shares) - num(order.shares)) < 1e-6 &&
+      !(taken?.has(String(t.id))) &&
+      !t.orderId,
+  );
+  return hits.length === 1 ? (hits[0] as T) : null;
+}
+
+/** Link each unlinked filled order to its one matching trade (both ways). Returns the same arrays when nothing links. */
+export function linkFilledOrders<O extends Record<string, unknown>, T extends Record<string, unknown>>(orders: O[], txs: T[]): { orders: O[]; transactions: T[] } {
+  const taken = new Set<string>(orders.filter((o) => isObj(o) && typeof o.txId === "string").map((o) => String(o.txId)));
+  const pairs = new Map<string, string>(); // order id → tx id
+  for (const o of orders) {
+    if (!isObj(o) || o.txId) continue;
+    const tx = guessOrderTrade(o, txs, taken);
+    if (!tx) continue;
+    taken.add(String(tx.id));
+    pairs.set(String(o.id), String(tx.id));
+  }
+  if (!pairs.size) return { orders, transactions: txs };
+  const byTx = new Map([...pairs].map(([o, t]) => [t, o]));
+  return {
+    orders: orders.map((o) => (isObj(o) && pairs.has(String(o.id)) ? { ...o, txId: pairs.get(String(o.id)) } : o)),
+    transactions: txs.map((t) => (isObj(t) && byTx.has(String(t.id)) ? { ...t, orderId: byTx.get(String(t.id)) } : t)),
+  };
 }
 
 /** The amount of the latest opening deposit ("Starting balance" / "Fresh start"), or null. */

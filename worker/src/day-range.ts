@@ -42,6 +42,40 @@ export function parseDayRange(body: unknown, date: string): { low: number; high:
   return null;
 }
 
+/**
+ * That day's low–high for a symbol (cached 12 h): the range, null when the source has no data for the
+ * day (a holiday, an unknown ticker), or "unavailable" when the source couldn't be reached. Shared by
+ * GET /dayrange and the server-side check of edited trades (edit-check.ts). Inputs must be valid.
+ */
+export async function lookupDayRange(symbol: string, date: string, f: typeof fetch, now: number): Promise<{ low: number; high: number } | null | "unavailable"> {
+  const day = Date.parse(`${date}T12:00:00Z`);
+  const key = `${symbol}:${date}`;
+  const hit = cache.get(key);
+  if (hit && now - hit.at < CACHE_MS) return hit.range;
+  let range: { low: number; high: number } | null;
+  try {
+    const p1 = Math.floor(day / 1000) - 2 * 86_400;
+    const p2 = Math.floor(day / 1000) + 2 * 86_400;
+    const res = await f(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&period1=${p1}&period2=${p2}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; SentiaPilot/1.0)", Accept: "application/json" },
+    });
+    if (res.status === 404) range = null;
+    else if (!res.ok) return "unavailable";
+    else range = parseDayRange(await res.json(), date);
+  } catch {
+    return "unavailable";
+  }
+  cache.set(key, { at: now, range });
+  return range;
+}
+
+/** Is `date` a YYYY-MM-DD the day-range source can be asked about (not in the future, within 5 years)? */
+export function validRangeDate(date: string, now: number): boolean {
+  const day = Date.parse(`${date}T12:00:00Z`);
+  if (!DATE_RE.test(date) || Number.isNaN(day)) return false;
+  return !(day > now + 86_400_000 || now - day > 5 * 365 * 86_400_000);
+}
+
 export async function handleDayRangeRoute(url: URL, ip: string, f: typeof fetch, now: number): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!limiter.check(ip, now).ok) return { status: 429, body: { error: "Too many requests." } };
   const symbol = (url.searchParams.get("symbol") ?? "").trim().toUpperCase();
@@ -49,25 +83,9 @@ export async function handleDayRangeRoute(url: URL, ip: string, f: typeof fetch,
   if (!QUOTABLE_SYMBOL_RE.test(symbol)) return { status: 400, body: { error: "Invalid symbol." } };
   const day = Date.parse(`${date}T12:00:00Z`);
   if (!DATE_RE.test(date) || Number.isNaN(day)) return { status: 400, body: { error: "Invalid date." } };
-  if (day > now + 86_400_000 || now - day > 5 * 365 * 86_400_000) return { status: 400, body: { error: "Date out of range." } };
-  const key = `${symbol}:${date}`;
-  const hit = cache.get(key);
-  let range = hit && now - hit.at < CACHE_MS ? hit.range : undefined;
-  if (range === undefined) {
-    try {
-      const p1 = Math.floor(day / 1000) - 2 * 86_400;
-      const p2 = Math.floor(day / 1000) + 2 * 86_400;
-      const res = await f(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&period1=${p1}&period2=${p2}`, {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; SentiaPilot/1.0)", Accept: "application/json" },
-      });
-      if (res.status === 404) range = null;
-      else if (!res.ok) return { status: 502, body: { error: "Price data is unavailable right now." } };
-      else range = parseDayRange(await res.json(), date);
-    } catch {
-      return { status: 502, body: { error: "Price data is unavailable right now." } };
-    }
-    cache.set(key, { at: now, range });
-  }
+  if (!validRangeDate(date, now)) return { status: 400, body: { error: "Date out of range." } };
+  const range = await lookupDayRange(symbol, date, f, now);
+  if (range === "unavailable") return { status: 502, body: { error: "Price data is unavailable right now." } };
   if (!range) return { status: 404, body: { error: "No price data for that day." } };
   return { status: 200, body: { symbol, date, low: range.low, high: range.high } };
 }

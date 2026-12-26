@@ -150,9 +150,9 @@ export class TradeError extends Error {}
 
 type TradeResult = { cash: number; holdings: Holding[]; realizedGain: number };
 
-function tradeError(reason: Rejection, symbol: string, state: AppState, input: { shares: number; price: number }): TradeError {
+function tradeError(reason: Rejection, symbol: string, state: AppState, input: { shares: number; price: number; fee?: number }): TradeError {
   if (reason === "insufficient-cash") {
-    const cost = round2(input.shares * input.price);
+    const cost = round2(input.shares * input.price + (input.fee ?? 0));
     return new TradeError(`Not enough cash. This buy costs ${formatCurrency(cost)} but only ${formatCurrency(state.cash)} is available.`);
   }
   if (reason === "no-position") return new TradeError(`You don't hold any ${symbol}.`);
@@ -179,7 +179,7 @@ function checkInput(input: { shares: number; price: number }) {
 /** Pure buy (shared ledger rules): merges into an existing lot with weighted-average cost. Throws on insufficient cash. */
 export function computeBuy(
   state: AppState,
-  input: { symbol: string; shares: number; price: number },
+  input: { symbol: string; shares: number; price: number; fee?: number },
   now: string,
   newId: () => string,
 ): TradeResult {
@@ -193,7 +193,7 @@ export function computeBuy(
 /** Pure sell (shared ledger rules): reduces/removes a lot and realizes P/L. Throws when shares are insufficient. */
 export function computeSell(
   state: AppState,
-  input: { symbol: string; shares: number; price: number },
+  input: { symbol: string; shares: number; price: number; fee?: number },
   now: string,
 ): TradeResult {
   const symbol = normalizeSymbol(input.symbol);

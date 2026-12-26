@@ -56,11 +56,15 @@ export function basisOf(h: Obj): number {
 export type Rejection = "invalid" | "no-position" | "insufficient-shares" | "insufficient-cash" | "max-position" | "too-many-positions";
 export type Applied<H extends Obj> = { ok: true; cash: number; holdings: H[]; realizedGain: number } | { ok: false; reason: Rejection };
 
-type TradeIn = { symbol: string; shares: number; price: number };
+/** `fee` (Dec 25, 2026, realistic mode): a commission in dollars, paid on top of a buy and out of a sale's proceeds. */
+type TradeIn = { symbol: string; shares: number; price: number; fee?: number };
 
 function validTrade(t: TradeIn, maxPrice: number): boolean {
-  return finite(t.shares) && t.shares > 0 && finite(t.price) && t.price > 0 && t.price <= maxPrice && sym(t.symbol).length > 0;
+  const feeOk = t.fee === undefined || (finite(t.fee) && t.fee >= 0 && t.fee <= LIMITS.commissionMax);
+  return feeOk && finite(t.shares) && t.shares > 0 && finite(t.price) && t.price > 0 && t.price <= maxPrice && sym(t.symbol).length > 0;
 }
+
+const feeOf = (t: TradeIn): number => (t.fee && t.fee > 0 ? round2(t.fee) : 0);
 
 /** Buy into a position (weighted-average cost). `make` builds a new position's extra fields (id, name, dates). */
 export function applyBuy<H extends Obj>(
@@ -73,7 +77,9 @@ export function applyBuy<H extends Obj>(
 ): Applied<H> {
   if (!validTrade(t, limits.maxPrice)) return { ok: false, reason: "invalid" };
   const symbol = sym(t.symbol);
-  const cost = round2(t.shares * t.price);
+  // A commission is part of what the position cost (it raises the cost basis, as at a broker).
+  const fee = feeOf(t);
+  const cost = round2(t.shares * t.price + fee);
   if (cost > cash + 1e-9) return { ok: false, reason: "insufficient-cash" };
   const next = [...holdings];
   const i = next.findIndex((h) => sym(h.symbol) === symbol);
@@ -87,7 +93,7 @@ export function applyBuy<H extends Obj>(
   } else {
     if (t.shares > limits.maxShares) return { ok: false, reason: "max-position" };
     if (next.length >= (limits.maxHoldings ?? MAX_POSITIONS)) return { ok: false, reason: "too-many-positions" };
-    next.push({ ...make(symbol), symbol, shares: roundQty(t.shares), avgCost: roundQty(t.price), costBasis: cost } as unknown as H);
+    next.push({ ...make(symbol), symbol, shares: roundQty(t.shares), avgCost: roundQty(fee ? cost / t.shares : t.price), costBasis: cost } as unknown as H);
   }
   return { ok: true, cash: round2(cash - cost), holdings: next, realizedGain: 0 };
 }
@@ -102,7 +108,9 @@ export function applySell<H extends Obj>(cash: number, holdings: H[], t: TradeIn
   const h = next[i] as H;
   const held = finite(h.shares) ? h.shares : 0;
   if (t.shares > held + SHARE_EPS) return { ok: false, reason: "insufficient-shares" };
-  const proceeds = round2(t.shares * t.price);
+  const proceeds = round2(t.shares * t.price - feeOf(t));
+  // A commission larger than a tiny sale is paid from cash, which must cover it.
+  if (cash + proceeds < -1e-9) return { ok: false, reason: "insufficient-cash" };
   const basis = basisOf(h);
   const remaining = roundQty(held - t.shares);
   const full = remaining <= SHARE_EPS;
@@ -154,7 +162,7 @@ export function applyLedgerTx<H extends Obj>(cash: number, holdings: H[], tx: Ob
   if (tx.type === "split") return applySplit(cash, holdings, { symbol: String(tx.symbol ?? ""), shares, ratio: finite(tx.ratio) ? tx.ratio : 0 }, at);
   if (tx.type !== "buy" && tx.type !== "sell") return { ok: true, cash, holdings, realizedGain: 0 }; // informational
   const price = finite(tx.price) && tx.price > 0 ? tx.price : shares > 0 ? amount / shares : 0;
-  const t = { symbol: String(tx.symbol ?? ""), shares, price };
+  const t: TradeIn = { symbol: String(tx.symbol ?? ""), shares, price, ...(finite(tx.fee) && tx.fee > 0 ? { fee: tx.fee } : {}) };
   return tx.type === "buy" ? applyBuy(cash, holdings, t, at, make) : applySell(cash, holdings, t, at);
 }
 

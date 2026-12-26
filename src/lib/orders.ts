@@ -6,6 +6,7 @@
 // the ledger, so nothing ever happens silently.
 import { formatCurrency, formatNumber } from "./format";
 import { quoteMap, round2, TradeError } from "./portfolio";
+import { realisticCosts } from "./realistic";
 import { buy, cleanPlan, commit, newId, nowIso, pushTransaction, sell } from "./storage";
 import type { AppState, PendingOrder, Quote, TradePlan, Transaction } from "./types";
 import { isTradableSymbol, isValidSymbol, LIMITS, normalizeSymbol } from "./validation";
@@ -204,12 +205,17 @@ export function runFillEngine(state: AppState, quotes: Quote[]): { state: AppSta
     const price = quote.price;
     const desc = `${orderLabel(order)} ${formatNumber(order.shares)} ${order.symbol} @ ${formatCurrency(order.triggerPrice)}`;
     try {
+      // v8: the trade records this order's id and the order records the trade's (exact link for trade
+      // edits). Realistic mode adds its commission (no slippage: the order fills at the market price).
+      const costs = realisticCosts(next, "order");
+      const meta = { orderId: order.id, ...(costs ? { costs } : {}) };
       const traded =
         order.side === "buy"
-          ? buy(next, { symbol: order.symbol, shares: order.shares, price }, `${desc} filled`, order.plan ? { plan: order.plan } : undefined)
-          : sell(next, { symbol: order.symbol, shares: order.shares, price }, `${desc} filled`);
+          ? buy(next, { symbol: order.symbol, shares: order.shares, price }, `${desc} filled`, order.plan ? { ...meta, plan: order.plan } : meta)
+          : sell(next, { symbol: order.symbol, shares: order.shares, price }, `${desc} filled`, meta);
+      const tx = traded.transactions.at(-1);
       const at = nowIso();
-      const filled: PendingOrder = { ...order, status: "filled", filledAt: at, fillPrice: price, updatedAt: at };
+      const filled: PendingOrder = { ...order, status: "filled", filledAt: at, fillPrice: price, updatedAt: at, ...(tx && tx.orderId === order.id ? { txId: tx.id } : {}) };
       next = { ...traded, orders: traded.orders.map((o) => (o.id === order.id ? filled : o)) };
       events.push({ kind: "filled", order: filled, price });
     } catch (error) {

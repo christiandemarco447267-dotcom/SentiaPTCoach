@@ -1465,6 +1465,10 @@ input[type="radio"] {
 .switch[aria-checked="true"]::after {
   transform: translateX(20px);
 }
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 /* Time Machine & legends */
 .hbar > span {

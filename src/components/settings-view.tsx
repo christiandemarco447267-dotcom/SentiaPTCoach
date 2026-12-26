@@ -15,6 +15,7 @@ import { useApp } from "@/lib/store";
 import { Loading, Panel, PageHeader } from "./ui";
 import { LevelSummary } from "./level-summary";
 import { AccountSizePanel } from "./account-size-panel";
+import { RealisticSettings } from "./realistic-settings";
 import { SentiaAccountPanel } from "./auth/sentia-account-panel";
 import { AboutPanel, DeleteDataPanel } from "./delete-data";
 import { AppLegalFooter } from "./site-footer";
@@ -176,6 +177,7 @@ export function SettingsView() {
       </PlanGate>
       <RecapEmailSettings />
       <CelebrationSettings />
+      <RealisticSettings />
       <AnalyticsSettings />
 
       {cloud && provider === "sentia" ? <SentiaAccountPanel /> : null}

@@ -102,7 +102,7 @@ export function RealisticSettings() {
             </label>
           </div>
           <span id="realistic-hint" className="small muted">
-            Commission $0 to {formatCurrency(LIMITS.commissionMax)} (new accounts start at {formatCurrency(LIMITS.commissionDefault)}). Slippage 0% to {LIMITS.slippageMaxPct}% (default {LIMITS.slippageDefaultPct}%); limit and stop orders pay only the commission.
+            Commission $0 to {formatCurrency(LIMITS.commissionMax)} (default {formatCurrency(LIMITS.commissionDefault)}). Slippage 0% to {LIMITS.slippageMaxPct}% (default {LIMITS.slippageDefaultPct}%); limit and stop orders pay only the commission.
           </span>
           <button type="submit" className="btn btn-sm" style={{ width: "fit-content" }}>
             Save costs

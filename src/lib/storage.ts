@@ -570,10 +570,25 @@ export function exportStateJson(state: AppState): string {
   return JSON.stringify(state);
 }
 
+/** The commission realistic mode first shipped with (Dec 25, 2026, before $0 became the default). */
+const LEGACY_COMMISSION = 1;
+
+/**
+ * Saved accounts that still have realistic mode OFF and exactly the old $1 commission get $0, so turning
+ * it on costs the same as for new accounts ($0 + 0.05% market slippage). An account can't record whether
+ * $1 was typed or inherited, so any off + $1 account is moved; accounts with it ON keep their fee, and
+ * any other amount is kept.
+ */
+export function dropLegacyCommission(state: AppState): AppState {
+  const st = state.settings;
+  if (st.realisticMode || st.commission !== LEGACY_COMMISSION) return state;
+  return { ...state, settings: { ...st, commission: LIMITS.commissionDefault } };
+}
+
 /** Accepts unknown data (e.g. an imported file, older localStorage, or a Sentia account save) and upgrades it. */
 export function migrateUnknown(raw: unknown): AppState | null {
   const current = AppStateSchema.safeParse(raw);
-  if (current.success) return current.data;
+  if (current.success) return dropLegacyCommission(current.data);
 
   if (raw && typeof raw === "object" && "version" in raw) {
     let data = raw as Record<string, unknown>;
@@ -587,7 +602,7 @@ export function migrateUnknown(raw: unknown): AppState | null {
     if (data.version === 7) data = migrateV7(data);
     if (data.version === SCHEMA_VERSION) {
       const migrated = AppStateSchema.safeParse(data);
-      if (migrated.success) return migrated.data;
+      if (migrated.success) return dropLegacyCommission(migrated.data);
     }
   }
   return null;

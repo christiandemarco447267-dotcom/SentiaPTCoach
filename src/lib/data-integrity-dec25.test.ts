@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { applyLedgerTx } from "./ledger";
 import { placeOrder, runFillEngine } from "./orders";
-import { costsLine, realisticCosts, realisticPaused, realisticSettingsPatch, slippedPrice } from "./realistic";
+import { costsHint, costsLine, realisticCosts, realisticPaused, realisticSettingsPatch, slippedPrice } from "./realistic";
+import { resetWorkspace } from "./past-runs";
 import { buildWeeklyReport, weekKey } from "./report-card";
 import { buy, createInitialState, linkFilledOrders, migrateUnknown, migrateV7, parseStoredState, rememberLeague, sell, serializeState, updateSettings } from "./storage";
 import { must } from "./test-must";
@@ -181,13 +182,53 @@ test("report card view shows the 'Updated after trade edit' note; the history li
 
 const realistic = (s: AppState, on = true, commission = 1, slippagePct = 0.05) => updateSettings(s, realisticSettingsPatch(s, { realisticMode: on, commission, slippagePct }));
 
-test("realistic mode is off by default: no costs, trades exactly as before", () => {
-  const s = fresh();
+test("realistic mode turned off: no costs, trades exactly as before", () => {
+  const s = realistic(fresh(), false);
   assert.equal(s.settings.realisticMode, false);
   assert.equal(realisticCosts(s, "market"), null);
   const b = buy(s, { symbol: "AAPL", shares: 10, price: 100 }, "", { costs: realisticCosts(s, "market") });
   assert.equal(b.cash, 9_000);
   assert.equal(must(b.transactions.at(-1)).fee, undefined);
+});
+
+test("new accounts start with realistic mode ON: $0 commission, 0.05% market slippage (first visit, demo, Reset workspace)", () => {
+  for (const s of [createInitialState(), createInitialState(25_000), fresh(), resetWorkspace(realistic(fresh(), false, 3, 0.2))]) {
+    assert.deepEqual([s.settings.realisticMode, s.settings.commission, s.settings.slippagePct], [true, 0, 0.05]);
+    assert.deepEqual(realisticCosts(s, "market"), { fee: 0, slippagePct: 0.05 });
+    assert.equal(realisticCosts(s, "order"), null, "limit/stop orders cost nothing with $0 commission");
+  }
+  // A new account's first market buy: worse fill, no commission.
+  const s = fresh();
+  const b = buy(s, { symbol: "AAPL", shares: 10, price: 100 }, "", { costs: realisticCosts(s, "market") });
+  const tx = must(b.transactions.at(-1));
+  assert.deepEqual([tx.price, tx.fee, tx.slippagePct], [100.05, undefined, 0.05]);
+  assert.equal(b.cash, 10_000 - 1000.5);
+  // A saved new account reloads exactly as saved (on), not with the legacy defaults.
+  const back = must(parseStoredState(serializeState(s)) ?? undefined);
+  assert.deepEqual([back.settings.realisticMode, back.settings.commission], [true, 0]);
+  // Still paused while in a league.
+  assert.equal(realisticCosts(rememberLeague(fresh(), "K7Q2MX"), "market"), null);
+});
+
+test("saved accounts are not switched on: v7 → v8 migration and saved v8 'off' stay off", () => {
+  const v7 = asV7(fresh());
+  const up = must(migrateUnknown(v7) ?? undefined);
+  assert.deepEqual([up.settings.realisticMode, up.settings.commission, up.settings.slippagePct], [false, 1, 0.05]);
+  assert.equal(realisticCosts(up, "market"), null);
+  const off = realistic(fresh(), false, 1, 0.05);
+  const again = must(parseStoredState(serializeState(off)) ?? undefined);
+  assert.equal(again.settings.realisticMode, false);
+  assert.equal(realisticCosts(again, "market"), null);
+});
+
+test("$0 commission is never shown: only the slippage", () => {
+  assert.equal(costsLine({ fee: 0, slippagePct: 0.05 }), "0.05% slippage");
+  assert.equal(costsLine({ slippagePct: 0.05 }), "0.05% slippage");
+  assert.doesNotMatch(costsHint({ fee: 0, slippagePct: 0.05 }, "market"), /commission|\$0/);
+  assert.equal(costsHint({ fee: 0, slippagePct: 0.05 }, "market"), "Realistic mode: market orders fill 0.05% worse than the quote. Change it in Settings.");
+  assert.equal(costsHint({ fee: 1, slippagePct: 0.05 }, "market"), "Realistic mode: $1.00 commission, 0.05% slippage per trade. Change it in Settings.");
+  assert.equal(costsHint({ fee: 2, slippagePct: 0 }, "order"), "Realistic mode: $2.00 commission when the order fills.");
+  assert.equal(costsHint(null, "market"), "");
 });
 
 test("realistic mode: a market buy pays slippage and commission; a sale gets less; realized P/L includes both", () => {

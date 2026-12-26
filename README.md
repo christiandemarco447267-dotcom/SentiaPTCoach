@@ -30,8 +30,10 @@ Ask Sentia, Legend portfolios, the Time Machine and friend leagues.
   trade are linked exactly (`order.txId` / `trade.orderId`, schema v8), so an edit updates exactly that order. A weekly
   report card already issued for the edited trade's week is recomputed and marked *Updated after trade edit*; the
   weekly recap email notes edited trades.
-- **Realistic mode (optional, off by default)** — Settings → Realistic mode adds a commission to every new trade
-  (default $1, $0–$10) and slippage to market orders (default 0.05%, 0–1%); limit/stop fills pay only the commission.
+- **Realistic mode (on by default for new accounts)** — Settings → Realistic mode adds a commission to every new
+  trade ($0–$10; new accounts start at $0) and slippage to market orders (default 0.05%, 0–1%); limit/stop fills pay
+  only the commission. New accounts (first visit, sign-up demo, Reset workspace) start with it on; accounts saved
+  before Dec 25, 2026 keep it off (and $1 commission if turned on) unless the user switches it.
   Shown in the trade confirmation and the activity list; earlier trades never change. **Leagues:** it is paused (no
   costs) while the account is in any friend league and can't be switched until every league is left, so league
   standings never include it.

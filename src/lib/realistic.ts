@@ -1,6 +1,7 @@
-// Realistic mode (Dec 25, 2026; off by default). When the user turns it on in Settings, every NEW
-// trade pays a small commission (default $1, editable $0–$10) and market orders fill slightly worse
-// than the quote (default 0.05%, editable 0–1%), so practice results look more like a real account.
+// Realistic mode (Dec 25, 2026). ON by default for new accounts ($0 commission, 0.05% market-order
+// slippage); accounts saved before that keep it off unless the user turns it on. While on, every NEW
+// trade pays the commission (editable $0–$10) and market orders fill slightly worse than the quote
+// (editable 0–1%), so practice results look more like a real account.
 // Trades made before it was turned on are never changed, and turning it off only affects later trades.
 //
 // Friend leagues: the costs would make league standings unequal, so realistic mode is PAUSED while the
@@ -46,6 +47,14 @@ export function slippedPrice(price: number, side: "buy" | "sell", slippagePct: n
   if (!(slippagePct > 0)) return price;
   const f = slippagePct / 100;
   return round2(side === "buy" ? price * (1 + f) : price * (1 - f));
+}
+
+/** The hint under the trade form: "0.05% slippage on market orders" when there is no commission. */
+export function costsHint(c: TradeCosts | null, kind: CostKind): string {
+  const line = costsLine(c);
+  if (!c || !line) return "";
+  if (kind !== "market") return `Realistic mode: ${line} when the order fills.`;
+  return c.fee > 0 ? `Realistic mode: ${line} per trade. Change it in Settings.` : `Realistic mode: market orders fill ${c.slippagePct}% worse than the quote. Change it in Settings.`;
 }
 
 /** "+ $1.00 commission, 0.05% slippage" style line for confirmations and the activity list ("" when none). */

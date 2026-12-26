@@ -102,9 +102,14 @@ export const LIMITS = {
   maxTxEdits: 10,
   /** Without that day's low–high, an edited fill price stays within this share of the original (0.2 = ±20%). */
   tradeEditBand: 0.2,
-  // ---- realistic mode (Dec 25, 2026; off by default) ----
-  /** Commission per trade in dollars: the default when realistic mode is turned on, and the most it can be set to. */
-  commissionDefault: 1,
+  // ---- realistic mode (Dec 25, 2026; on by default for NEW accounts only, since Dec 25 evening) ----
+  /** Commission per trade in dollars for new accounts ($0: only market-order slippage), and the most it can be set to. */
+  commissionDefault: 0,
+  /**
+   * The commission accounts saved before realistic mode was on by default fall back to when they have
+   * none stored (v7 → v8 migration): $1, as it first shipped. Those accounts keep realistic mode off.
+   */
+  commissionLegacyDefault: 1,
   commissionMax: 10,
   /** Slippage on market orders, in percent of the price (0.05 = 0.05% worse fill): default and maximum. */
   slippageDefaultPct: 0.05,

@@ -45,9 +45,21 @@ export const DEFAULT_SETTINGS = {
   haptics: true,
   preTradeChecklist: true,
   alertNotifications: false,
+  // Saved accounts with no realistic-mode settings (v7 and older) load with it OFF and the $1
+  // commission it first shipped with. New accounts use NEW_ACCOUNT_SETTINGS instead.
   realisticMode: false,
-  commission: LIMITS.commissionDefault,
+  commission: LIMITS.commissionLegacyDefault,
   slippagePct: LIMITS.slippageDefaultPct,
+} as const;
+
+/**
+ * Settings for a brand-new account (first visit, sign-up demo, Reset workspace): realistic mode ON with
+ * $0 commission and 0.05% market-order slippage. Never applied to an account that was already saved.
+ */
+export const NEW_ACCOUNT_SETTINGS = {
+  ...DEFAULT_SETTINGS,
+  realisticMode: true,
+  commission: LIMITS.commissionDefault,
 } as const;
 
 export type Holding = z.infer<Schemas["HoldingSchema"]>;
@@ -300,12 +312,13 @@ function buildSchemas() {
     /** v5: mirror price alerts and order fills to system (phone) notifications. */
     alertNotifications: z.boolean().default(false),
     /**
-     * v8 (Dec 25, 2026): realistic mode (off by default) adds a commission to every new trade and
-     * slippage to market orders. Paused (and locked) while the account is in a friend league.
+     * v8 (Dec 25, 2026): realistic mode adds a commission to every new trade and slippage to market
+     * orders. On for new accounts (NEW_ACCOUNT_SETTINGS); saved accounts missing it load with it off.
+     * Paused (and locked) while the account is in a friend league.
      */
     realisticMode: z.boolean().default(false),
     /** Dollars per trade, $0–$10. */
-    commission: z.number().min(0).max(LIMITS.commissionMax).default(LIMITS.commissionDefault),
+    commission: z.number().min(0).max(LIMITS.commissionMax).default(LIMITS.commissionLegacyDefault),
     /** Percent worse fill on market orders, 0–1%. */
     slippagePct: z.number().min(0).max(LIMITS.slippageMaxPct).default(LIMITS.slippageDefaultPct),
   });

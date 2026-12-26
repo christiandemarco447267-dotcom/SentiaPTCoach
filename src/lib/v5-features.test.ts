@@ -31,7 +31,7 @@ function valid(s: AppState) {
 test("schema is v6 and a fresh workspace has the new defaults", () => {
   const s = createInitialState();
   assert.equal(SCHEMA_VERSION, 8); // v8 (Dec 25, 2026): order↔trade link, realistic mode, report-card refresh
-  assert.deepEqual(s.settings, { ...DEFAULT_SETTINGS });
+  assert.deepEqual(s.settings, { ...DEFAULT_SETTINGS, realisticMode: true, commission: 0 }); // new accounts: realistic mode on ($0 + 0.05%)
   assert.equal(s.settings.preTradeChecklist, true);
   assert.equal(s.settings.alertNotifications, false);
   assert.deepEqual(s.profile.goals, []);

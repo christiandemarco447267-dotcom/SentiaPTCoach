@@ -45,10 +45,11 @@ export const DEFAULT_SETTINGS = {
   haptics: true,
   preTradeChecklist: true,
   alertNotifications: false,
-  // Saved accounts with no realistic-mode settings (v7 and older) load with it OFF and the $1
-  // commission it first shipped with. New accounts use NEW_ACCOUNT_SETTINGS instead.
+  // Saved accounts with no realistic-mode settings (v7 and older) load with it OFF and $0 commission
+  // (0.05% market slippage), so turning it on costs the same as for new accounts. New accounts use
+  // NEW_ACCOUNT_SETTINGS (realistic mode ON).
   realisticMode: false,
-  commission: LIMITS.commissionLegacyDefault,
+  commission: LIMITS.commissionDefault,
   slippagePct: LIMITS.slippageDefaultPct,
 } as const;
 
@@ -59,7 +60,6 @@ export const DEFAULT_SETTINGS = {
 export const NEW_ACCOUNT_SETTINGS = {
   ...DEFAULT_SETTINGS,
   realisticMode: true,
-  commission: LIMITS.commissionDefault,
 } as const;
 
 export type Holding = z.infer<Schemas["HoldingSchema"]>;
@@ -318,7 +318,7 @@ function buildSchemas() {
      */
     realisticMode: z.boolean().default(false),
     /** Dollars per trade, $0–$10. */
-    commission: z.number().min(0).max(LIMITS.commissionMax).default(LIMITS.commissionLegacyDefault),
+    commission: z.number().min(0).max(LIMITS.commissionMax).default(LIMITS.commissionDefault),
     /** Percent worse fill on market orders, 0–1%. */
     slippagePct: z.number().min(0).max(LIMITS.slippageMaxPct).default(LIMITS.slippageDefaultPct),
   });

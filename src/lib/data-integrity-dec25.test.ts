@@ -7,7 +7,7 @@ import { placeOrder, runFillEngine } from "./orders";
 import { costsHint, costsLine, realisticCosts, realisticPaused, realisticSettingsPatch, slippedPrice } from "./realistic";
 import { resetWorkspace } from "./past-runs";
 import { buildWeeklyReport, weekKey } from "./report-card";
-import { buy, createInitialState, linkFilledOrders, migrateUnknown, migrateV7, parseStoredState, rememberLeague, sell, serializeState, updateSettings } from "./storage";
+import { buy, createInitialState, dropLegacyCommission, linkFilledOrders, migrateUnknown, migrateV7, parseStoredState, rememberLeague, sell, serializeState, updateSettings } from "./storage";
 import { must } from "./test-must";
 import { editFilledTrade, linkedOrder } from "./trade-edit";
 import { AppStateSchema, SCHEMA_VERSION, type AppState, type Holding, type Quote, type Transaction, type WeeklyReport } from "./types";
@@ -104,7 +104,7 @@ test("upgrade v7 → v8: filled orders get linked to their one matching trade; a
   assert.ok(aapl.every((o) => o.txId === undefined), "two identical candidates: no guess");
   assert.equal(must(up.orders.find((o) => o.status === "open")).txId, undefined);
   assert.deepEqual([up.cash, up.holdings], [s.cash, s.holdings]);
-  assert.deepEqual(up.settings, { ...s.settings, realisticMode: false, commission: 1, slippagePct: 0.05 });
+  assert.deepEqual(up.settings, { ...s.settings, realisticMode: false, commission: 0, slippagePct: 0.05 });
   // migrateV7 alone, and with nothing to link, returns the lists as they were.
   const none = linkFilledOrders([] as Record<string, unknown>[], [] as Record<string, unknown>[]);
   assert.deepEqual(none, { orders: [], transactions: [] });
@@ -213,12 +213,29 @@ test("new accounts start with realistic mode ON: $0 commission, 0.05% market sli
 test("saved accounts are not switched on: v7 → v8 migration and saved v8 'off' stay off", () => {
   const v7 = asV7(fresh());
   const up = must(migrateUnknown(v7) ?? undefined);
-  assert.deepEqual([up.settings.realisticMode, up.settings.commission, up.settings.slippagePct], [false, 1, 0.05]);
+  assert.deepEqual([up.settings.realisticMode, up.settings.commission, up.settings.slippagePct], [false, 0, 0.05]);
   assert.equal(realisticCosts(up, "market"), null);
   const off = realistic(fresh(), false, 1, 0.05);
   const again = must(parseStoredState(serializeState(off)) ?? undefined);
   assert.equal(again.settings.realisticMode, false);
   assert.equal(realisticCosts(again, "market"), null);
+});
+
+test("upgraded accounts get $0 commission: turning realistic mode on costs only the 0.05% slippage", () => {
+  // v7 → v8: off, $0. Turning it on: a market buy pays slippage, no commission.
+  const up = must(migrateUnknown(asV7(fresh())) ?? undefined);
+  const on = updateSettings(up, realisticSettingsPatch(up, { realisticMode: true }));
+  assert.deepEqual([on.settings.realisticMode, on.settings.commission, on.settings.slippagePct], [true, 0, 0.05]);
+  assert.deepEqual(realisticCosts(on, "market"), { fee: 0, slippagePct: 0.05 });
+  // A saved v8 account still OFF with the old $1 default loads with $0.
+  const legacy = must(parseStoredState(serializeState(realistic(fresh(), false, 1, 0.05))) ?? undefined);
+  assert.deepEqual([legacy.settings.realisticMode, legacy.settings.commission], [false, 0]);
+  assert.equal(dropLegacyCommission(realistic(fresh(), false, 1, 0.05)).settings.commission, 0);
+  // Left alone: ON with a fee in use, and OFF with any other amount.
+  const onWithFee = must(parseStoredState(serializeState(realistic(fresh(), true, 1, 0.05))) ?? undefined);
+  assert.deepEqual([onWithFee.settings.realisticMode, onWithFee.settings.commission], [true, 1]);
+  const offTwo = must(parseStoredState(serializeState(realistic(fresh(), false, 2, 0.1))) ?? undefined);
+  assert.deepEqual([offTwo.settings.commission, offTwo.settings.slippagePct], [2, 0.1]);
 });
 
 test("$0 commission is never shown: only the slippage", () => {

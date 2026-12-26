@@ -57,7 +57,7 @@ test("a saved v4 account upgrades cleanly to v6, keeping everything it had", () 
   const migrated = migrateUnknown(v4);
   assert.ok(migrated);
   assert.equal(migrated.version, SCHEMA_VERSION);
-  assert.deepEqual(migrated.settings, { celebrations: false, haptics: true, preTradeChecklist: true, alertNotifications: false, realisticMode: false, commission: 1, slippagePct: 0.05 });
+  assert.deepEqual(migrated.settings, { celebrations: false, haptics: true, preTradeChecklist: true, alertNotifications: false, realisticMode: false, commission: 0, slippagePct: 0.05 });
   assert.deepEqual(migrated.profile, { experiences: ["some"], focuses: ["discipline"], avatarColor: "#2563eb", goals: [] });
   assert.deepEqual(migrated.leagues, ["K7Q2MX"]);
   assert.equal(migrated.transactions.length, fresh.transactions.length);

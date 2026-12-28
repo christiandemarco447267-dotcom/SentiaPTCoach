@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { BarChart3, Cloud, Compass, Download, PartyPopper, RotateCcw, ShieldCheck, Upload, UserRound } from "lucide-react";
-import { analyticsAvailable, setConsent } from "@/lib/analytics";
+import { analyticsAvailable, browserAsksNotToTrack, setConsent } from "@/lib/analytics";
 import { APP_VERSION, apiConfigured, usingSentiaCoachApi } from "@/lib/api-config";
 import { useAnalyticsConsent } from "./pilot-prompts";
 import { celebrate, prefersReducedMotion } from "@/lib/celebrate";
@@ -304,8 +304,8 @@ export function SettingsView() {
   );
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" onClick={() => onChange(!checked)} />;
+function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" disabled={disabled} onClick={() => onChange(!checked)} />;
 }
 
 /** Confetti + haptics toggles (v4). */
@@ -342,10 +342,13 @@ function CelebrationSettings() {
   );
 }
 
-/** Anonymous usage counts — off until the user opts in. */
+const noop = () => () => undefined;
+
+/** Anonymous usage counts — off until the user opts in; always off with Do Not Track / GPC. */
 function AnalyticsSettings() {
   const consent = useAnalyticsConsent();
   const available = analyticsAvailable();
+  const dnt = useSyncExternalStore(noop, browserAsksNotToTrack, () => false);
   return (
     <Panel className="stack gap-md">
       <span className="row gap-sm">
@@ -355,16 +358,19 @@ function AnalyticsSettings() {
         <span className="stack" style={{ gap: 2 }}>
           <span>Share anonymous usage counts</span>
           <span className="small muted">
-            {available
-              ? "Counts which pages are opened and a few actions (trade placed, thesis created, Time Machine finished, coach asked, feedback sent). Added to daily totals only — no cookies, no IDs, no personal or portfolio data."
-              : "Not available on this build (no Sentia API is configured), so nothing is ever sent."}{" "}
+            {!available
+              ? "Not available on this build (no Sentia API is configured), so nothing is ever sent."
+              : dnt
+                ? "Off: your browser asks sites not to track (Do Not Track or Global Privacy Control), so Sentia sends nothing."
+                : "Counts which pages are opened, a few actions (like trade placed, coach asked, report card viewed, league joined, card shared) and anonymous sign-up and return steps. Added to daily totals only — no cookies, no IDs, no personal or portfolio data."}{" "}
             <Link href="/privacy">Details</Link>
           </span>
         </span>
         <Switch
-          checked={available && consent === "granted"}
+          checked={available && !dnt && consent === "granted"}
           label="Share anonymous usage counts"
-          onChange={(v) => available && setConsent(v ? "granted" : "denied")}
+          disabled={!available || dnt}
+          onChange={(v) => available && !dnt && setConsent(v ? "granted" : "denied")}
         />
       </div>
     </Panel>

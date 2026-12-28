@@ -27,10 +27,10 @@ export const NAV_PAGES: NavPage[] = [
 export const NAV_SECTIONS: NavSection[] = ["Overview", "Process", "Practice"];
 
 /**
- * Whether the sidebar and the "/" search list Leagues. It has stayed out of both since leagues moved
- * from Firebase to the Sentia API (the page itself works at /app/leagues); set true to list it.
+ * Whether the sidebar, the mobile drawer and the "/" search list Leagues (on since Dec 28, 2026, after a
+ * live create/join test). Builds without accounts (NEXT_PUBLIC_SENTIA_ACCOUNTS=off) still hide it.
  */
-export const LEAGUES_IN_NAV = false;
+export const LEAGUES_IN_NAV = true;
 
 /** Pages to show: pages marked needsAccounts (Leagues) only when `accountsEnabled`. */
 export function visibleNav(accountsEnabled: boolean): NavPage[] {

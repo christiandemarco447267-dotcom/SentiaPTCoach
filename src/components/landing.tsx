@@ -3,6 +3,7 @@ import { ArrowRight, Award, BellRing, ClipboardCheck, Compass, LineChart, Lock, 
 import { assetPath } from "@/lib/asset";
 import { SiteFooter } from "./site-footer";
 import { LandingHeader } from "./landing-header";
+import { LandingBeacon } from "./landing-beacon";
 import { HelpChatLauncher } from "./help-chat";
 
 import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
@@ -121,6 +122,7 @@ export function Landing() {
         </section>
 
         <SiteFooter />
+        <LandingBeacon />
       </div>
       <HelpChatLauncher />
     </main>

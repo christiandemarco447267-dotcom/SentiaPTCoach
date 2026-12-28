@@ -16,6 +16,7 @@ import { accountSizeLong, DEFAULT_ACCOUNT_SIZE, starterPositions } from "@/lib/a
 import { isUntouchedStart } from "@/lib/past-runs";
 import { startingSizeOf } from "@/lib/storage";
 import { AccountSizePicker } from "./account-size-picker";
+import { trackFunnel } from "@/lib/analytics";
 
 export function ProfileSetup() {
   const { profileSetupOpen, closeProfileSetup, state, actions } = useApp();
@@ -42,6 +43,7 @@ export function ProfileSetup() {
             // keep the account as it is; the profile still saves
           }
         }
+        if (!state.profileSetupAt) trackFunnel("setup_done");
         actions.saveProfile(input);
         closeProfileSetup();
       }}

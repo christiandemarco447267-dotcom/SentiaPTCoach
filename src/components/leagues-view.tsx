@@ -27,6 +27,7 @@ import { usePlan } from "@/lib/use-plan";
 import { LockTag, UpgradeButton } from "./plan-gate";
 import { useDiscipline } from "./discipline-card";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
+import { track } from "@/lib/analytics";
 
 /** "5 min ago" for leaderboard freshness. */
 export function updatedAgo(ms: number | undefined, now: number): string {
@@ -232,6 +233,7 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
       const league = await createLeague(name, summary);
       putBoard(league);
       actions.rememberLeague(league.code);
+      track("league_created");
       setName("");
       return `League created. Share the code ${league.code} with friends.`;
     });
@@ -247,6 +249,7 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
       const league = await joinLeague(normalized, summary);
       putBoard(league);
       actions.rememberLeague(league.code);
+      track("league_joined");
       setCode("");
       return `Joined “${league.name}”.`;
     });
@@ -359,10 +362,12 @@ function LeagueBoard({ code, board, missing, loading, onLeave }: { code: string;
     try {
       if (typeof navigator.share === "function") {
         await navigator.share({ title: "Sentia league invite", text, url });
+        track("share_used");
         return;
       }
       await navigator.clipboard.writeText(`${text} ${url}`);
       setCopied("link");
+      track("share_used");
     } catch {
       // Share sheet dismissed or clipboard blocked: the code stays visible.
     }

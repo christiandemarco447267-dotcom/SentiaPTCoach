@@ -6,6 +6,7 @@ import { useId, useMemo, useState } from "react";
 import { CornerDownLeft, FileText, Search, TrendingUp, X } from "lucide-react";
 import { nameForSymbol } from "@/lib/market";
 import { LEAGUES_IN_NAV, paletteResults } from "@/lib/nav";
+import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
 import { useApp } from "@/lib/store";
 import { Dialog } from "./dialog";
 
@@ -36,7 +37,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const syms = new Set([...state.holdings.map((h) => h.symbol), ...state.watchlist]);
     return [...syms].map((s) => ({ symbol: s, name: nameForSymbol(s) }));
   }, [state]);
-  const results = useMemo(() => paletteResults(query, LEAGUES_IN_NAV, mine), [query, mine]);
+  const results = useMemo(() => paletteResults(query, LEAGUES_IN_NAV && ACCOUNTS_ENABLED, mine), [query, mine]);
   const current = Math.min(active, Math.max(0, results.length - 1));
 
   const go = (href: string) => {

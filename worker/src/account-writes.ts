@@ -14,7 +14,7 @@
 // match (another device saved, an unknown base, a length mismatch) gets an answer the app turns into
 // a whole-copy save, and an older Worker's 400 does the same, so old and new apps both keep working.
 
-import { saveStateIn, STATE_MAX_BYTES, validatePayload, writeBackupIn, type AccountStore, type StatePayload, type StateRecord } from "./account-state";
+import { keepNewerBasket, saveStateIn, STATE_MAX_BYTES, validatePayload, writeBackupIn, type AccountStore, type StatePayload, type StateRecord } from "./account-state";
 
 export { kvAccountStore, type AccountStore } from "./account-state";
 import {
@@ -196,6 +196,9 @@ async function saveAccountCopy(body: Record<string, unknown> | null, store: Acco
     payload = validatePayload(body.payload);
   }
   if (!payload) return { status: 400, body: { error: "Invalid save data." } };
+  // Order basket: newest wins between this save and the account (Dec 28, 2026).
+  const basket = keepNewerBasket(payload, existing?.payload);
+  payload = basket.payload;
 
   const doc = await loadLogIn(store, existing, now);
   // A copy from another account lineage (a fresh demo, an older phone) never replaces an
@@ -229,7 +232,7 @@ async function saveAccountCopy(body: Record<string, unknown> | null, store: Acco
   if (!result.ok) return { status: 409, body: { error: NEWER, ...conflictBody(result.conflict, doc, now) } };
   return {
     status: 200,
-    body: { ok: true, revision: result.revision, savedAt: result.savedAt, ...(patched ? { patched: true } : {}), ...(view.merged ? { merged: true, payload: view.payload } : {}) },
+    body: { ok: true, revision: result.revision, savedAt: result.savedAt, ...(patched ? { patched: true } : {}), ...(basket.kept ? { basket: basket.kept } : {}), ...(view.merged ? { merged: true, payload: view.payload } : {}) },
   };
 }
 

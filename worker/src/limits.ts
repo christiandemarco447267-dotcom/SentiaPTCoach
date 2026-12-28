@@ -25,6 +25,9 @@ export const LEAGUE_CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 /** Largest account save (UTF-8 bytes of the request body, decompressed), checked by both the app and the Worker. */
 export const SYNC_MAX_BYTES = 1_000_000;
 
+/** Largest order-basket record kept with an account (the current basket plus its saved baskets; Dec 28, 2026). */
+export const BASKET_MAX_BYTES = 64_000;
+
 export const LIMITS = {
   // ---- text fields (characters) ----
   symbolMax: 12,
@@ -86,6 +89,13 @@ export const LIMITS = {
   maxLeagues: 10,
   maxReports: 52,
   maxBadges: 200,
+  // ---- order basket (Dec 28, 2026) ----
+  /** Trades in the basket, and in each saved basket. */
+  basketMaxLines: 10,
+  /** Named baskets one account (or one signed-out device) can keep. */
+  savedBasketsMax: 5,
+  /** A saved basket's name. */
+  basketNameMax: 40,
   // ---- starting account size (Dec 25, 2026) ----
   /** Smallest and largest starting account size a user can pick (whole dollars). */
   minStartingSize: 1_000,

@@ -1730,6 +1730,20 @@ html[data-theme="light"] .run-compare thead th:first-child {
     width: 100%;
   }
 }
+/* Saved baskets (Dec 28, 2026 evening) */
+.basket-saved {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.basket-saved .truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.basket-saved .input-sm {
+  min-width: 0;
+  min-height: 34px;
+}
 .trade-submit-row .basket-chip {
   margin-left: 2px;
   padding: 0 7px;

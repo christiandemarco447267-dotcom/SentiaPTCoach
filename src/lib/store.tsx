@@ -65,12 +65,14 @@ import {
 import { createDebouncedSaver, isRemoteNewer, type DebouncedSaver } from "./cloud-sync";
 import { isValidSymbol, normalizeSymbol } from "./validation";
 import { browserHistoryStorage, clearCoachHistory } from "./coach-history";
+import { basketExtra, moveGuestBasket } from "./basket";
 import {
   ACCOUNT_POLL_MS,
   ACCOUNT_RETRY_MS,
   ACCOUNT_SAVE_DEBOUNCE_MS,
   adoptRevision,
   applyExtras,
+  applyExtrasBasket,
   clearPendingIfSaved,
   decideInitialState,
   fetchAccountState,
@@ -513,6 +515,9 @@ function activateSentia(uid: string, gen: number) {
           } else {
             pushToast({ title: "Updated from another device", body: "Newer progress was saved on another device, so it's shown here. This device's copy is kept as a backup in Settings.", tone: "info" });
           }
+          // The order basket has its own newest-wins rule: a basket change made here that rode on the
+          // losing copy is sent again with the account's copy (the server keeps whichever basket is newer).
+          if (basketExtra(browserLocal(), uid).doc && current && !cloudWritesBlocked) saver?.schedule(current);
           return;
         }
         const retry = () => {
@@ -549,6 +554,8 @@ function activateSentia(uid: string, gen: number) {
       void pollAccountState(uid, currentToken())
         .then((remote) => {
           if (gen !== generation || !remote?.state || saver?.pending()) return;
+          // The order basket follows its own newest-wins rule, whichever portfolio copy is kept (Dec 28, 2026).
+          applyExtrasBasket(remote.payload, uid, browserLocal());
           if (isRemoteNewer(remote.state, current)) {
             adoptRevision(uid, remote.revision, remote.logAt);
             applyExtras(remote.payload, uid, browserLocal());
@@ -584,6 +591,8 @@ function activateSentia(uid: string, gen: number) {
         return;
       }
       applyExtras(remote.payload, uid, browserLocal());
+      // A basket left on this device while signed out joins the account's basket (Dec 28, 2026).
+      const movedBasket = moveGuestBasket(browserLocal(), uid);
       // What the account already holds is already in its trade log.
       markLogged(store, uid, remote.state);
       const guestRaw = readStoredRaw();
@@ -609,6 +618,14 @@ function activateSentia(uid: string, gen: number) {
         void saver?.flush();
       } else {
         setSync({ status: "saved" });
+      }
+      if (movedBasket.lines || movedBasket.saved) {
+        const what = [movedBasket.lines ? `${movedBasket.lines} ${movedBasket.lines === 1 ? "trade" : "trades"}` : "", movedBasket.saved ? `${movedBasket.saved} saved ${movedBasket.saved === 1 ? "basket" : "baskets"}` : ""].filter(Boolean).join(" and ");
+        pushToast({ title: "Basket moved to your account", body: `${what} from this device ${movedBasket.lines + movedBasket.saved === 1 ? "is" : "are"} now in your account's basket, on every device you sign in to.`, tone: "info" });
+        if (!decision.push && current) {
+          saver?.schedule(current);
+          void saver?.flush();
+        }
       }
       startPolling();
     })

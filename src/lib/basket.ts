@@ -12,14 +12,25 @@
 //   placed. Limit / stop sells don't count as funding (they may never fill).
 // - Each line then goes through exactly the same validation and fill path as a single order. A line
 //   that fails doesn't stop the others; it stays in the basket with its reason.
-// - Saved on this device only (localStorage, per storage scope like the coach chat). Not synced.
+// - Saved per storage scope in localStorage (like the coach chat). Since Dec 28, 2026 evening the saved
+//   record also holds up to 5 named baskets, and for a signed-in account it rides with the account save
+//   (extras.basket, checked by the Worker with the same rules: worker/src/basket-doc.ts), so it's the same
+//   basket on every device. Newest change wins, the basket and its saved baskets together. Guests stay
+//   device-only. On sign-in, a signed-out basket on this device is moved into the account's (see
+//   moveGuestBasket).
+// - Saved baskets: a name (1–40 characters; saving under a name that exists replaces it), up to 10 lines
+//   each. Saved lines keep side, shares, order type and limit/stop price; a market line forgets its price so
+//   loading it uses the live price then. Loading either replaces the basket or adds to it (never past 10).
 import { slippedPrice, type TradeCosts } from "./realistic";
 import { round2 } from "./portfolio";
 import { MOODS, type Mood, type TradePlan } from "./types";
-import { isValidSymbol, LIMITS, normalizeSymbol } from "./validation";
+import { LIMITS } from "./validation";
 import { formatCurrency } from "./format";
+import { cleanBasketDoc, cleanBasketName, newerBasketDoc, type BasketDocData, type SavedBasketData } from "../../worker/src/basket-doc";
 
-export const BASKET_MAX_LINES = 10;
+export const BASKET_MAX_LINES = LIMITS.basketMaxLines;
+export const SAVED_BASKETS_MAX = LIMITS.savedBasketsMax;
+export const BASKET_NAME_MAX = LIMITS.basketNameMax;
 
 export type BasketSide = "buy" | "sell";
 export type BasketKind = "market" | "limit" | "stop";
@@ -151,68 +162,191 @@ export function addLine(lines: readonly BasketLine[], line: BasketLine): BasketL
   return [...lines, line];
 }
 
-function cleanPlan(p: unknown): TradePlan | undefined {
-  if (!p || typeof p !== "object") return undefined;
-  const o = p as Record<string, unknown>;
-  if (typeof o.why !== "string" || typeof o.exit !== "string" || typeof o.risk !== "number" || !Number.isFinite(o.risk) || o.risk < 0) return undefined;
-  return { why: o.why.slice(0, LIMITS.planTextMax), exit: o.exit.slice(0, LIMITS.planTextMax), risk: o.risk };
+export type SavedBasket = SavedBasketData<BasketLine>;
+/** What's saved per scope (and with a signed-in account): the basket, the saved baskets, when either last changed. */
+export type BasketDoc = BasketDocData<BasketLine>;
+
+export const emptyBasketDoc = (): BasketDoc => ({ v: 2, updatedAt: 0, lines: [], saved: [] });
+
+const moodOf = (m: unknown): Mood | undefined => (typeof m === "string" && (MOODS as readonly string[]).includes(m) ? (m as Mood) : undefined);
+
+function asLines(lines: readonly BasketDocData["lines"][number][]): BasketLine[] {
+  return lines.map(({ mood, ...rest }) => {
+    const line: BasketLine = { ...rest };
+    const m = moodOf(mood);
+    if (m) line.mood = m;
+    if (rest.plan) line.plan = rest.plan as TradePlan;
+    return line;
+  });
 }
 
-/** Read a saved basket; anything malformed is dropped line by line (never throws). */
-export function parseBasket(raw: string | null | undefined): BasketLine[] {
-  if (!raw) return [];
-  let data: unknown;
+/** Any stored / synced basket record (or the first version's plain array) as a BasketDoc; never throws. */
+export function toBasketDoc(data: unknown): BasketDoc {
+  const doc = cleanBasketDoc(data);
+  if (!doc) return emptyBasketDoc();
+  return { v: 2, updatedAt: doc.updatedAt, lines: asLines(doc.lines), saved: doc.saved.map((sb) => ({ ...sb, lines: asLines(sb.lines) })) };
+}
+
+export function parseBasketDoc(raw: string | null | undefined): BasketDoc {
+  if (!raw) return emptyBasketDoc();
   try {
-    data = JSON.parse(raw);
+    return toBasketDoc(JSON.parse(raw) as unknown);
   } catch {
-    return [];
+    return emptyBasketDoc();
   }
-  if (!Array.isArray(data)) return [];
-  const out: BasketLine[] = [];
-  for (const item of data) {
-    if (out.length >= BASKET_MAX_LINES) break;
-    if (!item || typeof item !== "object") continue;
-    const o = item as Record<string, unknown>;
-    const symbol = typeof o.symbol === "string" ? normalizeSymbol(o.symbol) : "";
-    if (!isValidSymbol(symbol)) continue;
-    if (o.side !== "buy" && o.side !== "sell") continue;
-    if (o.kind !== "market" && o.kind !== "limit" && o.kind !== "stop") continue;
-    if (typeof o.shares !== "number" || !Number.isFinite(o.shares) || o.shares <= 0 || o.shares > LIMITS.maxShares) continue;
-    const price = typeof o.price === "number" && Number.isFinite(o.price) && o.price > 0 && o.price <= LIMITS.maxPrice ? o.price : undefined;
-    if (o.kind !== "market" && price === undefined) continue;
-    const line: BasketLine = {
-      id: typeof o.id === "string" && o.id ? o.id.slice(0, 40) : `b${out.length}-${symbol}`,
-      symbol,
-      side: o.side,
-      kind: o.kind,
-      shares: o.shares,
-      addedAt: typeof o.addedAt === "string" ? o.addedAt.slice(0, 40) : new Date(0).toISOString(),
-    };
-    if (price !== undefined) line.price = price;
-    if (typeof o.mood === "string" && (MOODS as readonly string[]).includes(o.mood)) line.mood = o.mood as Mood;
-    const plan = o.side === "buy" ? cleanPlan(o.plan) : undefined;
-    if (plan) line.plan = plan;
-    out.push(line);
-  }
-  return out;
+}
+
+/** Read a saved basket's lines; anything malformed is dropped line by line (never throws). */
+export function parseBasket(raw: string | null | undefined): BasketLine[] {
+  return parseBasketDoc(raw).lines;
 }
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export function loadBasket(storage: KV | null | undefined, scope: string): BasketLine[] {
+export function loadBasketDoc(storage: KV | null | undefined, scope: string): BasketDoc {
   try {
-    return parseBasket(storage?.getItem(basketKey(scope)));
+    return parseBasketDoc(storage?.getItem(basketKey(scope)));
   } catch {
-    return [];
+    return emptyBasketDoc();
   }
 }
 
-export function saveBasket(storage: KV | null | undefined, scope: string, lines: readonly BasketLine[]): void {
+/**
+ * Store a scope's record. A signed-out device drops an empty one; an account keeps it even when empty,
+ * because its time stamp is what tells the other devices the basket was cleared.
+ */
+export function saveBasketDoc(storage: KV | null | undefined, scope: string, doc: BasketDoc): void {
   try {
     if (!storage) return;
-    if (lines.length === 0) storage.removeItem(basketKey(scope));
-    else storage.setItem(basketKey(scope), JSON.stringify(lines.slice(0, BASKET_MAX_LINES)));
+    if (!doc.lines.length && !doc.saved.length && !scope.startsWith("cloud:")) storage.removeItem(basketKey(scope));
+    else storage.setItem(basketKey(scope), JSON.stringify({ ...doc, lines: doc.lines.slice(0, BASKET_MAX_LINES), saved: doc.saved.slice(0, SAVED_BASKETS_MAX) }));
   } catch {
     // Storage full or blocked: the basket still works for this visit.
   }
+}
+
+export function loadBasket(storage: KV | null | undefined, scope: string): BasketLine[] {
+  return loadBasketDoc(storage, scope).lines;
+}
+
+export function saveBasket(storage: KV | null | undefined, scope: string, lines: readonly BasketLine[], now: number = Date.now()): void {
+  saveBasketDoc(storage, scope, { ...loadBasketDoc(storage, scope), lines: [...lines], updatedAt: now });
+}
+
+// ---- saved baskets ---------------------------------------------------------------------------
+
+/** A line as a saved basket keeps it: no mood (that was the moment's), and a market line forgets its price. */
+function templateLine(line: BasketLine, i: number, now: number): BasketLine {
+  const { mood: _mood, price, ...rest } = line;
+  void _mood;
+  const out: BasketLine = { ...rest, id: `t${now.toString(36)}${i}` };
+  if (line.kind !== "market" && price !== undefined) out.price = price;
+  return out;
+}
+
+/** Save the current basket under `name` (an existing name is replaced). Throws a user-facing message when it can't. */
+export function saveNamedBasket(doc: BasketDoc, rawName: string, now: number = Date.now()): BasketDoc {
+  const name = cleanBasketName(rawName);
+  if (!name) throw new Error("Give the basket a name.");
+  if (!doc.lines.length) throw new Error("Add some trades to the basket first.");
+  const entry: SavedBasket = { id: `s${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, savedAt: new Date(now).toISOString(), lines: doc.lines.slice(0, BASKET_MAX_LINES).map((l, i) => templateLine(l, i, now)) };
+  const same = doc.saved.findIndex((sb) => sb.name.toLowerCase() === name.toLowerCase());
+  if (same >= 0) {
+    const saved = [...doc.saved];
+    saved[same] = { ...entry, id: doc.saved[same]?.id ?? entry.id };
+    return { ...doc, saved, updatedAt: now };
+  }
+  if (doc.saved.length >= SAVED_BASKETS_MAX) throw new Error(`You can keep up to ${SAVED_BASKETS_MAX} saved baskets. Delete one first, or save under an existing name to replace it.`);
+  return { ...doc, saved: [...doc.saved, entry], updatedAt: now };
+}
+
+export type LoadMode = "replace" | "append";
+
+/** Put a saved basket's trades in the basket (fresh ids; prices come from the live quote when placed). */
+export function loadNamedBasket(doc: BasketDoc, id: string, mode: LoadMode, now: number = Date.now()): BasketDoc {
+  const sb = doc.saved.find((x) => x.id === id);
+  if (!sb) throw new Error("That saved basket isn't here any more.");
+  const fresh = sb.lines.map((l, i) => ({ ...l, id: `${now.toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, addedAt: new Date(now).toISOString() }));
+  if (mode === "append" && doc.lines.length + fresh.length > BASKET_MAX_LINES) {
+    throw new Error(`That would make ${doc.lines.length + fresh.length} trades; the basket holds up to ${BASKET_MAX_LINES}. Choose Replace, or remove some first.`);
+  }
+  return { ...doc, lines: mode === "replace" ? fresh : [...doc.lines, ...fresh], updatedAt: now };
+}
+
+export function deleteNamedBasket(doc: BasketDoc, id: string, now: number = Date.now()): BasketDoc {
+  if (!doc.saved.some((sb) => sb.id === id)) return doc;
+  return { ...doc, saved: doc.saved.filter((sb) => sb.id !== id), updatedAt: now };
+}
+
+// ---- account sync ----------------------------------------------------------------------------
+
+/** Window event fired when a scope's basket changed outside the Trade page (another device, sign-in). */
+export const BASKET_EVENT = "sentia:basket";
+
+function announce(scope: string) {
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(BASKET_EVENT, { detail: { scope } }));
+  } catch {
+    // ignore
+  }
+}
+
+/** The account's basket record to send with a save (undefined = this device has none for the account yet), and its raw text for change checks. */
+export function basketExtra(storage: KV | null | undefined, uid: string): { doc: BasketDoc | undefined; text: string } {
+  try {
+    const raw = storage?.getItem(basketKey(`cloud:${uid}`)) ?? null;
+    if (!raw) return { doc: undefined, text: "" };
+    return { doc: parseBasketDoc(raw), text: raw };
+  } catch {
+    return { doc: undefined, text: "" };
+  }
+}
+
+/** Take the account's basket when it's newer than this device's (or this device has none). True when it changed here. */
+export function applyBasketExtra(storage: KV | null | undefined, uid: string, remote: unknown): boolean {
+  if (!storage || remote === undefined || remote === null) return false;
+  const scope = `cloud:${uid}`;
+  const incoming = toBasketDoc(remote);
+  let hasLocal = false;
+  try {
+    hasLocal = storage.getItem(basketKey(scope)) !== null;
+  } catch {
+    return false;
+  }
+  const local = loadBasketDoc(storage, scope);
+  if (hasLocal && newerBasketDoc(local, incoming) === local) return false;
+  saveBasketDoc(storage, scope, incoming);
+  announce(scope);
+  return true;
+}
+
+/**
+ * Sign-in: a basket left on this device while signed out moves into the account's (after the account's
+ * own basket has been read). Lines are added after the account's, up to 10; saved baskets whose name the
+ * account doesn't have are added, up to 5. What doesn't fit stays in the signed-out basket on this device.
+ */
+export function moveGuestBasket(storage: KV | null | undefined, uid: string, now: number = Date.now()): { lines: number; saved: number } {
+  const none = { lines: 0, saved: 0 };
+  if (!storage) return none;
+  const guest = loadBasketDoc(storage, "guest");
+  if (!guest.lines.length && !guest.saved.length) return none;
+  const scope = `cloud:${uid}`;
+  const account = loadBasketDoc(storage, scope);
+  const room = Math.max(0, BASKET_MAX_LINES - account.lines.length);
+  const movedLines = guest.lines.slice(0, room);
+  const names = new Set(account.saved.map((sb) => sb.name.toLowerCase()));
+  const movedSaved: SavedBasket[] = [];
+  const keptSaved: SavedBasket[] = [];
+  for (const sb of guest.saved) {
+    if (!names.has(sb.name.toLowerCase()) && account.saved.length + movedSaved.length < SAVED_BASKETS_MAX) {
+      movedSaved.push(sb);
+      names.add(sb.name.toLowerCase());
+    } else keptSaved.push(sb);
+  }
+  if (!movedLines.length && !movedSaved.length) return none;
+  saveBasketDoc(storage, scope, { v: 2, updatedAt: Math.max(now, account.updatedAt + 1), lines: [...account.lines, ...movedLines], saved: [...account.saved, ...movedSaved] });
+  saveBasketDoc(storage, "guest", { v: 2, updatedAt: now, lines: guest.lines.slice(room), saved: keptSaved });
+  announce(scope);
+  announce("guest");
+  return { lines: movedLines.length, saved: movedSaved.length };
 }

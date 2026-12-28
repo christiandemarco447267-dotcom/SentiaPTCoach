@@ -32,8 +32,8 @@ import { usePageSettled } from "@/lib/after-idle";
 import { usePlan } from "@/lib/use-plan";
 import { LockTag } from "./plan-gate";
 import { RealisticTip } from "./realistic-tip";
-import { addLine, BASKET_MAX_LINES, basketLineStamp, basketTotals, cashPrecheck, estimateLine, loadBasket, placeBasket, remainingAfter, saveBasket, type BasketLine, type LineOutcome, type LineResult } from "@/lib/basket";
-import { browserHistoryStorage } from "@/lib/coach-history";
+import { addLine, BASKET_MAX_LINES, basketLineStamp, basketTotals, cashPrecheck, estimateLine, placeBasket, remainingAfter, type BasketLine, type LineOutcome, type LineResult } from "@/lib/basket";
+import { useBasket } from "@/lib/use-basket";
 import { BasketPanel, BasketReviewDialog } from "./order-basket";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
@@ -164,19 +164,12 @@ export function TradeView() {
   const typedSymbol = normalizeSymbol(symbol);
   useQuoteWatch(typedSymbol, 400);
 
-  // Order basket (Dec 28, 2026): several trades reviewed and placed together. Saved on this device per storage scope (not synced).
-  const [basket, setBasket] = useState<BasketLine[]>([]);
-  const [basketScope, setBasketScope] = useState<string | null>(null);
+  // Order basket (Dec 28, 2026): several trades reviewed and placed together, plus saved baskets.
+  // Per storage scope; synced with a signed-in account (src/lib/use-basket.ts).
+  const basketStore = useBasket(storageScope);
+  const { lines: basket, setLines: setBasket } = basketStore;
   const [basketReview, setBasketReview] = useState(false);
   const [basketResults, setBasketResults] = useState<LineResult[] | null>(null);
-  if (storageScope !== "pending" && basketScope !== storageScope) {
-    // Adjust state while rendering (React's pattern for "reset when a prop changes"): load this scope's basket.
-    setBasketScope(storageScope);
-    setBasket(typeof window === "undefined" ? [] : loadBasket(browserHistoryStorage(), storageScope));
-  }
-  useEffect(() => {
-    if (basketScope) saveBasket(browserHistoryStorage(), basketScope, basket);
-  }, [basket, basketScope]);
   useQuoteWatch(basket.map((l) => l.symbol));
 
   if (!ready || !state) return <Loading header={false} />;
@@ -749,8 +742,9 @@ export function TradeView() {
           </form>
         </Panel>
         <div className="trade-sizer">
-        {basket.length ? (
+        {basket.length || basketStore.saved.length ? (
           <BasketPanel
+            library={basketStore}
             lines={basket}
             estimates={basketEstimates}
             quotes={basketQuotes}

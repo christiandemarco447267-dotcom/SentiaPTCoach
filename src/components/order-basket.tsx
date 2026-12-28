@@ -1,13 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Clock3, ShoppingBasket, Trash2, XCircle } from "lucide-react";
+import { Bookmark, CheckCircle2, Clock3, ShoppingBasket, Trash2, XCircle } from "lucide-react";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { orderLabel } from "@/lib/orders";
 import { parseAmount, LIMITS } from "@/lib/validation";
 import {
   BASKET_MAX_LINES,
+  BASKET_NAME_MAX,
+  SAVED_BASKETS_MAX,
   placementOrder,
+  type LoadMode,
+  type SavedBasket,
   type BasketLine,
   type BasketTotals,
   type LineEstimate,
@@ -30,8 +34,18 @@ function lineTerms(line: BasketLine, liveFeed: boolean): string {
   return `${line.kind} ${formatCurrency(line.price ?? 0)}`;
 }
 
-/** The basket on the Trade page: one row per trade with its live quote and estimate, quantity editing, totals. */
+/** What the panel needs for saved baskets (useBasket's result). */
+export type BasketLibrary = {
+  saved: SavedBasket[];
+  synced: boolean;
+  saveAs: (name: string) => void;
+  loadSaved: (id: string, mode: LoadMode) => number;
+  deleteSaved: (id: string) => void;
+};
+
+/** The basket on the Trade page: one row per trade with its live quote and estimate, quantity editing, totals, saved baskets. */
 export function BasketPanel({
+  library,
   lines,
   estimates,
   quotes,
@@ -43,6 +57,7 @@ export function BasketPanel({
   onClear,
   onReview,
 }: {
+  library: BasketLibrary;
   lines: BasketLine[];
   estimates: LineEstimate[];
   quotes: (number | undefined)[];
@@ -63,34 +78,208 @@ export function BasketPanel({
             {lines.length}
           </span>
         </strong>
-        <span className="small muted">
-          Up to {BASKET_MAX_LINES} trades · saved on this device
+        <span className="small muted" data-testid="basket-where">
+          Up to {BASKET_MAX_LINES} trades · {library.synced ? "synced to your account" : "saved on this device"}
         </span>
       </div>
-      <div className="list">
-        {lines.map((line, i) => (
-          <BasketRow
-            key={line.id}
-            line={line}
-            estimate={estimates[i]}
-            quote={quotes[i]}
-            liveFeed={liveFeed}
-            onShares={(n) => onShares(line.id, n)}
-            onRemove={() => onRemove(line.id)}
-          />
-        ))}
-      </div>
-      <BasketTotalsView totals={totals} cash={cash} />
-      <div className="row gap-sm wrap">
-        <button type="button" className="btn btn-primary grow" onClick={onReview} data-testid="basket-review">
-          Review &amp; place all ({lines.length})
-        </button>
-        <button type="button" className="btn" onClick={onClear}>
-          <Trash2 size={14} /> Clear
-        </button>
-      </div>
-      <span className="small dim">Sells are placed first, then buys, each exactly like a single order. Play money only.</span>
+      {lines.length ? (
+        <>
+          <div className="list">
+            {lines.map((line, i) => (
+              <BasketRow
+                key={line.id}
+                line={line}
+                estimate={estimates[i]}
+                quote={quotes[i]}
+                liveFeed={liveFeed}
+                onShares={(n) => onShares(line.id, n)}
+                onRemove={() => onRemove(line.id)}
+              />
+            ))}
+          </div>
+          <BasketTotalsView totals={totals} cash={cash} />
+          <div className="row gap-sm wrap">
+            <button type="button" className="btn btn-primary grow" onClick={onReview} data-testid="basket-review">
+              Review &amp; place all ({lines.length})
+            </button>
+            <button type="button" className="btn" onClick={onClear}>
+              <Trash2 size={14} /> Clear
+            </button>
+          </div>
+          <span className="small dim">Sells are placed first, then buys, each exactly like a single order. Play money only.</span>
+        </>
+      ) : (
+        <span className="small muted" data-testid="basket-empty">
+          Your basket is empty. Add trades above, or load a saved basket.
+        </span>
+      )}
+      <SavedBaskets library={library} lineCount={lines.length} />
     </Panel>
+  );
+}
+
+/** "Save basket" with a name, and the saved baskets with Load (replace or add) and Delete. */
+function SavedBaskets({ library, lineCount }: { library: BasketLibrary; lineCount: number }) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const run = (fn: () => string) => {
+    try {
+      setMessage({ text: fn(), error: false });
+      return true;
+    } catch (err) {
+      setMessage({ text: err instanceof Error ? err.message : "That didn't work.", error: true });
+      return false;
+    }
+  };
+  const load = (sb: SavedBasket, mode: LoadMode) => {
+    if (run(() => {
+      library.loadSaved(sb.id, mode);
+      return `${mode === "replace" ? "Loaded" : "Added"} “${sb.name}” (${sb.lines.length} ${sb.lines.length === 1 ? "trade" : "trades"}). Market trades use the live price when you place them.`;
+    })) setChoosing(null);
+  };
+  return (
+    <div className="stack basket-saved" style={{ gap: 8 }} data-testid="basket-saved">
+      {lineCount && !naming ? (
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ alignSelf: "flex-start" }}
+          onClick={() => {
+            setNaming(true);
+            setMessage(null);
+          }}
+          data-testid="basket-save"
+        >
+          <Bookmark size={14} /> Save basket
+        </button>
+      ) : null}
+      {naming ? (
+        <form
+          className="row gap-sm wrap"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const clean = name.trim();
+            if (run(() => {
+              library.saveAs(clean);
+              return `Saved “${clean}”.${library.synced ? " It's on every device you sign in to." : ""}`;
+            })) {
+              setNaming(false);
+              setName("");
+            }
+          }}
+        >
+          <label htmlFor="basket-name" className="sr-only">
+            Basket name
+          </label>
+          <input
+            id="basket-name"
+            className="input input-sm grow"
+            placeholder="Name, e.g. Weekly tech buys"
+            maxLength={BASKET_NAME_MAX}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+            data-testid="basket-name"
+          />
+          <button type="submit" className="btn btn-sm btn-primary" disabled={!name.trim()} data-testid="basket-save-confirm">
+            Save
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => setNaming(false)}>
+            Cancel
+          </button>
+        </form>
+      ) : null}
+      {message ? (
+        <span className={`small ${message.error ? "loss" : "muted"}`} role={message.error ? "alert" : "status"} data-testid="basket-saved-msg">
+          {message.text}
+        </span>
+      ) : null}
+      {library.saved.length ? (
+        <>
+          <span className="small muted">
+            Saved baskets ({library.saved.length} of {SAVED_BASKETS_MAX})
+          </span>
+          <div className="list">
+            {library.saved.map((sb) => (
+              <div key={sb.id} className="list-row basket-saved-row" data-testid="basket-saved-row" data-name={sb.name}>
+                <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
+                  <strong className="truncate">{sb.name}</strong>
+                  <span className="small dim truncate">
+                    {sb.lines.length} {sb.lines.length === 1 ? "trade" : "trades"} · {sb.lines.map((l) => `${l.side === "buy" ? "Buy" : "Sell"} ${formatNumber(l.shares)} ${l.symbol}`).join(", ")}
+                  </span>
+                  {choosing === sb.id ? (
+                    <span className="row gap-sm wrap small" role="group" aria-label={`Load ${sb.name}`}>
+                      <span className="muted">Your basket has trades:</span>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => load(sb, "replace")} data-testid="basket-load-replace">
+                        Replace
+                      </button>
+                      <button type="button" className="btn btn-sm" onClick={() => load(sb, "append")} data-testid="basket-load-append">
+                        Add to it
+                      </button>
+                      <button type="button" className="btn btn-sm" onClick={() => setChoosing(null)}>
+                        Cancel
+                      </button>
+                    </span>
+                  ) : null}
+                  {confirmDelete === sb.id ? (
+                    <span className="row gap-sm wrap small" role="group" aria-label={`Delete ${sb.name}`}>
+                      <span className="muted">Delete this saved basket?</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => {
+                          library.deleteSaved(sb.id);
+                          setConfirmDelete(null);
+                          setMessage({ text: `Deleted “${sb.name}”.`, error: false });
+                        }}
+                        data-testid="basket-delete-confirm"
+                      >
+                        Delete
+                      </button>
+                      <button type="button" className="btn btn-sm" onClick={() => setConfirmDelete(null)}>
+                        Keep
+                      </button>
+                    </span>
+                  ) : null}
+                </div>
+                <span className="row gap-sm" style={{ flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setConfirmDelete(null);
+                      setMessage(null);
+                      if (lineCount) setChoosing(sb.id);
+                      else load(sb, "replace");
+                    }}
+                    aria-label={`Load ${sb.name}`}
+                    data-testid="basket-load"
+                  >
+                    Load
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-icon"
+                    onClick={() => {
+                      setChoosing(null);
+                      setConfirmDelete(sb.id);
+                    }}
+                    aria-label={`Delete ${sb.name}`}
+                    title="Delete"
+                    data-testid="basket-delete"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }
 

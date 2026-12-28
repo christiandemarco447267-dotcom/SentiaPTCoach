@@ -19,6 +19,8 @@ const ROUTES: { path: string; priority: number; changeFrequency: "weekly" | "mon
   { path: "/acceptable-use", priority: 0.2, changeFrequency: "yearly" },
   { path: "/cookies", priority: 0.2, changeFrequency: "yearly" },
   { path: "/accessibility", priority: 0.2, changeFrequency: "yearly" },
+  { path: "/faq", priority: 0.5, changeFrequency: "monthly" },
+  { path: "/about", priority: 0.5, changeFrequency: "yearly" },
   { path: "/support", priority: 0.3, changeFrequency: "yearly" },
   { path: "/delete-account", priority: 0.2, changeFrequency: "yearly" },
 ];

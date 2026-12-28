@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Pencil, Share2, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Pencil, Share2, ShoppingBasket, X } from "lucide-react";
 import { previewTradeBiases } from "@/lib/biases";
 import { MOOD_INFO } from "@/lib/moods";
 import { MOODS, type Mood } from "@/lib/types";
@@ -32,6 +32,9 @@ import { usePageSettled } from "@/lib/after-idle";
 import { usePlan } from "@/lib/use-plan";
 import { LockTag } from "./plan-gate";
 import { RealisticTip } from "./realistic-tip";
+import { addLine, BASKET_MAX_LINES, basketLineStamp, basketTotals, cashPrecheck, estimateLine, loadBasket, placeBasket, remainingAfter, saveBasket, type BasketLine, type LineOutcome, type LineResult } from "@/lib/basket";
+import { browserHistoryStorage } from "@/lib/coach-history";
+import { BasketPanel, BasketReviewDialog } from "./order-basket";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
 // sizer (collapsed until opened), the share-card button on closed trades, and the checklist /
@@ -102,7 +105,7 @@ function orderHelp(mode: Mode, kind: OrderKind, live: boolean): string | string[
 const NOTICE_MS = 6000;
 
 export function TradeView() {
-  const { ready, state, quotes, market, actions, summary } = useApp();
+  const { ready, state, quotes, market, actions, summary, storageScope } = useApp();
   const { can } = usePlan();
   const searchParams = useSearchParams();
   // The checklist / review dialogs load once the page has settled (or the moment one is needed).
@@ -143,7 +146,7 @@ export function TradeView() {
   const [mood, setMood] = useState<Mood | undefined>(undefined);
   // v5: pre-trade checklist (before a market buy) and post-trade review (after a sell).
   const [checklist, setChecklist] = useState<
-    (ChecklistDraft & { meta: { mood?: Mood; dayChange?: number }; at: string; orderType?: "limit" | "stop" }) | null
+    (ChecklistDraft & { meta: { mood?: Mood; dayChange?: number }; at: string; orderType?: "limit" | "stop"; toBasket?: BasketLine }) | null
   >(null);
   const [sizerPlan, setSizerPlan] = useState<{ risk: number; stop: number; symbol: string } | null>(null);
   const [reviewAfter, setReviewAfter] = useState<{ afterId: string | null; symbol: string } | null>(null);
@@ -160,6 +163,21 @@ export function TradeView() {
   // (Also when it came from a link, e.g. /app/trade?symbol=CRWD, rather than the ticker box.)
   const typedSymbol = normalizeSymbol(symbol);
   useQuoteWatch(typedSymbol, 400);
+
+  // Order basket (Dec 28, 2026): several trades reviewed and placed together. Saved on this device per storage scope (not synced).
+  const [basket, setBasket] = useState<BasketLine[]>([]);
+  const [basketScope, setBasketScope] = useState<string | null>(null);
+  const [basketReview, setBasketReview] = useState(false);
+  const [basketResults, setBasketResults] = useState<LineResult[] | null>(null);
+  if (storageScope !== "pending" && basketScope !== storageScope) {
+    // Adjust state while rendering (React's pattern for "reset when a prop changes"): load this scope's basket.
+    setBasketScope(storageScope);
+    setBasket(typeof window === "undefined" ? [] : loadBasket(browserHistoryStorage(), storageScope));
+  }
+  useEffect(() => {
+    if (basketScope) saveBasket(browserHistoryStorage(), basketScope, basket);
+  }, [basket, basketScope]);
+  useQuoteWatch(basket.map((l) => l.symbol));
 
   if (!ready || !state) return <Loading header={false} />;
 
@@ -229,37 +247,34 @@ export function TradeView() {
     return { price: slippedPrice(px, side, c.slippagePct), suffix: ` (realistic mode: ${costsLine(c)})` };
   };
 
+  /** The ticket checks shared by placing an order and adding it to the basket (same messages either way). */
+  const ticketError = (): string | null => {
+    if (!isValidSymbol(symbol)) return "Enter a valid ticker symbol (letters, up to 12 chars).";
+    // A new position must be a ticker the price service can quote (F29); selling an older one is fine.
+    if (mode === "buy" && !isTradableSymbol(symbol) && !state?.holdings.some((h) => h.symbol.toUpperCase() === normalizeSymbol(symbol))) {
+      return "Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.";
+    }
+    if (sharesNum === null || sharesNum <= 0) return "Enter a positive number of shares.";
+    if (price.trim() && (priceNum === null || priceNum <= 0)) {
+      return liveMarket ? "Enter a limit price above $0, or leave it empty to fill at the market." : "Enter a price per share above $0.";
+    }
+    if (!liveMarket && (priceNum === null || priceNum <= 0)) {
+      return kind === "market" ? "Enter a price per share above $0." : `Enter a ${kind} price above $0.`;
+    }
+    // A ticker with no real price that we don't know and don't hold is most likely a typo.
+    const knownSymbol = Boolean(held) || SYMBOL_DIRECTORY.some((entry) => entry.symbol === normalized);
+    if (liveFeed && !liveQuote && !knownSymbol) return noLivePriceMessage(normalized);
+    return null;
+  };
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
     setNotice("");
 
-    if (!isValidSymbol(symbol)) {
-      setError("Enter a valid ticker symbol (letters, up to 12 chars).");
-      return;
-    }
-    // A new position must be a ticker the price service can quote (F29); selling an older one is fine.
-    if (mode === "buy" && !isTradableSymbol(symbol) && !state?.holdings.some((h) => h.symbol.toUpperCase() === normalizeSymbol(symbol))) {
-      setError("Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.");
-      return;
-    }
-    if (sharesNum === null || sharesNum <= 0) {
-      setError("Enter a positive number of shares.");
-      return;
-    }
-    if (price.trim() && (priceNum === null || priceNum <= 0)) {
-      setError(liveMarket ? "Enter a limit price above $0, or leave it empty to fill at the market." : "Enter a price per share above $0.");
-      return;
-    }
-    if (!liveMarket && (priceNum === null || priceNum <= 0)) {
-      setError(kind === "market" ? "Enter a price per share above $0." : `Enter a ${kind} price above $0.`);
-      return;
-    }
-
-    // A ticker with no real price that we don't know and don't hold is most likely a typo.
-    const knownSymbol = Boolean(held) || SYMBOL_DIRECTORY.some((entry) => entry.symbol === normalized);
-    if (liveFeed && !liveQuote && !knownSymbol) {
-      setError(noLivePriceMessage(normalized));
+    const ticketProblem = ticketError();
+    if (ticketProblem || sharesNum === null) {
+      setError(ticketProblem ?? "Enter a positive number of shares.");
       return;
     }
 
@@ -347,10 +362,76 @@ export function TradeView() {
     }
   };
 
+  /** Put a line in the basket and tell the user (the form keeps its symbol so another size or side is quick). */
+  const pushToBasket = (line: BasketLine) => {
+    try {
+      setBasket((cur) => addLine(cur, line));
+      setNotice(`Added to basket: ${line.side === "buy" ? "buy" : "sell"} ${formatNumber(line.shares)} ${line.symbol}${line.plan ? " (plan saved)" : ""}. ${basket.length + 1} of ${BASKET_MAX_LINES}.`);
+      setShares("");
+      setMood(undefined);
+      setSizerPlan(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't add to the basket.");
+    }
+  };
+
+  const addToBasket = () => {
+    setError("");
+    setNotice("");
+    const ticketProblem = ticketError();
+    if (ticketProblem || sharesNum === null) {
+      setError(ticketProblem ?? "Enter a positive number of shares.");
+      return;
+    }
+    if (basket.length >= BASKET_MAX_LINES) {
+      setError(`The basket holds up to ${BASKET_MAX_LINES} trades. Place or remove some first.`);
+      return;
+    }
+    if (mode === "sell" && !held) {
+      setError(`You don't hold any ${normalized}.`);
+      return;
+    }
+    if (liveMarket && !liveQuote) {
+      setError(`No live price for ${normalized} right now, so a market order can't be estimated. Try again shortly or use a limit order.`);
+      return;
+    }
+    const line: BasketLine = {
+      ...basketLineStamp(),
+      symbol: normalized,
+      side: mode,
+      kind,
+      shares: sharesNum,
+    };
+    if (priceNum !== null && priceNum > 0) line.price = priceNum;
+    if (kind === "market" && mood) line.mood = mood;
+    if (mode === "buy" && checklistOn) {
+      // Same three questions as a single buy; the answers (or a skip) go into the basket with the line.
+      const px = kind === "market" ? (execPrice ?? quote?.price ?? 0) : (priceNum ?? 0);
+      const sized = sizerPlan && sizerPlan.symbol === normalized ? sizerPlan : null;
+      setChecklist({
+        symbol: normalized,
+        shares: sharesNum,
+        price: px,
+        suggestedRisk: sized ? Math.min(sized.risk, sharesNum * px) : undefined,
+        suggestedExit: sized ? `Sell if it falls to ${formatCurrency(sized.stop)} (my stop).` : undefined,
+        orderLabel: kind === "market" ? undefined : orderLabel({ side: "buy", type: kind }),
+        meta: { mood, dayChange: quote?.changePercent },
+        at: "",
+        toBasket: line,
+      });
+      return;
+    }
+    pushToBasket(line);
+  };
+
   const completeBuy = (plan: TradePlan | undefined) => {
     if (!checklist) return;
-    const { symbol: sym, shares: qty, price: px, meta, at, orderType } = checklist;
+    const { symbol: sym, shares: qty, price: px, meta, at, orderType, toBasket } = checklist;
     setChecklist(null);
+    if (toBasket) {
+      pushToBasket(plan ? { ...toBasket, plan } : toBasket);
+      return;
+    }
     if (orderType) {
       try {
         actions.placeOrder({ symbol: sym, side: "buy", type: orderType, shares: qty, triggerPrice: px, plan });
@@ -377,6 +458,41 @@ export function TradeView() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Trade could not be completed.");
     }
+  };
+
+  // ---- Basket estimates and placement ----
+  const basketQuote = (sym: string): number | undefined => prices.get(sym)?.price ?? (simulatedFeed && isValidSymbol(sym) ? demoQuote(sym).price : undefined);
+  const basketQuotes = basket.map((l) => basketQuote(l.symbol));
+  const basketEstimates = basket.map((l, i) => estimateLine(l, basketQuotes[i], liveFeed, realisticCosts(state, l.kind === "market" ? "market" : "order")));
+  const basketSum = basketTotals(basket, basketEstimates, state.cash);
+  const basketBlocked = cashPrecheck(basketSum, state.cash);
+
+  /** One basket line through exactly the single-order path (same checks, same fill, same ledger actions). */
+  const placeLine = (line: BasketLine): LineOutcome => {
+    const q = prices.get(line.symbol) ?? (simulatedFeed && isValidSymbol(line.symbol) ? demoQuote(line.symbol) : undefined);
+    if (line.kind !== "market") {
+      const triggerPrice = line.price ?? 0;
+      actions.placeOrder({ symbol: line.symbol, side: line.side, type: line.kind, shares: line.shares, triggerPrice, plan: line.plan });
+      return { status: "pending", detail: `${orderLabel({ side: line.side, type: line.kind })} order placed, ${orderCondition({ side: line.side, type: line.kind, triggerPrice })}.` };
+    }
+    const lq = q && q.source !== "demo" ? q : undefined;
+    if (liveFeed && market.cached) throw new Error("Prices are refreshing. A market order fills at the live price, so try again in a moment.");
+    if (liveFeed && !lq) throw new Error(`No live price for ${line.symbol} right now, so a market order can't fill.`);
+    const fill = resolveMarketFill(line.side, line.price ?? null, liveFeed ? lq : undefined);
+    if (!fill.ok) throw new Error(fill.error);
+    const meta = { mood: line.mood, dayChange: q?.changePercent };
+    if (line.side === "buy") actions.buy({ symbol: line.symbol, shares: line.shares, price: fill.price, ...meta, plan: line.plan });
+    else actions.sell({ symbol: line.symbol, shares: line.shares, price: fill.price, ...meta });
+    const c = costed(line.side, fill.price);
+    return { status: "filled", detail: `${line.side === "buy" ? "Bought" : "Sold"} at ${formatCurrency(c.price)}${c.suffix}.` };
+  };
+
+  const placeAll = () => {
+    if (basketBlocked || basket.length === 0) return;
+    const results = placeBasket(basket, placeLine);
+    for (const r of results) if (r.status !== "failed") track("trade_placed");
+    setBasket(remainingAfter(basket, results));
+    setBasketResults(results);
   };
 
   const activity = activityPage(state.transactions, activityShown);
@@ -613,16 +729,43 @@ export function TradeView() {
               </span>
             ) : null}
 
-            <button type="submit" id="trade-submit" className="btn btn-primary btn-block">
-              {kind === "market"
-                ? mode === "buy"
-                  ? "Buy shares"
-                  : "Sell shares"
-                : `Place ${orderLabel({ side: mode, type: kind }).toLowerCase()} order`}
-            </button>
+            <div className="row gap-sm trade-submit-row">
+              <button type="submit" id="trade-submit" className="btn btn-primary">
+                {kind === "market"
+                  ? mode === "buy"
+                    ? "Buy shares"
+                    : "Sell shares"
+                  : `Place ${orderLabel({ side: mode, type: kind }).toLowerCase()} order`}
+              </button>
+              <button type="button" id="basket-add" className="btn" onClick={addToBasket} disabled={basket.length >= BASKET_MAX_LINES} title={basket.length >= BASKET_MAX_LINES ? `The basket holds up to ${BASKET_MAX_LINES} trades` : "Line this trade up and place several together"}>
+                <ShoppingBasket size={15} /> Add to basket
+                {basket.length ? (
+                  <span className="pill pill-primary pill-compact basket-chip" data-testid="basket-chip" aria-label={`(${basket.length} in basket)`}>
+                    {basket.length}
+                  </span>
+                ) : null}
+              </button>
+            </div>
           </form>
         </Panel>
         <div className="trade-sizer">
+        {basket.length ? (
+          <BasketPanel
+            lines={basket}
+            estimates={basketEstimates}
+            quotes={basketQuotes}
+            totals={basketSum}
+            cash={state.cash}
+            liveFeed={liveFeed}
+            onShares={(id, n) => setBasket((cur) => cur.map((l) => (l.id === id ? { ...l, shares: n } : l)))}
+            onRemove={(id) => setBasket((cur) => cur.filter((l) => l.id !== id))}
+            onClear={() => setBasket([])}
+            onReview={() => {
+              setBasketResults(null);
+              setBasketReview(true);
+            }}
+          />
+        ) : null}
         {mode === "buy" ? (
           <PositionSizer
             accountValue={summary?.total ?? state.cash}
@@ -809,6 +952,22 @@ export function TradeView() {
           </>
         ) : null}
       </Panel>
+
+      <BasketReviewDialog
+        open={basketReview}
+        lines={basket}
+        estimates={basketEstimates}
+        totals={basketSum}
+        cash={state.cash}
+        liveFeed={liveFeed}
+        blocked={basketBlocked}
+        results={basketResults}
+        onPlace={placeAll}
+        onClose={() => {
+          setBasketReview(false);
+          setBasketResults(null);
+        }}
+      />
 
       {editingTx ? (
         <TradeEditDialog

@@ -107,6 +107,11 @@ export const FAQ_SECTIONS: FaqSection[] = [
         q: "Can I edit a trade after it filled?",
         a: "Yes, if you entered something by mistake. On the Trade page, open Activity and tap Edit on a filled buy or sell to change its shares or fill price (not its date). The price has to be inside that day's low–high range for the stock; when that range isn't available, within 20% of the original price. A trade can be edited up to 10 times, and Sentia keeps the original values. Cash, positions, your Discipline Score and that week's report card update to match. Trades can't be edited while you're in a friend league, and the sample starter positions can't be edited.",
       },
+      {
+        id: "basket",
+        q: "Can I place several trades at once?",
+        a: "Yes, with the basket. On the Trade page, fill in a trade and tap Add to basket instead of Buy or Sell (for example 5 GOOGL, then 10 MSFT). You can line up to 10 trades, change their share counts or remove them, and see the estimated total of the buys and sells and the cash you'd have left (including Realistic mode costs). Tap Review & place all, check the list, then Place. Sells go first and then buys, so money from market sells can pay for the buys. If the buys cost more than your cash, nothing is placed. Each trade is checked and filled exactly like a single order: if one fails (for example the price moved and there isn't enough cash), the others still go through and the failed one stays in the basket. Buys still ask the pre-trade checklist questions when it's on. The basket is saved on this device and isn't synced to your other devices.",
+      },
     ],
   },
   {

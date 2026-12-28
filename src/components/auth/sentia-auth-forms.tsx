@@ -26,6 +26,7 @@ import { AuthCard, FormMessage } from "./auth-card";
 import { OrDivider, SocialSignIn } from "./social-sign-in";
 import { VerifyEmailStep } from "./sentia-verify";
 import { LIMITS } from "@/lib/validation";
+import { trackFunnel } from "@/lib/analytics";
 
 export function nextFromLocation(): string {
   if (typeof window === "undefined") return "/app";
@@ -368,6 +369,7 @@ export function SentiaSignUpForm() {
     setBusy(true);
     try {
       setVerify(await signUpWithPassword({ email: email.trim(), password, name: name.trim(), remember }));
+      trackFunnel("signup");
     } catch (e) {
       setError(messageOf(e));
       setBusy(false);

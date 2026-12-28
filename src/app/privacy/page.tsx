@@ -310,7 +310,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Anonymous usage counts</strong> are off until you opt in (Settings → Usage statistics). When on, Sentia sends page names and a few named events
             (for example <code>trade_placed</code>), which are added to daily totals. No user ID, device ID, IP address, tickers, amounts or text are kept. Totals
-            are kept for about 13 months. You can turn this off at any time.
+            are kept for about 13 months. You can turn this off at any time. These counts also include anonymous sign-up and return steps (such as
+            &ldquo;first trade&rdquo; or &ldquo;came back a week later&rdquo;): your device remembers on its own which steps it has already counted and the week
+            it first opened Sentia, only a +1 for that step or week is sent, and nothing is sent if your browser uses Do Not Track or Global Privacy Control.
           </li>
         </ul>
       </section>

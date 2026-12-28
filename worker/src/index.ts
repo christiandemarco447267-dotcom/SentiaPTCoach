@@ -6,7 +6,7 @@
 //   POST /feedback        store a feedback message (+ optional webhook)
 //   GET  /feedback/list   owner only (Authorization: Bearer ADMIN_TOKEN)
 //   POST /event           anonymous usage counts (aggregate per day)
-//   GET  /stats?days=7    owner only: daily usage counts
+//   GET  /stats?days=7    owner only (Bearer ADMIN_TOKEN): daily usage counts + summary (pages, funnel, features, returns by first-seen week)
 //   POST /coach           streamed AI coach answer (text/plain); daily allowance by plan (coach-limits.ts)
 //   GET  /coach/usage     today's AI coach use for this account / network: { plan, used, limit }
 //   /billing/*            Stripe Checkout, Customer Portal and webhook — see billing.ts
@@ -28,6 +28,7 @@ import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./
 import { intVar, type Env } from "./env";
 import { listFeedback, MESSAGE_MAX, storeFeedback, forwardFeedback, validateFeedback, type FeedbackRecord } from "./feedback";
 import { readStats, recordBatch, tallyBatch } from "./events";
+import { summarize } from "./usage";
 import { callVault } from "./account-vault";
 import { clientIp, corsHeaders, errorJson, isAdmin, isAllowedOrigin, json, readJson } from "./http";
 import { cacheApiBoardStore, getQuotes, parseSymbols, type QuoteBoardStore } from "./quote";
@@ -255,7 +256,8 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
     if (path === "/stats" && request.method === "GET") {
       if (!isAdmin(request, env)) return errorJson(401, "Unauthorized.", cors);
       const days = intVar(url.searchParams.get("days") ?? undefined, 7, 1, 60);
-      return json({ days: await readStats(env, days, now) }, 200, { ...cors, "Cache-Control": "no-store" });
+      const list = await readStats(env, days, now);
+      return json({ days: list, summary: summarize(list) }, 200, { ...cors, "Cache-Control": "no-store" });
     }
 
     if (path === "/coach/usage" && request.method === "GET") {

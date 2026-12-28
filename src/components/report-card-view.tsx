@@ -16,6 +16,7 @@ import type { ReportTrade, WeeklyReport } from "@/lib/types";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
 import { usePlan } from "@/lib/use-plan";
 import { UpgradeCard } from "./plan-gate";
+import { track } from "@/lib/analytics";
 
 // AI tip upgrades already attempted this session (one try per report).
 const aiTried = new Set<string>();
@@ -162,6 +163,9 @@ export function ReportCardView() {
   // eslint-disable-next-line react-hooks/purity -- the "this week" preview is relative to now
   const thisWeek = weekKey(Date.now());
   const preview = useMemo(() => (state ? buildWeeklyReport(state, thisWeek) : null), [state, thisWeek]);
+  useEffect(() => {
+    if (ready) track("report_card_viewed");
+  }, [ready]);
 
   if (!ready || !state) return <Loading />;
   const reports = state.reports;

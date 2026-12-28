@@ -153,7 +153,9 @@ export type LeagueOp =
   | { op: "create"; uid: string; name: string; summary: MemberSummary; now: number }
   | { op: "join"; uid: string; summary: MemberSummary; now: number }
   | { op: "publish"; uid: string; summary: MemberSummary; now: number }
-  | { op: "leave"; uid: string; now: number };
+  | { op: "leave"; uid: string; now: number }
+  /** Read the strongly consistent copy (no write). */
+  | { op: "read"; now: number };
 
 export type LeagueOpResult =
   | { ok: true; rec: LeagueRecord | null; outcome?: PublishOutcome; joined?: boolean }
@@ -166,6 +168,7 @@ export type LeagueStore = { read(): Promise<LeagueRecord | null>; write(rec: Lea
 export async function applyLeagueOp(store: LeagueStore, op: LeagueOp): Promise<LeagueOpResult> {
   const rec = await store.read();
   const now = op.now;
+  if (op.op === "read") return { ok: true, rec };
   if (op.op === "create") {
     if (rec) return { ok: false, status: 409, error: "Code taken.", reason: "exists" };
     const fresh: LeagueRecord = { v: 1, name: op.name, createdBy: op.uid, createdAt: now, members: { [op.uid]: { ...op.summary, joinedAt: now, updatedAt: now } } };
@@ -198,6 +201,20 @@ export async function applyLeagueOp(store: LeagueStore, op: LeagueOp): Promise<L
     await store.write(rec);
   }
   return { ok: true, rec };
+}
+
+/**
+ * The league as it is right now. KV is read first (cheap), but a KV read can lag a write by up to
+ * ~60 s, and a lookup that found nothing is cached too: a league created a moment ago (or a join that
+ * just happened) can look missing. So when KV shows no league, or doesn't list `uid` yet, ask the
+ * league's Durable Object, which holds the current copy. Without the object bound: KV only.
+ */
+export async function readLeagueFresh(env: Env, kv: KVNamespace, code: string, uid?: string): Promise<LeagueRecord | null> {
+  const cached = await readLeague(kv, code);
+  if (cached && (!uid || cached.members[uid])) return cached;
+  if (!env.LEAGUE_ROOMS) return cached;
+  const r = await runLeagueOp(env, kv, code, { op: "read", now: Date.now() });
+  return r.ok ? (r.rec ?? cached) : cached;
 }
 
 const kvStore = (kv: KVNamespace, code: string): LeagueStore => ({ read: () => readLeague(kv, code), write: (rec) => writeLeague(kv, code, rec) });
@@ -294,7 +311,7 @@ export async function handleLeagueRoute(args: RouteArgs): Promise<Response | nul
     const leagues: LeagueView[] = [];
     const missing: string[] = [];
     for (const code of codes) {
-      const rec = await readLeague(kv, code);
+      const rec = await readLeagueFresh(env, kv, code, uid);
       // Only members can see a leaderboard; to anyone else it looks the same as a code that doesn't exist.
       if (!rec || !rec.members[uid]) missing.push(code);
       else leagues.push(await viewLeague(code, rec, uid));
@@ -330,7 +347,7 @@ export async function handleLeagueRoute(args: RouteArgs): Promise<Response | nul
     if (!code) return errorJson(400, "League codes are 6 letters/numbers, e.g. K7Q2MX.", cors);
     const summary = validateSummary(body.summary);
     if (!summary) return errorJson(400, "Invalid member summary.", cors);
-    const rec = await readLeague(kv, code);
+    const rec = await readLeagueFresh(env, kv, code, uid);
     if (!rec) return errorJson(404, "No league found with that code.", cors);
     if (!rec.members[uid]) {
       // Any plan can join by code. Guard against code-guessing / spam joins with a per-account daily cap.

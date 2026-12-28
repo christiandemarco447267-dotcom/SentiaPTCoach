@@ -40,6 +40,7 @@ import { assetPath } from "@/lib/asset";
 import { initialsOf, avatarInk } from "@/lib/profile";
 import { assessState } from "@/lib/experience";
 import { LEAGUES_IN_NAV, NAV_SECTIONS, visibleNav } from "@/lib/nav";
+import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
 import { DemoPricesBadge, ToastHost } from "./ui";
 import { FeedbackButton } from "./feedback-sheet";
 import { NavLegalLinks } from "./site-footer";
@@ -82,8 +83,8 @@ const NAV_ICONS: Record<string, ComponentType<{ size?: number }>> = {
   "/app/settings": Settings,
 };
 
-// Leagues is listed only when LEAGUES_IN_NAV is on (lib/nav.ts); the page works when opened directly.
-const NAV = visibleNav(LEAGUES_IN_NAV);
+// Leagues is listed when LEAGUES_IN_NAV is on (lib/nav.ts) and this build has accounts.
+const NAV = visibleNav(LEAGUES_IN_NAV && ACCOUNTS_ENABLED);
 const SECTIONS = NAV_SECTIONS;
 
 function useIsActive() {

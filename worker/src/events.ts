@@ -4,6 +4,7 @@
 import type { Env } from "./env";
 import { dayKey } from "./http";
 import { trimTrailingSlashes } from "./text";
+import { cohortKey, USAGE_EVENT_NAMES, USAGE_PAGES, VISIT_EVENT } from "./usage";
 
 export const EVENT_NAMES = [
   "page_view",
@@ -14,6 +15,8 @@ export const EVENT_NAMES = [
   "feedback_sent",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
+/** Every name /event accepts: the originals plus the funnel / feature / visit names in usage.ts. */
+const ACCEPTED_EVENTS: readonly string[] = [...EVENT_NAMES, ...USAGE_EVENT_NAMES];
 
 /** Pages we count views for. Anything else is folded into "other". */
 export const KNOWN_PAGES = [
@@ -33,11 +36,15 @@ export const KNOWN_PAGES = [
   "/app/settings",
   "/privacy",
   "/terms",
+  ...USAGE_PAGES,
 ] as const;
 
-export type DayCounts = { day: string; events: Record<string, number>; pages: Record<string, number> };
+export type DayCounts = { day: string; events: Record<string, number>; pages: Record<string, number>; cohorts?: Record<string, number> };
+type Tallies = { events: Record<string, number>; pages: Record<string, number>; cohorts?: Record<string, number> };
 
 export const MAX_BATCH = 25;
+/** Most distinct first-seen-week|bucket pairs one day keeps (the rest fold into "other|other"). */
+export const MAX_COHORT_KEYS = 600;
 
 export function normalizePage(raw: unknown): string {
   if (typeof raw !== "string") return "other";
@@ -46,31 +53,44 @@ export function normalizePage(raw: unknown): string {
 }
 
 /** Validate a batch → tallies to add. Invalid entries are dropped, not stored. */
-export function tallyBatch(body: unknown): { events: Record<string, number>; pages: Record<string, number> } | null {
+export function tallyBatch(body: unknown): Tallies | null {
   if (!body || typeof body !== "object") return null;
   const list = (body as { events?: unknown }).events;
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) return null;
   const events: Record<string, number> = {};
   const pages: Record<string, number> = {};
+  const cohorts: Record<string, number> = {};
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const name = (item as { name?: unknown }).name;
-    if (typeof name !== "string" || !(EVENT_NAMES as readonly string[]).includes(name)) continue;
+    if (typeof name !== "string" || !ACCEPTED_EVENTS.includes(name)) continue;
     events[name] = (events[name] ?? 0) + 1;
+    if (name === VISIT_EVENT) {
+      const key = cohortKey(item as { cohort?: unknown; bucket?: unknown });
+      if (key) cohorts[key] = (cohorts[key] ?? 0) + 1;
+    }
     if (name === "page_view") {
       const page = normalizePage((item as { page?: unknown }).page);
       pages[page] = (pages[page] ?? 0) + 1;
     }
   }
-  return Object.keys(events).length ? { events, pages } : null;
+  if (!Object.keys(events).length) return null;
+  return Object.keys(cohorts).length ? { events, pages, cohorts } : { events, pages };
 }
 
-export function mergeCounts(base: DayCounts, add: { events: Record<string, number>; pages: Record<string, number> }): DayCounts {
+export function mergeCounts(base: DayCounts, add: Tallies): DayCounts {
   const events = { ...base.events };
   const pages = { ...base.pages };
   for (const [k, v] of Object.entries(add.events)) events[k] = (events[k] ?? 0) + v;
   for (const [k, v] of Object.entries(add.pages)) pages[k] = (pages[k] ?? 0) + v;
-  return { day: base.day, events, pages };
+  if (!base.cohorts && !add.cohorts) return { day: base.day, events, pages };
+  const cohorts = { ...(base.cohorts ?? {}) };
+  for (const [k, v] of Object.entries(add.cohorts ?? {})) {
+    // Bounded: a real day has a few dozen week|bucket pairs; junk weeks can't grow the document.
+    const key = k in cohorts || Object.keys(cohorts).length < MAX_COHORT_KEYS ? k : "other|other";
+    cohorts[key] = (cohorts[key] ?? 0) + v;
+  }
+  return { day: base.day, events, pages, cohorts };
 }
 
 /** Flush a day's running total to KV at most this often (KV free plan: 1,000 writes a day). */
@@ -82,7 +102,7 @@ export const TALLY_FLUSH_MS = 10 * 60_000;
  * writes the running total to KV at most every TALLY_FLUSH_MS. Without it (tests, local dev): one
  * KV read + write per batch, approximate under concurrency.
  */
-export async function recordBatch(env: Env, add: { events: Record<string, number>; pages: Record<string, number> }, now: number): Promise<void> {
+export async function recordBatch(env: Env, add: Tallies, now: number): Promise<void> {
   if (!env.SENTIA_KV) throw new Error("storage not configured");
   const day = dayKey(now);
   if (env.DAY_TALLY) {
@@ -150,7 +170,7 @@ export class DayTally {
     const day = new URL(request.url).pathname.slice(1);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return new Response("bad request", { status: 400 });
     if (request.method === "GET") return Response.json((await this.state.storage.get<DayCounts>("counts")) ?? null);
-    const body = (await request.json()) as { add: { events: Record<string, number>; pages: Record<string, number> } };
+    const body = (await request.json()) as { add: Tallies };
     const run = this.queue.then(async () => {
       const merged = mergeCounts(await this.load(day), body.add);
       await this.state.storage.put("counts", merged);

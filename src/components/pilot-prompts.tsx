@@ -6,7 +6,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BarChart3, Star, X } from "lucide-react";
-import { analyticsAvailable, readConsent, setConsent, subscribeConsent, trackPageView, type Consent } from "@/lib/analytics";
+import { analyticsAvailable, browserAsksNotToTrack, readConsent, setConsent, subscribeConsent, trackFunnel, trackPageView, trackVisit, type Consent } from "@/lib/analytics";
+import { useAuth } from "@/lib/auth";
 import { feedbackApiAvailable, sendFeedback } from "@/lib/feedback";
 import { useApp } from "@/lib/store";
 import { ensureFirstSeen, setSurveyStatus, shouldShowSurvey, subscribeSurvey, SURVEY_FOLLOWUP, SURVEY_QUESTION, surveyStatus } from "@/lib/survey";
@@ -25,6 +26,15 @@ export function PageViewTracker() {
   useEffect(() => {
     if (consent === "granted") trackPageView(pathname);
   }, [pathname, consent]);
+  // Funnel: opening the app without an account (demo/guest mode) counts once per device.
+  const { loading, signedIn } = useAuth();
+  useEffect(() => {
+    if (!loading && !signedIn) trackFunnel("guest_start");
+  }, [loading, signedIn]);
+  // Once per local day: an anonymous "visit" in this device's first-seen week (day-7 return counts).
+  useEffect(() => {
+    if (consent === "granted") trackVisit();
+  }, [consent]);
   return null;
 }
 
@@ -32,7 +42,7 @@ export function PageViewTracker() {
 export function AnalyticsNotice() {
   const consent = useAnalyticsConsent();
   const { profileSetupOpen, tourOpen } = useApp();
-  if (!analyticsAvailable() || consent !== "unset" || profileSetupOpen || tourOpen) return null;
+  if (!analyticsAvailable() || browserAsksNotToTrack() || consent !== "unset" || profileSetupOpen || tourOpen) return null;
   return (
     <div className="pilot-card" role="region" aria-label="Usage statistics">
       <span className="pilot-card-icon" aria-hidden="true">
@@ -76,7 +86,7 @@ export function MicroSurvey() {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   // Don't stack on top of the consent notice or first-run dialogs.
-  const noticeShowing = analyticsAvailable() && consent === "unset";
+  const noticeShowing = analyticsAvailable() && !browserAsksNotToTrack() && consent === "unset";
   if (!feedbackApiAvailable() || !due || noticeShowing || profileSetupOpen || tourOpen) {
     return state === "sent" ? <SurveyThanks /> : null;
   }

@@ -7,6 +7,7 @@ import { assetPath } from "@/lib/asset";
 import { drawTradeCard, planStreakLabel, tradeCardData } from "@/lib/share-card";
 import { useApp } from "@/lib/store";
 import { formatSignedPercent } from "@/lib/format";
+import { track } from "@/lib/analytics";
 
 /** Button that opens the share-card dialog for a closed trade (a ledger sell). */
 export function ShareTradeButton({ txId, symbol }: { txId: string; symbol?: string }) {
@@ -65,6 +66,7 @@ export function ShareCardDialog({ txId, onClose }: { txId: string; onClose: () =
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMessage("Card downloaded.");
+    track("share_used");
   };
 
   const share = async () => {
@@ -77,6 +79,7 @@ export function ShareCardDialog({ txId, onClose }: { txId: string; onClose: () =
     try {
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ ...payload, files: [file] });
       else await navigator.share(payload);
+      track("share_used");
     } catch {
       // User cancelled or sharing failed: nothing to do.
     }

@@ -5,6 +5,7 @@
 // Only active alerts (id, ticker, direction, price) are sent to the server.
 import { apiConfigured, apiUrl } from "./api-config";
 import { currentToken } from "./sentia-accounts";
+import { readLocalReminder } from "./check-in";
 import type { PriceAlert } from "./types";
 import { LIMITS } from "./validation";
 
@@ -74,23 +75,46 @@ async function post(path: string, body: unknown) {
   }
 }
 
-export async function pushSubscribed(): Promise<boolean> {
-  if (!backgroundPushConfigured()) return false;
+/** Set while background alerts are on (Dec 28, 2026): the subscription alone can also mean "only the check-in reminder". */
+const BG_ALERTS_KEY = "sentia.bgAlerts.v1";
+function localFlag(key: string, value?: boolean): boolean {
   try {
-    const reg = await navigator.serviceWorker.getRegistration();
-    return Boolean(await reg?.pushManager.getSubscription());
+    if (value === true) localStorage.setItem(key, "1");
+    else if (value === false) localStorage.removeItem(key);
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
+export async function pushSubscribed(): Promise<boolean> {
+  if (!backgroundPushConfigured()) return false;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return false;
+    // Older devices turned alerts on before the flag existed: a subscription without the reminder is theirs.
+    return localFlag(BG_ALERTS_KEY) || !readLocalReminder(localStorage);
+  } catch {
+    return false;
+  }
+}
+
+/** This browser's push subscription, created if needed (shared by background alerts and the check-in reminder). */
+export async function ensurePushSubscription(): Promise<PushSubscription> {
+  if (!backgroundPushConfigured()) throw new Error("Notifications from the Sentia server aren't available in this browser.");
+  const reg = await registration();
+  return (
+    (await reg.pushManager.getSubscription()) ??
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(VAPID_PUBLIC_KEY) }))
+  );
+}
+
 export async function enableBackgroundPush(alerts: PriceAlert[]): Promise<void> {
   if (!backgroundPushConfigured()) throw new Error("Background alerts aren't set up on this build.");
-  const reg = await registration();
-  const sub =
-    (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(VAPID_PUBLIC_KEY) }));
+  const sub = await ensurePushSubscription();
   await post("/push/subscribe", { subscription: sub.toJSON(), alerts: pushPayloadAlerts(alerts) });
+  localFlag(BG_ALERTS_KEY, true);
 }
 
 export async function syncPushAlerts(alerts: PriceAlert[]): Promise<void> {
@@ -98,13 +122,18 @@ export async function syncPushAlerts(alerts: PriceAlert[]): Promise<void> {
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return;
+  // Only the check-in reminder uses this subscription: background alerts are off on this device.
+  if (!localFlag(BG_ALERTS_KEY) && readLocalReminder(localStorage)) return;
   await post("/push/subscribe", { subscription: sub.toJSON(), alerts: pushPayloadAlerts(alerts) });
 }
 
 export async function disableBackgroundPush(): Promise<void> {
+  localFlag(BG_ALERTS_KEY, false);
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return;
   await post("/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => undefined);
+  // The daily check-in reminder uses the same subscription: keep it while that's on.
+  if (readLocalReminder(typeof localStorage === "undefined" ? null : localStorage)) return;
   await sub.unsubscribe();
 }

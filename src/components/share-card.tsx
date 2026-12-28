@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Share2, X } from "lucide-react";
 import { assetPath } from "@/lib/asset";
-import { drawTradeCard, tradeCardData } from "@/lib/share-card";
+import { drawTradeCard, planStreakLabel, tradeCardData } from "@/lib/share-card";
 import { useApp } from "@/lib/store";
 import { formatSignedPercent } from "@/lib/format";
 
@@ -89,6 +89,11 @@ export function ShareCardDialog({ txId, onClose }: { txId: string; onClose: () =
           <span className="row gap-sm wrap">
             <strong>Share your trade</strong>
             {data ? <span className="pill pill-compact run-tag" data-testid="share-run-tag">{data.runLabel}</span> : null}
+            {data && data.planStreak > 0 ? (
+              <span className="pill pill-compact" data-testid="share-plan-streak">
+                {planStreakLabel(data.planStreak)}
+              </span>
+            ) : null}
           </span>
           <button type="button" className="btn btn-icon btn-sm" onClick={onClose} aria-label="Close">
             <X size={16} />
@@ -96,7 +101,7 @@ export function ShareCardDialog({ txId, onClose }: { txId: string; onClose: () =
         </div>
         {data ? (
           <>
-            <canvas ref={canvasRef} className="share-canvas" width={1080} height={1080} aria-label={`${data.symbol} trade card: ${formatSignedPercent(data.resultPct, 1)}, held ${data.holdLabel}, ${data.runLabel}`} />
+            <canvas ref={canvasRef} className="share-canvas" width={1080} height={1080} aria-label={`${data.symbol} trade card: ${formatSignedPercent(data.resultPct, 1)}, held ${data.holdLabel}, ${data.runLabel}${data.planStreak > 0 ? `, ${planStreakLabel(data.planStreak)}` : ""}`} />
             <div className="switch-row">
               <span className="small">Show dollar amount</span>
               <button type="button" role="switch" aria-checked={showDollars} className="switch" onClick={() => setShowDollars((v) => !v)} aria-label="Show dollar amount" />

@@ -4,6 +4,10 @@ name = "sentia-api"
 # Entry module: the handler + Durable Object classes only (src/worker.ts); src/index.ts holds the routes.
 main = "src/worker.ts"
 compatibility_date = "2025-09-01"
+# Dec 28, 2026: fetch() to a hostname on our own zone goes out over the public internet, the way a
+# visitor's request would, so the uptime check of sentiacoach.com reaches the sentia-site Worker route
+# (not the zone's DNS origin) and the check of api.sentiacoach.com/health reaches this Worker.
+compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = true
 keep_vars = true
 # Version preview URLs are not needed; keep only the live addresses.
@@ -94,8 +98,10 @@ new_sqlite_classes = ["AccountVault"]
 # trigger is a backstop. 14 days kept.
 # The weekly one (every 2 minutes, 13:00–16:58 UTC Sat + Sun = 8 AM–noon ET) sends the opt-in weekly recap
 # email in small capped batches (src/recap.ts). Workers Free allows 5 cron triggers per account; this uses 3.
+# Dec 28, 2026: the first trigger runs every 5 minutes (was */15): uptime checks (src/uptime.ts) and daily
+# check-in reminders (src/checkin-reminder.ts) every run; alerts + backup steps still only on :00/:15/:30/:45.
 [triggers]
-crons = ["*/15 * * * *", "17 7 * * *", "*/2 13-16 * * SAT,SUN"]
+crons = ["*/5 * * * *", "17 7 * * *", "*/2 13-16 * * SAT,SUN"]
 
 # Public address. Deploying attaches this hostname when the sentiacoach.com zone
 # is on the same Cloudflare account (wrangler creates the DNS record).

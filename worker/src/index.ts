@@ -14,12 +14,15 @@
 //   POST /support/chat    Help chat fallback: short answers grounded in the support FAQ (needs an AI key)
 //   POST /push/subscribe  optional background price alerts: save a Web Push subscription + active alerts
 //   POST /push/unsubscribe
+//   POST /push/reminder, /push/reminder/off  optional daily check-in reminder on market days (any signed-in plan) — see checkin-reminder.ts
+//   GET /admin/uptime, POST /admin/uptime/test  owner only: uptime checks + a SENTIA TEST alert email — see uptime.ts
 //   GET /referrals/me, POST /referrals/claim  invite a friend: $5 off their first Elite month, $5 off yours — see referrals.ts
 //   /leagues, /leagues/*  friend leagues for signed-in accounts (create/join by code, leaderboards) — see leagues.ts
 //   /auth/* and /account/*  accounts (email + password, passkeys) and per-account cloud save — see accounts.ts
 //   cron (scheduled)      optional: checks stored alerts and sends Web Push (off until VAPID keys + a cron trigger are set)
 //   cron (every trigger)  daily account backups in steps, 14 days kept (backups.ts; restore: scripts/restore-backup.mjs)
 //   /account/recap, /recap/unsubscribe, /admin/recap/*  opt-in weekly trade recap email — see recap.ts
+//   cron */5 * * * *      uptime checks + check-in reminders every run; the 15-minute work (alerts, backups) on :00/:15/:30/:45
 //   cron */2 13-16 * * SAT,SUN  weekly recap batch (Sat + Sun 8 AM–noon ET, capped for Resend Pro's 50,000/month)
 import { callCoach, CoachError, resolveProvider, validateCoachRequest } from "./coach";
 import { intVar, type Env } from "./env";
@@ -47,6 +50,8 @@ import { callSupport, SUPPORT_EMAIL, validateSupportRequest } from "./support-ch
 import { trimTrailingSlashes } from "./text";
 import { handleSplitsRoute } from "./splits";
 import { handleDayRangeRoute } from "./day-range";
+import { deleteReminder, isSlot, runReminderPass, saveReminder } from "./checkin-reminder";
+import { handleUptimeRoute, runUptime, UPTIME_CRON } from "./uptime";
 
 const quoteLimiter = new MemoryRateLimiter(60, 60_000);
 const eventLimiter = new MemoryRateLimiter(30, 60_000);
@@ -171,6 +176,32 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       await saveRecord(env, parsed.sub, parsed.alerts, now);
       return json({ ok: true, alerts: parsed.alerts.length }, 200, cors);
     }
+
+    if (path === "/push/reminder" && request.method === "POST") {
+      if (!pushConfigured(env) || !env.SENTIA_KV) return errorJson(503, "Reminders are not configured on this server.", cors);
+      if (!pushLimiter.check(ip, now).ok) return errorJson(429, "Too many requests.", cors);
+      // Any signed-in plan (keeps anonymous sign-ups from filling storage).
+      const who = await coachIdentity(request, env, now);
+      if (!who.uid) return errorJson(401, "Sign in to turn on the daily reminder.", cors);
+      const body = (await readJson(request, 4000)) as { subscription?: unknown; slot?: unknown; prev?: unknown } | null;
+      if (!isSlot(body?.slot)) return errorJson(400, "Pick one of the reminder times.", cors);
+      const parsed = validateSubscribe({ subscription: body?.subscription, alerts: [] });
+      if (!parsed.ok) return errorJson(400, parsed.error, cors);
+      await saveReminder(env.SENTIA_KV, parsed.sub, body.slot, isSlot(body.prev) ? body.prev : null);
+      return json({ ok: true, slot: body.slot }, 200, cors);
+    }
+
+    if (path === "/push/reminder/off" && request.method === "POST") {
+      if (!pushLimiter.check(ip, now).ok) return errorJson(429, "Too many requests.", cors);
+      const body = (await readJson(request, 4000)) as { endpoint?: unknown; slot?: unknown } | null;
+      if (env.SENTIA_KV && typeof body?.endpoint === "string" && body.endpoint.length <= 1000) {
+        await deleteReminder(env.SENTIA_KV, body.endpoint, isSlot(body.slot) ? body.slot : null);
+      }
+      return json({ ok: true }, 200, cors);
+    }
+
+    const uptime = await handleUptimeRoute({ request, env, path, now, f });
+    if (uptime) return uptime;
 
     if (path === "/push/unsubscribe" && request.method === "POST") {
       if (!pushLimiter.check(ip, now).ok) return errorJson(429, "Too many requests.", cors);
@@ -346,6 +377,11 @@ export async function backupStep(env: Env, kv: KVNamespace, now: number = Date.n
   }
 }
 
+/** Is this cron time on :00, :15, :30 or :45 (the old 15-minute schedule)? */
+export function isQuarterHour(ms: number): boolean {
+  return new Date(ms).getUTCMinutes() % 15 === 0;
+}
+
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return handle(request, env, ctx);
@@ -354,6 +390,15 @@ export default {
     if (isRecapCron(controller.cron)) {
       ctx.waitUntil(runRecapBatch(env).then(() => undefined));
       return;
+    }
+    // Every 5 minutes (Dec 28, 2026; was */15): uptime checks and check-in reminders run on every
+    // trigger; the 15-minute work below (backup steps, price alerts) only on :00/:15/:30/:45, exactly
+    // as before. One trigger instead of a new one: Workers Free allows 5 cron triggers.
+    if (controller.cron === UPTIME_CRON) {
+      const at = controller.scheduledTime || Date.now();
+      ctx.waitUntil(runUptime(env).then(() => undefined));
+      ctx.waitUntil(runReminderPass(env, at).then(() => undefined));
+      if (!isQuarterHour(at)) return;
     }
     // Daily backups run in steps (one per invocation, under the 1,000 KV-operation limit): the 07:15
     // 15-minute trigger starts the day, each later one continues it, then it costs one read (backups.ts).

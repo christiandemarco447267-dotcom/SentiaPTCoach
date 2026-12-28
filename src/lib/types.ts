@@ -330,6 +330,18 @@ function buildSchemas() {
     starterNoticeDismissed: z.boolean().optional(),
     /** Dec 25, 2026: the one-time "Realistic mode is on" tip on the Trade page was dismissed (optional, no version bump). */
     realisticTipDismissed: z.boolean().optional(),
+    /** Dec 28, 2026: daily check-ins (New York market date, stuck to plan?, optional note); optional, no version bump. */
+    checkIns: z
+      .array(
+        z.object({
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          followed: z.boolean(),
+          note: z.string().trim().max(200).optional(),
+          at: isoDate,
+        }),
+      )
+      .max(130)
+      .optional(),
   });
 
   // ---- v5: weekly report cards, badges and "hold through a dip" tracking ----------

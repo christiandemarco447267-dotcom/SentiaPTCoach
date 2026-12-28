@@ -15,6 +15,7 @@ import { rollActivity, SYNC_MAX_BYTES } from "./ledger";
 import { resetTradeLogCache, tradeLogDeviceKeys } from "./trade-log";
 import type { AppState } from "./types";
 import { disciplineDaysKey, mergeDisciplineDays, readDisciplineDays } from "./weekly-recap";
+import { applyBasketExtra, basketExtra, type BasketDoc } from "./basket";
 
 /** Wait this long after the last change before saving (coalesces bursts of edits). */
 export const ACCOUNT_SAVE_DEBOUNCE_MS = 2500;
@@ -128,7 +129,7 @@ export function decideInitialState(input: { cloud: AppState | null; pending: App
 
 // ---- payload (state + coach conversation) ----------------------------------------------------
 
-export type AccountPayload = ReturnType<typeof toCloudPayload> & { extras?: { coachHistory?: unknown; discipline?: { days: unknown } } };
+export type AccountPayload = ReturnType<typeof toCloudPayload> & { extras?: { coachHistory?: unknown; discipline?: { days: unknown }; basket?: BasketDoc } };
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -156,7 +157,10 @@ export function buildExtras(uid: string, storage: KV | null): { extras: AccountP
   } catch {
     // same: the account's save goes ahead without them
   }
-  return { extras, key: `${raw ?? ""}\u0000${daysText}` };
+  // The order basket and its saved baskets (Dec 28, 2026): same basket on every device.
+  const basket = basketExtra(storage, uid);
+  if (basket.doc) extras = { ...extras, basket: basket.doc };
+  return { extras, key: `${raw ?? ""}\u0000${daysText}\u0000${basket.text}` };
 }
 
 export function buildPayload(state: AppState, uid: string, storage: KV | null): AccountPayload {
@@ -171,8 +175,10 @@ export function buildPayload(state: AppState, uid: string, storage: KV | null): 
  * account's copy is newer (a chat continued or cleared on another device, F10).
  */
 export function applyExtras(payload: unknown, uid: string, storage: KV | null): void {
-  const extras = (payload as { extras?: { coachHistory?: unknown; discipline?: { days?: unknown } } } | null)?.extras;
+  const extras = (payload as { extras?: { coachHistory?: unknown; discipline?: { days?: unknown }; basket?: unknown } } | null)?.extras;
   if (extras?.discipline?.days !== undefined) mergeDisciplineDays(storage, uid, extras.discipline.days);
+  // Newest basket wins (the device's own change stays when it's the newer one).
+  if (extras?.basket !== undefined) applyBasketExtra(storage, uid, extras.basket);
   const history = extras?.coachHistory;
   if (!storage || history === undefined) return;
   const key = coachHistoryKey(`cloud:${uid}`);
@@ -442,8 +448,9 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
   const sent = lastSent.get(uid);
   if (sent && sent.revision === base && sent.text === text) return;
   try {
-    const res = await saveRequest<{ revision: number; merged?: boolean; payload?: unknown }>({ payload, baseRevision: base }, token, opts.keepalive);
+    const res = await saveRequest<{ revision: number; merged?: boolean; payload?: unknown; basket?: unknown }>({ payload, baseRevision: base }, token, opts.keepalive);
     revisions.set(uid, res.revision);
+    if (res.basket !== undefined) applyBasketExtra(storage, uid, res.basket);
     lastSent.set(uid, { revision: res.revision, text });
     if (!res.merged && !fit.compacted) recordBaseline(uid, res.revision, state, payload, ex.key);
     adoptMerged(res, state);
@@ -453,6 +460,7 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
     const body = error.body as { conflict?: { revision: number; payload: unknown }; protected?: boolean } | null;
     const conflict = body?.conflict;
     if (!conflict) throw error;
+    applyExtrasBasket(conflict.payload, uid, storage);
     const remote = fromCloudPayload(conflict.payload);
     if (remote && body?.protected) {
       // This device held a different account history (a demo, an older copy): the server kept the
@@ -478,9 +486,9 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
     }
     // Ours is newer: keep theirs in the backup slot first, then save ours on top of their revision.
     await accountApi("/account/backup", { body: { payload: conflict.payload, reason: "replaced-by-newer-device" }, token });
-    let res: { revision: number; merged?: boolean; payload?: unknown };
+    let res: { revision: number; merged?: boolean; payload?: unknown; basket?: unknown };
     try {
-      res = await saveRequest<{ revision: number; merged?: boolean; payload?: unknown }>({ payload, baseRevision: conflict.revision, force: true }, token, false);
+      res = await saveRequest<{ revision: number; merged?: boolean; payload?: unknown; basket?: unknown }>({ payload, baseRevision: conflict.revision, force: true }, token, false);
     } catch (retryError) {
       const kept = protectedCopy(retryError);
       if (!kept) throw retryError;
@@ -488,10 +496,17 @@ export async function saveAccountState(state: AppState, uid: string, token: stri
       throw new RemoteNewerError(kept.state, "protected");
     }
     revisions.set(uid, res.revision);
+    if (res.basket !== undefined) applyBasketExtra(storage, uid, res.basket);
     lastSent.set(uid, { revision: res.revision, text });
     if (!res.merged && !fit.compacted) recordBaseline(uid, res.revision, state, payload, ex.key);
     adoptMerged(res, state);
   }
+}
+
+/** The basket inside an account copy (a conflict's, a poll's): newest wins on this device. */
+export function applyExtrasBasket(payload: unknown, uid: string, storage: KV | null): void {
+  const basket = (payload as { extras?: { basket?: unknown } } | null)?.extras?.basket;
+  if (basket !== undefined) applyBasketExtra(storage, uid, basket);
 }
 
 /** What this device last saved, per account (to skip re-sending an identical copy). */
@@ -592,7 +607,7 @@ async function trySectionSave(state: AppState, uid: string, token: string | null
   }
   const patch = { set: diff.set, unset: diff.unset, ...(diff.extras !== undefined ? { extras: diff.extras } : {}), length: diff.length };
   try {
-    const res = await accountApi<{ revision: number; merged?: boolean; patched?: boolean; payload?: unknown }>("/account/state", {
+    const res = await accountApi<{ revision: number; merged?: boolean; patched?: boolean; payload?: unknown; basket?: unknown }>("/account/state", {
       body: { patch, baseRevision: base },
       token,
       // Browsers cap keepalive bodies at 64 KB; a patch is usually far smaller.
@@ -600,6 +615,7 @@ async function trySectionSave(state: AppState, uid: string, token: string | null
     });
     revisions.set(uid, res.revision);
     lastSent.delete(uid);
+    if (res.basket !== undefined) applyBasketExtra(storage, uid, res.basket);
     if (res.merged || !res.patched) baselines.delete(uid);
     else baselines.set(uid, { revision: res.revision, sections: diff.next, extrasKey: diff.extrasKey, extrasBytes: diff.extrasBytes });
     adoptMerged(res, state);

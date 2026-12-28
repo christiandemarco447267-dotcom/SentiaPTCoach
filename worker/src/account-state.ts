@@ -14,6 +14,7 @@
 
 import { SYNC_MAX_BYTES } from "./ledger-core";
 import { logKey, type LogDoc } from "./trade-log";
+import { cleanBasketDoc, newerBasketDoc, type BasketDocData } from "./basket-doc";
 
 /** Shared with the app (ledger-core.ts), which fits its saves under it. */
 export const STATE_MAX_BYTES = SYNC_MAX_BYTES;
@@ -35,8 +36,30 @@ export function validatePayload(raw: unknown): StatePayload | null {
   if (!state || typeof state !== "object" || Array.isArray(state)) return null;
   const s = state as Record<string, unknown>;
   if (typeof s.version !== "number" || typeof s.updatedAt !== "string" || Number.isNaN(Date.parse(s.updatedAt))) return null;
-  const extras = p.extras && typeof p.extras === "object" && !Array.isArray(p.extras) ? (p.extras as Record<string, unknown>) : undefined;
+  let extras = p.extras && typeof p.extras === "object" && !Array.isArray(p.extras) ? (p.extras as Record<string, unknown>) : undefined;
+  // The order basket (Dec 28, 2026) is checked here: bad lines dropped, caps applied, an unreadable or
+  // oversized basket left out (the rest of the save still goes through).
+  if (extras && "basket" in extras) {
+    const { basket, ...rest } = extras;
+    const clean = cleanBasketDoc(basket);
+    extras = clean ? { ...rest, basket: clean } : rest;
+    if (!Object.keys(extras).length) extras = undefined;
+  }
   return { schemaVersion: s.version, updatedAt: s.updatedAt, state: s, ...(extras ? { extras } : {}) };
+}
+
+/**
+ * Newest basket wins (Dec 28, 2026): when the account already holds a basket newer than the one in this
+ * save, or this save carries none, the account's basket is kept. `kept` = the account's basket replaced
+ * the incoming one (the app is told, so the device takes it).
+ */
+export function keepNewerBasket(payload: StatePayload, existing: StatePayload | null | undefined): { payload: StatePayload; kept: BasketDocData | null } {
+  const held = cleanBasketDoc(existing?.extras?.basket);
+  if (!held) return { payload, kept: null };
+  const incoming = (payload.extras?.basket ?? null) as BasketDocData | null;
+  const winner = newerBasketDoc(incoming, held);
+  if (winner === incoming) return { payload, kept: null };
+  return { payload: { ...payload, extras: { ...payload.extras, basket: held } }, kept: incoming ? held : null };
 }
 
 async function readJsonKey<T>(kv: KVNamespace, key: string): Promise<T | null> {

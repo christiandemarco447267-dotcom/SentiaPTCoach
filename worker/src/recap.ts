@@ -75,6 +75,8 @@ export const SITE = "https://sentiacoach.com";
 export const API_BASE = "https://api.sentiacoach.com";
 /** Owner inbox for admin test recaps (same default as the app error alerts). */
 export const OWNER_EMAIL = "christian@sentiacoach.com";
+/** Owner-only test sends are clearly marked (internal mail; real recaps never use a caps prefix). */
+export const RECAP_TEST_PREFIX = "SENTIA TEST: ";
 
 const DAY = 86_400_000;
 const subKey = (uid: string) => `recap:u:${uid}`;
@@ -676,8 +678,9 @@ export async function handleRecapRoute(args: RouteArgs): Promise<Response | null
     // Goes to the account's own address, or (to: "owner") to the owner's alert inbox, never anywhere else.
     const to = body?.to === "owner" ? (env.ERROR_ALERT_TO?.trim() || OWNER_EMAIL) : user.email;
     const email = recapEmail(to, recap, link);
-    const sent = await sendBatch(env, [{ ...email, subject: `[Test] ${email.subject}` }], `recap-test-${user.id}-${now}`, args.f);
-    return json({ sent: sent === 1, to, subject: `[Test] ${email.subject}` }, sent ? 200 : 502, noStore);
+    const subject = `${RECAP_TEST_PREFIX}${email.subject}`;
+    const sent = await sendBatch(env, [{ ...email, subject }], `recap-test-${user.id}-${now}`, args.f);
+    return json({ sent: sent === 1, to, subject }, sent ? 200 : 502, noStore);
   }
 
   if (path === "/admin/recap/run" && method === "POST") {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SOCIAL } from "@/lib/account-provider";
-import { AccountError, oauthNonce, signInWithIdToken, type PublicAccount } from "@/lib/sentia-accounts";
+import { AccountError, isNewAccount, oauthNonce, signInWithIdToken, type PublicAccount } from "@/lib/sentia-accounts";
 
 // "Continue with Google" uses Google's own rendered button (Google Identity Services), which is
 // the brand-compliant way to show it; "Continue with Apple" follows Apple's button guidelines
@@ -54,7 +54,8 @@ export const SOCIAL_ENABLED = Boolean(SOCIAL.google || SOCIAL.apple);
 type Props = {
   /** Read at the moment of sign-in, so it follows the Remember me checkbox. */
   remember: () => boolean;
-  onSignedIn: (account: PublicAccount, isNew: boolean) => void;
+  /** isNew: the account was created just now (counts as a sign-up). */
+  onSignedIn: (account: PublicAccount, isNew: boolean, provider: "google" | "apple") => void;
   onError: (message: string | null) => void;
   disabled?: boolean;
 };
@@ -103,7 +104,7 @@ function GoogleButton({ remember, onSignedIn, onError }: Props) {
           if (!resp.credential) return;
           latest.current.onError(null);
           signInWithIdToken({ provider: "google", idToken: resp.credential, nonceId, remember: latest.current.remember() })
-            .then((account) => latest.current.onSignedIn(account, Date.now() - Date.parse(account.createdAt) < 60_000))
+            .then((account) => latest.current.onSignedIn(account, isNewAccount(account), "google"))
             .catch((e: unknown) => {
               latest.current.onError(e instanceof AccountError ? e.message : "Google sign-in didn't work. Please try again.");
               void setup().catch(() => undefined); // a fresh nonce for the next try
@@ -198,7 +199,7 @@ function AppleButton({ remember, onSignedIn, onError, disabled }: Props) {
       const name = [res.user?.name?.firstName, res.user?.name?.lastName].filter(Boolean).join(" ");
       nonceRef.current = null;
       const account = await signInWithIdToken({ provider: "apple", idToken, nonceId: n.nonceId, remember: remember(), name });
-      onSignedIn(account, Date.now() - Date.parse(account.createdAt) < 60_000);
+      onSignedIn(account, isNewAccount(account), "apple");
     } catch (e) {
       const code = (e as { error?: string } | null)?.error;
       if (code !== "popup_closed_by_user" && code !== "user_cancelled_authorize") {

@@ -6,13 +6,18 @@
 // Keep the names in sync with src/lib/analytics.ts.
 
 export const FEATURE_EVENTS = ["report_card_viewed", "league_created", "league_joined", "share_used"] as const;
-export const FUNNEL_STEPS = ["landing", "signup", "guest_start", "setup_done", "first_trade", "day7_return"] as const;
+// "signup" counts every new account (email, Google or Apple; passkeys only sign in to an existing
+// account). Profile setup ends as either "setup_done" (finished every step) or "setup_skipped".
+export const FUNNEL_STEPS = ["landing", "signup", "guest_start", "setup_done", "setup_skipped", "first_trade", "day7_return"] as const;
+/** How each new account was created (one per new account, alongside funnel_signup). */
+export const SIGNUP_METHODS = ["email", "google", "apple"] as const;
+export const SIGNUP_METHOD_EVENTS = SIGNUP_METHODS.map((m) => `signup_${m}` as const);
 export const FUNNEL_EVENTS = FUNNEL_STEPS.map((s) => `funnel_${s}` as const);
 export const VISIT_EVENT = "visit";
 export const RETURN_BUCKETS = ["d0", "d1", "d2-6", "d7-13", "d14-29", "d30+"] as const;
 
 /** Extra named events /event accepts (added to EVENT_NAMES in events.ts). */
-export const USAGE_EVENT_NAMES: readonly string[] = [...FEATURE_EVENTS, ...FUNNEL_EVENTS, VISIT_EVENT];
+export const USAGE_EVENT_NAMES: readonly string[] = [...FEATURE_EVENTS, ...FUNNEL_EVENTS, ...SIGNUP_METHOD_EVENTS, VISIT_EVENT];
 
 /** Extra pages counted by name (anything else is "other"). */
 export const USAGE_PAGES = ["/app/report-card", "/app/journal", "/app/challenges"] as const;
@@ -35,6 +40,8 @@ export type UsageSummary = {
   pageViews: Record<string, number>;
   funnel: { step: string; devices: number }[];
   features: Record<string, number>;
+  /** new accounts by how they were created */
+  signupMethods: Record<string, number>;
   otherEvents: Record<string, number>;
   /** visits by first-seen week → days-since bucket → count (one per device per day) */
   returns: Record<string, Record<string, number>>;
@@ -60,8 +67,9 @@ export function summarize(days: Day[]): UsageSummary {
   const features: Record<string, number> = {};
   for (const name of ["coach_asked", ...FEATURE_EVENTS]) features[name] = events[name] ?? 0;
   const funnel = FUNNEL_STEPS.map((step) => ({ step, devices: events[`funnel_${step}`] ?? 0 }));
-  const known = new Set<string>([...Object.keys(features), ...FUNNEL_EVENTS, "page_view"]);
+  const signupMethods = Object.fromEntries(SIGNUP_METHODS.map((m) => [m, events[`signup_${m}`] ?? 0]));
+  const known = new Set<string>([...Object.keys(features), ...FUNNEL_EVENTS, ...SIGNUP_METHOD_EVENTS, "page_view"]);
   const otherEvents = Object.fromEntries(Object.entries(events).filter(([k]) => !known.has(k)));
   const sortedPages = Object.fromEntries(Object.entries(pageViews).sort((a, b) => b[1] - a[1]));
-  return { from: sorted[0]?.day ?? "", to: sorted.at(-1)?.day ?? "", pageViews: sortedPages, funnel, features, otherEvents, returns };
+  return { from: sorted[0]?.day ?? "", to: sorted.at(-1)?.day ?? "", pageViews: sortedPages, funnel, features, signupMethods, otherEvents, returns };
 }

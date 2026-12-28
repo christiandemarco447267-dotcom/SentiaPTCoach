@@ -65,6 +65,7 @@ describe("usage events", () => {
       { step: "signup", devices: 0 },
       { step: "guest_start", devices: 1 },
       { step: "setup_done", devices: 0 },
+      { step: "setup_skipped", devices: 0 },
       { step: "first_trade", devices: 0 },
       { step: "day7_return", devices: 1 },
     ]);

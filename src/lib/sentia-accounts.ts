@@ -571,3 +571,9 @@ export async function oauthNonce(): Promise<{ nonceId: string; nonce: string }> 
 export async function signInWithIdToken(input: { provider: "google" | "apple"; idToken: string; nonceId: string; remember: boolean; name?: string }): Promise<PublicAccount> {
   return adopt(await accountApi<SessionResponse>("/auth/oauth/verify", { body: input }));
 }
+
+/** An account created in the last 2 minutes by this Google/Apple sign-in counts as a new sign-up (usage stats). */
+export function isNewAccount(account: Pick<PublicAccount, "createdAt">, now: number = Date.now()): boolean {
+  const created = Date.parse(account.createdAt);
+  return Number.isFinite(created) && now - created < 120_000;
+}

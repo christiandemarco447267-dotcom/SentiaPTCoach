@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { ANALYTICS_EVENTS, cohortWeek, daysSince, FUNNEL_STEPS, localDay, privacySignalFrom, RETURN_BUCKETS, returnBucket, USAGE_KEY, visitPlan } from "./analytics";
 import { isSentiaKey } from "./data-deletion";
 import { LEAGUES_IN_NAV, paletteResults, visibleNav } from "./nav";
-import { FEATURE_EVENTS, FUNNEL_STEPS as SERVER_STEPS, RETURN_BUCKETS as SERVER_BUCKETS } from "../../worker/src/usage";
+import { FEATURE_EVENTS, FUNNEL_STEPS as SERVER_STEPS, RETURN_BUCKETS as SERVER_BUCKETS, SIGNUP_METHOD_EVENTS } from "../../worker/src/usage";
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
 
@@ -17,7 +17,7 @@ test("Leagues is listed in the sidebar and search when accounts are on", () => {
 
 test("app and worker agree on every event name, funnel step and bucket", () => {
   // worker/src/events.ts EVENT_NAMES (not imported here: it pulls in Worker-only types) + usage.ts
-  const server = new Set<string>(["trade_placed", "thesis_created", "time_machine_finished", "coach_asked", "feedback_sent", ...FEATURE_EVENTS]);
+  const server = new Set<string>(["trade_placed", "thesis_created", "time_machine_finished", "coach_asked", "feedback_sent", ...FEATURE_EVENTS, ...SIGNUP_METHOD_EVENTS]);
   for (const name of ANALYTICS_EVENTS) assert.ok(server.has(name), name);
   assert.deepEqual([...FUNNEL_STEPS], [...SERVER_STEPS]);
   assert.deepEqual([...RETURN_BUCKETS], [...SERVER_BUCKETS]);

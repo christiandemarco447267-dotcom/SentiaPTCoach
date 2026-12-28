@@ -98,3 +98,26 @@ test("leagues no longer touch Firebase", async () => {
   assert.match(view, /configured && signedIn && account \? <Leagues/);
   assert.match(view, /\/signin\?next=/);
 });
+
+test("leagues the server says I left are forgotten locally, never re-joined (Dec 28 live finding)", async () => {
+  const { codesToForget, forgotLeaguesNotice } = await import("./league-store");
+  // Left 33BYNH on another device: the server lists it as missing → drop it here too.
+  assert.deepEqual(codesToForget(["K7Q2MX", "33BYNH"], ["33BYNH"]), ["33BYNH"]);
+  // Codes the server returns in another case still match; codes I never saved are ignored.
+  assert.deepEqual(codesToForget(["33BYNH"], ["33bynh", "ZZZZZZ"]), ["33BYNH"]);
+  assert.deepEqual(codesToForget(["K7Q2MX"], []), []);
+  assert.equal(forgotLeaguesNotice([]), "");
+  assert.match(forgotLeaguesNotice(["33BYNH"]), /^Removed league 33BYNH from this device: you're no longer a member/);
+  assert.match(forgotLeaguesNotice(["A1B2C3", "33BYNH"]), /^Removed leagues A1B2C3, 33BYNH from this device/);
+});
+
+test("the leagues screen has no silent re-join path left", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../components/leagues-view.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /rejoinTried/);
+  assert.match(src, /codesToForget\(saved, gone\)/);
+  assert.match(src, /forgetGone\(codesKey\.split\(","\), res\.missing\)/);
+  assert.match(src, /actions\.forgetLeague\(c\)/);
+  // joinLeague is only called from the user's own Join action.
+  assert.equal(src.match(/joinLeague\(/g)?.length, 1);
+});

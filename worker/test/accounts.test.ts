@@ -212,7 +212,7 @@ describe("email verification", () => {
     expect(mail.state.auth[0]).toBe(`Bearer ${RESEND_KEY}`);
     expect(e.to).toEqual(["vee@example.com"]);
     expect(e.from).toBe("Sentia <no-reply@sentiacoach.com>");
-    expect(e.reply_to).toBe("support@sentiacoach.com");
+    expect(e.reply_to).toBe("christian@sentiacoach.com");
     expect(e.subject).toMatch(/^\d{6} is your Sentia verification code$/);
     expect(e.html).toContain("#7c3aed");
     expect(e.html).toContain(mail.codeOf());
@@ -428,7 +428,7 @@ describe("password reset by email", () => {
     expect(known.body).toEqual(unknown.body);
     expect(mail.sent.length).toBe(before + 1);
     expect(mail.last()!.subject).toMatch(/password reset code/);
-    expect(mail.last()!.reply_to).toBe("support@sentiacoach.com");
+    expect(mail.last()!.reply_to).toBe("christian@sentiacoach.com");
     expect(mail.linkOf()).toContain(`${PAGES}/SentiaPTCoach/reset-password/?token=`);
   });
 

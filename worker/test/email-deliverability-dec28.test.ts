@@ -95,5 +95,12 @@ describe("email deliverability", () => {
     expect(emailFrom(makeEnv({ EMAIL_FROM: "no-reply@sentiacoach.com" }))).toBe("Sentia <no-reply@sentiacoach.com>");
     expect(emailFrom(makeEnv({ EMAIL_FROM: "SENTIA ALERTS <alerts@sentiacoach.com>" }))).toBe("Sentia <alerts@sentiacoach.com>");
     expect(emailFrom(makeEnv({ EMAIL_FROM: "garbage" }))).toBe(DEFAULT_EMAIL_FROM);
+    expect(emailFrom(makeEnv({ EMAIL_FROM: "Name <no-reply@sentiacoach.com" }))).toBe(DEFAULT_EMAIL_FROM);
+    expect(emailFrom(makeEnv({ EMAIL_FROM: "Name <>" }))).toBe(DEFAULT_EMAIL_FROM);
+    expect(emailFrom(makeEnv({ EMAIL_FROM: "Name <bad address@x.com>" }))).toBe(DEFAULT_EMAIL_FROM);
+    // Long hostile input finishes fast (no regex backtracking).
+    const t0 = Date.now();
+    expect(emailFrom(makeEnv({ EMAIL_FROM: "<".repeat(50000) + "a@b" + " ".repeat(50000) + "x" }))).toBe(DEFAULT_EMAIL_FROM);
+    expect(Date.now() - t0).toBeLessThan(200);
   });
 });

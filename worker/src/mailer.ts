@@ -25,8 +25,23 @@ export function emailConfigured(env: Env): boolean {
 export function emailFrom(env: Env): string {
   const from = (env.EMAIL_FROM ?? "").trim();
   if (!from) return DEFAULT_EMAIL_FROM;
-  const addr = /<([^<>\s]+@[^<>\s]+)>\s*$/.exec(from)?.[1] ?? (/^[^\s<>@]+@[^\s<>@]+$/.test(from) ? from : null);
-  return addr ? `Sentia <${addr}>` : DEFAULT_EMAIL_FROM;
+  let candidate = from;
+  if (from.endsWith(">")) {
+    const open = from.lastIndexOf("<");
+    if (open < 0) return DEFAULT_EMAIL_FROM;
+    candidate = from.slice(open + 1, -1);
+  }
+  return isPlainAddress(candidate) ? `Sentia <${candidate}>` : DEFAULT_EMAIL_FROM;
+}
+
+/** One "@" with a non-empty local part and domain, no spaces or angle brackets. Linear scan, no regex. */
+function isPlainAddress(value: string): boolean {
+  const at = value.indexOf("@");
+  if (at <= 0 || at === value.length - 1 || value.indexOf("@", at + 1) !== -1) return false;
+  for (const c of value) {
+    if (c === "<" || c === ">" || c.trim() === "") return false;
+  }
+  return true;
 }
 
 /** Send one email. Resolves true when Resend accepted it; never throws. */

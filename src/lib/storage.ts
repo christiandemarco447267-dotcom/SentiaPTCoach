@@ -1,4 +1,5 @@
 import { nameForSymbol } from "./market";
+import { checkInsOf, withCheckIn } from "./check-in";
 import { computeBuy, computeSell, round2, TradeError } from "./portfolio";
 import {
   AppState,
@@ -521,6 +522,12 @@ export function showRealisticTip(state: Pick<AppState, "settings" | "leagues" | 
 export function dismissRealisticTip(state: AppState): AppState {
   if (state.achievements.realisticTipDismissed) return state;
   return commit({ ...state, achievements: { ...state.achievements, realisticTipDismissed: true } });
+}
+
+/** Dec 28, 2026: save (or change) the daily check-in for a market date. */
+export function recordCheckIn(state: AppState, input: { date: string; followed: boolean; note?: string }, now: number = Date.now()): AppState {
+  const checkIns = withCheckIn(checkInsOf(state), input, now);
+  return commit({ ...state, achievements: { ...state.achievements, checkIns } });
 }
 
 export function dismissStarterNotice(state: AppState): AppState {

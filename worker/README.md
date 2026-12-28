@@ -128,7 +128,7 @@ website only shows the "Background alerts (beta)" switch once both halves are co
    and in `wrangler.toml` → `[vars]` set `VAPID_SUBJECT = "mailto:you@example.com"` (a contact address
    push services can use if something goes wrong).
 3. **Turn on the cron trigger:** in `wrangler.toml`, un-comment the `[triggers]` block
-   (`crons = ["*/15 * * * *"]` checks every 15 minutes). The KV namespace from step 3 above is required.
+   (the first trigger runs every 5 minutes since Dec 28, 2026; alerts are still checked every 15 minutes). The KV namespace from step 3 above is required.
 4. `npx wrangler deploy`, then check `/health` shows `"push": true`.
 5. **Tell the website the public key:** GitHub → Settings → Secrets and variables → Actions →
    **Variables** → New repository variable `NEXT_PUBLIC_VAPID_PUBLIC_KEY` = the *public* key. Re-run the
@@ -314,3 +314,29 @@ For local secrets during `wrangler dev`, create a `.dev.vars` file (git-ignored)
   deleted account is cut out of every day right away (`bkgone:<uid>` tombstone blocks restores).
 - The free plan allows 1,000 KV writes per day (feedback, usage batches and AI-coach counters all
   write). If you outgrow it, Workers Paid ($5/month) raises it to 1 million per month.
+
+
+## Uptime alerts (Dec 28, 2026)
+
+Every 5 minutes the first cron trigger checks `https://sentiacoach.com/`, `https://sentiacoach.com/app/` and
+`https://api.sentiacoach.com/health` from the outside (`compatibility_flags = ["global_fetch_strictly_public"]`
+makes same-zone fetches go through the public internet, so the site Worker's route answers). After **2 failed
+checks in a row** it emails `christian@sentiacoach.com` and `christian.demarco447267@outlook.com` once
+("Sentia DOWN: …") through Resend, then once more when it recovers ("Sentia recovered: …"). No repeats while
+it stays down. State: KV `uptime:state`, written only when something changes.
+
+- `GET /admin/uptime` (Bearer ADMIN_TOKEN): the stored state plus a fresh check.
+- `POST /admin/uptime/test` (Bearer ADMIN_TOKEN): runs the checks and emails a **SENTIA TEST** copy to both
+  addresses (the state isn't touched).
+- Second watcher outside Cloudflare: `.github/workflows/uptime.yml` checks `/health` every 5 minutes and opens
+  one GitHub issue (label `uptime`) when it's down, closing it on recovery. "Run workflow" with `test` sends a test.
+
+## Daily check-in reminder (Dec 28, 2026)
+
+Optional, off by default, per device, any signed-in plan (Settings → Daily check-in reminder). The app posts its
+push subscription to `POST /push/reminder` with a time (`1630`, `1700`, `1800`, `1900`, `2000`, `2100`, ET); `POST
+/push/reminder/off` removes it. Stored as KV `remind:<time>:<sha256(endpoint)>` (subscription in the key's metadata,
+60-day expiry, refreshed weekly by the app). On market days only (no weekends, no NYSE holidays) the 5-minute cron
+sends a slot's reminders 5 and 10 minutes after its time, half each run, at most `REMINDER_PER_PASS` (default 40)
+per run to stay under Workers Free's 50 outbound requests per invocation (about 80 devices per time slot). On
+Workers Paid set `REMINDER_PER_PASS` higher (e.g. 400) in `[vars]`.

@@ -23,6 +23,7 @@ import { HelpChatLauncher } from "./help-chat";
 import { CsvExport, HabitSettings, NotificationSettings, ThemeSettings } from "./settings-extras";
 import { PlanBillingPanel } from "./plan-billing";
 import { RecapEmailSettings } from "./recap-email-settings";
+import { CheckInReminderSettings } from "./check-in-reminder-settings";
 import { ReferralPanel } from "./referral-panel";
 import { EliteBadge, PlanGate, UpgradeCard } from "./plan-gate";
 import { exportSizeWarning, importSizeError } from "@/lib/backup-file";
@@ -176,6 +177,7 @@ export function SettingsView() {
         <NotificationSettings />
       </PlanGate>
       <RecapEmailSettings />
+      <CheckInReminderSettings />
       <CelebrationSettings />
       <RealisticSettings />
       <AnalyticsSettings />

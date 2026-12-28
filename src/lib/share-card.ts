@@ -4,6 +4,7 @@ import { closedTrades } from "./biases";
 import type { AppState } from "./types";
 import { MINUS, formatCurrency, formatPercent } from "./format";
 import { runTag } from "./run-tag";
+import { checkInsOf, planStreak } from "./check-in";
 
 export type TradeCardData = {
   txId: string;
@@ -16,6 +17,8 @@ export type TradeCardData = {
   closedAt: string;
   /** "Run 2 · $10K": the practice run the trade belongs to and its starting size. */
   runLabel: string;
+  /** Dec 28, 2026: the plan streak when the card was made (drawn when 1 or more). */
+  planStreak: number;
 };
 
 const DAY = 86_400_000;
@@ -34,7 +37,7 @@ export function holdLabel(ms: number): string {
 }
 
 /** Card data for a sell in the ledger (null when the id isn't a sell with a realized result). */
-export function tradeCardData(state: AppState, txId: string): TradeCardData | null {
+export function tradeCardData(state: AppState, txId: string, now: number = Date.now()): TradeCardData | null {
   const closed = closedTrades(state.transactions).find((c) => c.tx.id === txId);
   if (!closed) return null;
   const { tx } = closed;
@@ -52,7 +55,12 @@ export function tradeCardData(state: AppState, txId: string): TradeCardData | nu
     holdLabel: holdLabel(closed.holdMs),
     closedAt: tx.createdAt,
     runLabel: runTag(state),
+    planStreak: planStreak(checkInsOf(state), now),
   };
+}
+
+export function planStreakLabel(n: number): string {
+  return `${n}-day plan streak`;
 }
 
 export const CARD_SIZE = 1080;
@@ -169,6 +177,22 @@ export function drawTradeCard(
   ctx.fillStyle = "#b9b5d3";
   ctx.textAlign = "left";
   ctx.fillText("Paper trade · closed", 150, 272);
+  // Plan streak (top right, under the run tag), e.g. "5-day plan streak".
+  if (data.planStreak > 0) {
+    const label = planStreakLabel(data.planStreak);
+    ctx.font = `600 26px ${font}`;
+    const w = ctx.measureText(label).width + 44;
+    roundRect(ctx, S - 150 - w, 234, w, 54, 27);
+    ctx.fillStyle = "rgba(251,146,60,0.22)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(253,186,116,0.45)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#fed7aa";
+    ctx.textAlign = "center";
+    ctx.fillText(label, S - 150 - w / 2, 270);
+    ctx.textAlign = "left";
+  }
 
   // Symbol pill.
   ctx.textAlign = "left";

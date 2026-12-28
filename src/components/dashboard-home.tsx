@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth";
 import { feedHealth } from "@/lib/live-quotes";
 import { useApp } from "@/lib/store";
 import { DisciplineCard } from "./discipline-card";
+import { DailyCheckIn } from "./daily-check-in";
 import { StarterBanner } from "./starter-banner";
 import { ChartSkeleton, EmptyState, Loading, Panel, PriceSkeleton, RowsSkeleton } from "./ui";
 import { LIMITS } from "@/lib/validation";
@@ -135,6 +136,8 @@ export function DashboardHome() {
           View portfolio <ArrowRight size={16} />
         </Link>
       </Panel>
+
+      <DailyCheckIn />
 
       <DisciplineCard compact />
 

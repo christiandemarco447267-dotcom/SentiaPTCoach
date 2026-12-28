@@ -1,0 +1,80 @@
+name: Uptime watcher (API)
+
+# Second watcher, outside Cloudflare (Dec 28, 2026). The API Worker's own 5-minute cron checks the site,
+# /app and /health and emails Christian (worker/src/uptime.ts), but if the API Worker itself is down its
+# cron can't run. This job checks https://api.sentiacoach.com/health every 5 minutes (GitHub may start
+# scheduled runs late under load) and, after 2 failed tries 60 s apart:
+#   - opens ONE issue labelled "uptime" (GitHub emails the repo owner; no new issue while one is open),
+#   - fails the run (GitHub emails a failed scheduled run to whoever last changed this schedule).
+# When /health answers again it comments "recovered" and closes the issue (one email).
+# "Run workflow" with test = true opens and closes a "SENTIA TEST" issue to check the emails arrive.
+# Public repo: Actions minutes are free.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Send a SENTIA TEST alert (opens and closes a test issue)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime-watcher
+  cancel-in-progress: false
+
+jobs:
+  health:
+    name: API /health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      URL: https://api.sentiacoach.com/health
+    steps:
+      - name: Check /health (2 tries, 60 s apart)
+        id: check
+        run: |
+          ok=0; detail=""
+          for i in 1 2; do
+            code=$(curl -sS -m 15 -o body.json -w '%{http_code}' "$URL" 2>err.txt || true)
+            if [ "$code" = "200" ] && grep -q '"ok":true' body.json; then ok=1; break; fi
+            detail="HTTP ${code:-000} $(head -c 200 err.txt 2>/dev/null)"
+            if [ "$i" -lt 2 ]; then sleep 60; fi
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "detail=$detail" >> "$GITHUB_OUTPUT"
+          echo "ok=$ok $detail"
+
+      - name: Test alert (SENTIA TEST)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
+        run: |
+          gh label create uptime --color B60205 --description "Uptime watcher alerts" --force
+          url=$(gh issue create --label uptime --title "SENTIA TEST: GitHub uptime watcher (no action needed)" \
+            --body "Test of the GitHub Actions uptime watcher for $URL. Current check: ok=${{ steps.check.outputs.ok }} ${{ steps.check.outputs.detail }}. This issue closes itself.")
+          gh issue close "$url" --comment "Test finished. Real alerts open an issue like this after 2 failed checks and close it when /health recovers."
+
+      - name: Open an issue when down (once)
+        if: ${{ steps.check.outputs.ok != '1' }}
+        run: |
+          gh label create uptime --color B60205 --description "Uptime watcher alerts" --force
+          open=$(gh issue list --label uptime --state open --search "Sentia API DOWN in:title" --json number --jq 'length')
+          if [ "$open" = "0" ]; then
+            gh issue create --label uptime --title "Sentia API DOWN (GitHub watcher): /health failing" \
+              --body "$URL failed 2 checks 60 s apart at $(TZ=America/New_York date '+%b %-d, %Y %-I:%M %p %Z'): ${{ steps.check.outputs.detail }}. First places to look: Cloudflare → Workers → sentia-api, and https://www.cloudflarestatus.com. This issue closes itself when /health recovers."
+          fi
+          echo "::error::$URL is down: ${{ steps.check.outputs.detail }}"
+          exit 1
+
+      - name: Close the issue when recovered
+        if: ${{ steps.check.outputs.ok == '1' }}
+        run: |
+          for n in $(gh issue list --label uptime --state open --search "Sentia API DOWN in:title" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Recovered: $URL answered ok at $(TZ=America/New_York date '+%b %-d, %Y %-I:%M %p %Z')."
+          done

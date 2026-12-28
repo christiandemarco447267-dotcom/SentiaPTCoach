@@ -933,6 +933,8 @@ export type AppApi = {
     dismissStarter: () => void;
     /** Hide the one-time "Realistic mode is on" tip on the Trade page for good. */
     dismissRealisticTip: () => void;
+    /** Dec 28, 2026: save the daily check-in for a market date (throws a plain reason for a bad date). */
+    checkIn: (input: { date: string; followed: boolean; note?: string }) => void;
     /** Replace the sample starter portfolio with cash only. */
     startFresh: (cash?: number) => void;
     /** Sign-up: start the untouched demo account at the size the user picked (no-op once they've traded). */
@@ -1310,6 +1312,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
           return patch.realisticMode === true ? mutations.dismissRealisticTip(next) : next;
         }),
       dismissRealisticTip: () => mutate((s) => mutations.dismissRealisticTip(s)),
+      checkIn: (input) => mutate((s) => mutations.recordCheckIn(s, input)),
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),
       dismissStarter: () => mutate((s) => mutations.dismissStarterNotice(s)),
       startFresh: (cash) => {

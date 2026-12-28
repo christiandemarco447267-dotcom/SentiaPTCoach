@@ -62,6 +62,8 @@ export interface Env {
   RECAP_PER_RUN?: string;
   RECAP_PER_DAY?: string;
   RECAP_PER_MONTH?: string;
+  /** Check-in reminders sent per cron pass (default 40, fits Workers Free's 50 outbound requests). */
+  REMINDER_PER_PASS?: string;
   /** Public site address used in email links when the request doesn't come from a known website. */
   SITE_URL?: string;
 }

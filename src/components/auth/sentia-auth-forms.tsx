@@ -26,7 +26,7 @@ import { AuthCard, FormMessage } from "./auth-card";
 import { OrDivider, SocialSignIn } from "./social-sign-in";
 import { VerifyEmailStep } from "./sentia-verify";
 import { LIMITS } from "@/lib/validation";
-import { trackFunnel } from "@/lib/analytics";
+import { trackSignup } from "@/lib/analytics";
 
 export function nextFromLocation(): string {
   if (typeof window === "undefined") return "/app";
@@ -269,7 +269,7 @@ export function SentiaSignInForm() {
         </>
       }
     >
-      <SocialSignIn remember={() => rememberRef.current} onSignedIn={(a) => finish(a)} onError={setError} disabled={busy} />
+      <SocialSignIn remember={() => rememberRef.current} onSignedIn={(a, isNew, provider) => { if (isNew) trackSignup(provider); finish(a); }} onError={setError} disabled={busy} />
       {passkeyReady ? (
         <button type="button" className="btn btn-block biometric-btn" onClick={() => void passkey()} disabled={busy}>
           <BiometricIcon apple={label.apple} /> {label.signIn}
@@ -369,7 +369,7 @@ export function SentiaSignUpForm() {
     setBusy(true);
     try {
       setVerify(await signUpWithPassword({ email: email.trim(), password, name: name.trim(), remember }));
-      trackFunnel("signup");
+      trackSignup("email");
     } catch (e) {
       setError(messageOf(e));
       setBusy(false);
@@ -387,7 +387,7 @@ export function SentiaSignUpForm() {
         </>
       }
     >
-      <SocialSignIn remember={() => rememberRef.current} onSignedIn={(a) => finish(a)} onError={setError} disabled={busy} />
+      <SocialSignIn remember={() => rememberRef.current} onSignedIn={(a, isNew, provider) => { if (isNew) trackSignup(provider); finish(a); }} onError={setError} disabled={busy} />
       <OrDivider />
       <form className="stack gap-md" onSubmit={submit} noValidate>
         <div className="field">

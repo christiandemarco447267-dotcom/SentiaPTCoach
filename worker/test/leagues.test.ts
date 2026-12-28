@@ -155,6 +155,21 @@ describe("/leagues routes", () => {
     expect(Object.keys((await readLeague(kv as unknown as KVNamespace, code))!.members)).toEqual([base.uid]);
   });
 
+  it("after leaving, score posts are refused and the board reports the league missing (client then forgets it)", async () => {
+    const a = await account(env, "ana@example.com");
+    const b = await account(env, "ben@example.com", "free");
+    const code = (await call(env, "/leagues/create", { token: a.token, body: { name: "Leavers", summary: SUMMARY } })).body.league.code;
+    expect((await call(env, "/leagues/join", { token: b.token, body: { code, summary: { ...SUMMARY, displayName: "Ben" } } })).status).toBe(200);
+    expect((await call(env, "/leagues/leave", { token: b.token, body: { code } })).status).toBe(200);
+    // B's old app still has the code saved and keeps publishing: never re-adds a row.
+    const later = NOW + HEARTBEAT_MS + PUBLISH_MIN_INTERVAL_MS + 1;
+    const pub = await call(env, "/leagues/publish", { token: b.token, body: { codes: [code], summary: { ...SUMMARY, displayName: "Ben", disciplineScore: 99 } } }, later);
+    expect(pub.body).toMatchObject({ missing: [code], updated: [] });
+    const board = await call(env, `/leagues?codes=${code}`, { token: b.token }, later);
+    expect(board.body).toMatchObject({ leagues: [], missing: [code] });
+    expect(Object.keys((await readLeague(kv as unknown as KVNamespace, code))!.members)).toEqual([a.uid]);
+  });
+
   it("publishes only real changes (free-plan KV write budget)", async () => {
     const a = await account(env, "ana@example.com");
     const code = (await call(env, "/leagues/create", { token: a.token, body: { name: "Budget", summary: SUMMARY } })).body.league.code;

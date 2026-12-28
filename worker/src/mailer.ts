@@ -10,6 +10,10 @@ export const DEFAULT_EMAIL_FROM = "Sentia <no-reply@sentiacoach.com>";
 export const DEFAULT_SITE_URL = "https://sentiacoach.com";
 /** Replies to account emails go to the support inbox (forwarded by Cloudflare Email Routing). */
 export const SUPPORT_EMAIL = "support@sentiacoach.com";
+/** Reply-To on transactional mail (codes, alerts, billing notices): a real monitored mailbox. */
+export const TRANSACTIONAL_REPLY_TO = "christian@sentiacoach.com";
+/** One line in the first email a new user gets, so later mail (recaps) stays out of spam. */
+export const SAFE_SENDER_LINE = "Add no-reply@sentiacoach.com to your contacts so recaps don't land in spam.";
 
 export type OutgoingEmail = { to: string; subject: string; html: string; text: string };
 
@@ -17,9 +21,27 @@ export function emailConfigured(env: Env): boolean {
   return Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.trim() && env.SENTIA_KV);
 }
 
+/** Every From line says "Sentia" — an EMAIL_FROM override with another (or no) display name is normalized. */
 export function emailFrom(env: Env): string {
   const from = (env.EMAIL_FROM ?? "").trim();
-  return from || DEFAULT_EMAIL_FROM;
+  if (!from) return DEFAULT_EMAIL_FROM;
+  let candidate = from;
+  if (from.endsWith(">")) {
+    const open = from.lastIndexOf("<");
+    if (open < 0) return DEFAULT_EMAIL_FROM;
+    candidate = from.slice(open + 1, -1);
+  }
+  return isPlainAddress(candidate) ? `Sentia <${candidate}>` : DEFAULT_EMAIL_FROM;
+}
+
+/** One "@" with a non-empty local part and domain, no spaces or angle brackets. Linear scan, no regex. */
+function isPlainAddress(value: string): boolean {
+  const at = value.indexOf("@");
+  if (at <= 0 || at === value.length - 1 || value.indexOf("@", at + 1) !== -1) return false;
+  for (const c of value) {
+    if (c === "<" || c === ">" || c.trim() === "") return false;
+  }
+  return true;
 }
 
 /** Send one email. Resolves true when Resend accepted it; never throws. */
@@ -30,7 +52,7 @@ export async function sendEmail(env: Env, email: OutgoingEmail, f: typeof fetch 
     const res = await f(RESEND_ENDPOINT, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: emailFrom(env), to: [email.to], reply_to: SUPPORT_EMAIL, subject: email.subject, html: email.html, text: email.text }),
+      body: JSON.stringify({ from: emailFrom(env), to: [email.to], reply_to: TRANSACTIONAL_REPLY_TO, subject: email.subject, html: email.html, text: email.text }),
     });
     return res.ok;
   } catch {
@@ -46,7 +68,7 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 }
 
-type TemplateInput = { heading: string; intro: string; code: string; buttonLabel: string; link: string; expiresMinutes: number; ignoreLine: string };
+type TemplateInput = { heading: string; intro: string; code: string; buttonLabel: string; link: string; expiresMinutes: number; ignoreLine: string; safeSender?: boolean };
 
 function render(input: TemplateInput): { html: string; text: string } {
   const code = escapeHtml(input.code);
@@ -68,7 +90,7 @@ function render(input: TemplateInput): { html: string; text: string } {
             <a href="${link}" style="display:inline-block;padding:13px 22px;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">${escapeHtml(input.buttonLabel)}</a>
           </td></tr></table>
           <p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#3b3550;">The code and button work once and expire in ${input.expiresMinutes} minutes.</p>
-          <p style="margin:0 0 20px;font-size:13px;line-height:1.5;color:#6b6480;">Button not working? Copy this link into your browser:<br><a href="${link}" style="color:${PURPLE};word-break:break-all;">${link}</a></p>
+${input.safeSender ? `          <p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#3b3550;">${escapeHtml(SAFE_SENDER_LINE)}</p>\n` : ""}          <p style="margin:0 0 20px;font-size:13px;line-height:1.5;color:#6b6480;">Button not working? Copy this link into your browser:<br><a href="${link}" style="color:${PURPLE};word-break:break-all;">${link}</a></p>
         </td></tr>
         <tr><td style="padding:16px 24px 24px;border-top:1px solid #ece9f5;font-size:13px;line-height:1.5;color:#6b6480;">${escapeHtml(input.ignoreLine)}<br>Questions? Reply to this email or write to <a href="mailto:${SUPPORT_EMAIL}" style="color:${PURPLE};">${SUPPORT_EMAIL}</a>.<br>Sentia is a paper-trading practice app. No real money.</td></tr>
       </table>
@@ -87,6 +109,7 @@ function render(input: TemplateInput): { html: string; text: string } {
     "",
     `The code and link work once and expire in ${input.expiresMinutes} minutes.`,
     "",
+    ...(input.safeSender ? [SAFE_SENDER_LINE, ""] : []),
     input.ignoreLine,
     `Questions? Reply to this email or write to ${SUPPORT_EMAIL}.`,
     "",
@@ -104,6 +127,7 @@ export function verificationEmail(to: string, code: string, link: string, expire
     link,
     expiresMinutes,
     ignoreLine: "Didn't sign up for Sentia? You can ignore this email. No account is created unless the address is confirmed.",
+    safeSender: true,
   });
   return { to, subject: `${code} is your Sentia verification code`, html, text };
 }

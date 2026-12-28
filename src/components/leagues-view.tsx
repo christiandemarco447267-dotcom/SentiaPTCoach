@@ -18,6 +18,8 @@ import {
   leaveLeague,
   publishKey,
   publishSummary,
+  codesToForget,
+  forgotLeaguesNotice,
   type LeagueBoardData,
 } from "@/lib/league-store";
 import { buildMemberSummary, normalizeLeagueCode, rankLeague, type MemberSummary } from "@/lib/leagues";
@@ -119,7 +121,6 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
   const [loadError, setLoadError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const lastPublished = useRef("");
-  const rejoinTried = useRef(new Set<string>());
   const [retryTick, setRetryTick] = useState(0);
 
   const summary: MemberSummary | null = useMemo(() => {
@@ -137,6 +138,24 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
     setMissing((prev) => prev.filter((c) => c !== board.code));
   }, []);
 
+  // A league I still have saved but the server says I'm not in (I left on another device, or it was
+  // closed): forget it on this device too. Never re-join on my own — leaving has to stick.
+  const forgetGone = useCallback(
+    (saved: readonly string[], gone: readonly string[]) => {
+      const drop = codesToForget(saved, gone);
+      if (!drop.length) return;
+      for (const c of drop) actions.forgetLeague(c);
+      setBoards((prev) => {
+        const next = { ...prev };
+        for (const c of drop) delete next[c];
+        return next;
+      });
+      setMissing((prev) => prev.filter((c) => !drop.includes(c)));
+      setMessage({ tone: "ok", text: forgotLeaguesNotice(drop) });
+    },
+    [actions],
+  );
+
   // Read every leaderboard I'm in: now, every minute while the page is visible, and when it comes back into view.
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
@@ -145,6 +164,7 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
         const res = await fetchLeagues(codesKey.split(","), signal);
         setBoards(Object.fromEntries(res.leagues.map((b) => [b.code, b])));
         setMissing(res.missing);
+        forgetGone(codesKey.split(","), res.missing);
         setLoadError("");
       } catch (err) {
         if (signal?.aborted) return;
@@ -153,7 +173,7 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
         if (!signal?.aborted) setLoaded(true);
       }
     },
-    [codesKey],
+    [codesKey, forgetGone],
   );
 
   useEffect(() => {
@@ -189,6 +209,7 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
         } else {
           lastPublished.current = key;
         }
+        if (res.missing.length) forgetGone(codesKey.split(","), res.missing);
         if (res.updated.length) void refresh();
       })
       .catch(() => undefined);
@@ -196,18 +217,8 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [summary, codesKey, retryTick, refresh]);
+  }, [summary, codesKey, retryTick, refresh, forgetGone]);
 
-  // A league I still have saved but whose board doesn't list me (two updates crossed, or I left on an
-  // old copy of the app): join again once, quietly. If that fails, the board says what to do.
-  useEffect(() => {
-    if (!summary) return;
-    for (const c of missing) {
-      if (rejoinTried.current.has(c)) continue;
-      rejoinTried.current.add(c);
-      void joinLeague(c, summary).then(putBoard, () => undefined);
-    }
-  }, [missing, summary, putBoard]);
 
   if (!summary) return <Loading />;
 

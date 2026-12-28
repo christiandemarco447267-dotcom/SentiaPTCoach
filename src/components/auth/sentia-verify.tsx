@@ -75,7 +75,7 @@ function CodeField({ id, value, onChange, error, disabled, autoFocus }: { id: st
         </span>
       ) : (
         <span id={`${id}-hint`} className="small muted">
-          The code expires 30 minutes after it was sent.
+          Didn&apos;t get it? Check spam or Junk, then Resend. The code expires 30 minutes after it was sent.
         </span>
       )}
     </div>
@@ -228,7 +228,7 @@ export function VerifyEmailStep({
         </button>
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        Can&apos;t find it? Check your spam or promotions folder. You can resend once a minute, up to 5 times a day.
+        Tip: add no-reply@sentiacoach.com to your contacts so codes and recaps don&apos;t land in spam. You can resend once a minute, up to 5 times a day.
       </p>
     </AuthCard>
   );
@@ -369,7 +369,7 @@ export function SentiaForgotPassword() {
     try {
       setReadyAt(await requestPasswordReset(email.trim()));
       setStep("code");
-      setInfo(`If an account exists for ${email.trim()}, a code and a reset link are on their way. Check your inbox (and spam).`);
+      setInfo(`If an account exists for ${email.trim()}, a code and a reset link are on their way. Check your inbox (and spam or Junk).`);
     } catch (e) {
       if (e instanceof AccountError && e.status === 429 && typeof e.body?.retryAfter === "number") setReadyAt(Date.now() + e.body.retryAfter * 1000);
       setError(messageOf(e));

@@ -321,7 +321,7 @@ describe("admin", () => {
     const other = await call("/admin/recap/test", { admin: true, origin: null, body: { email: "christian@example.com", to: "someone@else.com" } }, mail.f);
     expect(other.body.to).toBe("christian@example.com");
     expect(mail.all().map((e: any) => e.to[0])).toEqual(["christian@example.com", "christian@sentiacoach.com", "christian@example.com"]);
-    expect(mail.all()[1].subject).toMatch(/^\[Test\] Your Sentia week/);
+    expect(mail.all()[1].subject).toMatch(/^SENTIA TEST: Your Sentia week/);
     expect((await call("/admin/recap/test", { admin: true, origin: null, body: { email: "nobody@example.com" } }, mail.f)).status).toBe(404);
     expect((await call("/admin/recap/run", { admin: true, origin: null, body: { dry: false } })).status).toBe(400);
     expect((await call("/admin/recap/run", { admin: true, origin: null, body: { dry: true } })).body.dry).toBe(true);

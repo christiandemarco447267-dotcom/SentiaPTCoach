@@ -94,3 +94,23 @@ export async function leaveLeague(code: string): Promise<void> {
 export function publishKey(codes: readonly string[], summary: MemberSummary): string {
   return `${[...codes].sort().join(",")}|${summary.displayName}|${summary.disciplineScore}|${summary.monthlyReturnPct ?? "-"}`;
 }
+
+/**
+ * Saved league codes the server says this account is no longer a member of (left on another device,
+ * removed, or the league is gone). The app forgets them instead of quietly re-joining, so leaving a
+ * league anywhere sticks. Join right after create/join is safe: the server checks the league's
+ * live copy before answering "missing".
+ */
+export function codesToForget(saved: readonly string[], missing: readonly string[]): string[] {
+  const gone = new Set(missing.map((c) => c.trim().toUpperCase()));
+  return saved.filter((c) => gone.has(c.trim().toUpperCase()));
+}
+
+/** The one-line notice shown after the app drops leagues it's no longer in. */
+export function forgotLeaguesNotice(codes: readonly string[]): string {
+  if (!codes.length) return "";
+  const list = codes.join(", ");
+  return codes.length === 1
+    ? `Removed league ${list} from this device: you're no longer a member (you left it on another device, or it was closed). Join again with its code any time.`
+    : `Removed leagues ${list} from this device: you're no longer a member of them. Join again with a code any time.`;
+}

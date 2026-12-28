@@ -35,7 +35,7 @@ export function ProfileSetup() {
       behavior={behaviorFromState(state)}
       // First setup of an account nobody has traded in yet: ask how big the practice account should be.
       initialSize={!state.profileSetupAt && isUntouchedStart(state) ? (startingSizeOf(state) ?? DEFAULT_ACCOUNT_SIZE) : null}
-      onSave={(input, size) => {
+      onSave={(input, size, finished) => {
         if (size !== null) {
           try {
             actions.chooseStartingSize(size);
@@ -43,7 +43,7 @@ export function ProfileSetup() {
             // keep the account as it is; the profile still saves
           }
         }
-        if (!state.profileSetupAt) trackFunnel("setup_done");
+        if (!state.profileSetupAt) trackFunnel(finished ? "setup_done" : "setup_skipped");
         actions.saveProfile(input);
         closeProfileSetup();
       }}
@@ -71,7 +71,8 @@ function ProfileSetupDialog({
   behavior: ReturnType<typeof behaviorFromState>;
   /** null = don't ask (setup was done before, or the account already has the user's own activity). */
   initialSize: number | null;
-  onSave: (input: ProfileInput, size: number | null) => void;
+  /** finished: the user went through every step (false = Skip, Escape or a tap outside). */
+  onSave: (input: ProfileInput, size: number | null, finished: boolean) => void;
 }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState(initialName);
@@ -90,7 +91,7 @@ function ProfileSetupDialog({
   const sizeBlocked = current === "size" && size === null;
 
   // A custom amount still being typed (invalid) keeps the size the account already has.
-  const save = () => onSave({ name, avatarColor, experiences, focuses }, askSize ? (size ?? initialSize) : null);
+  const save = (finished = false) => onSave({ name, avatarColor, experiences, focuses }, askSize ? (size ?? initialSize) : null, finished);
   const assessment = assessExperience({ experiences, focuses, goals }, behavior);
 
   // Escape behaves like "Skip" (saves what's entered so far and closes).
@@ -100,7 +101,7 @@ function ProfileSetupDialog({
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") saveRef.current();
+      if (e.key === "Escape") saveRef.current(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -110,7 +111,7 @@ function ProfileSetupDialog({
     <div
       className="modal-overlay"
       onClick={(e) => {
-        if (e.target === e.currentTarget) save();
+        if (e.target === e.currentTarget) save(false);
       }}
     >
       <div className="modal stack gap-md" role="dialog" aria-modal="true" aria-label="Set up your profile">
@@ -118,7 +119,7 @@ function ProfileSetupDialog({
           <span className="eyebrow">
             Set up your profile · {step + 1} of {TOTAL}
           </span>
-          <button type="button" className="btn btn-sm" onClick={save} aria-label="Skip profile setup">
+          <button type="button" className="btn btn-sm" onClick={() => save(false)} aria-label="Skip profile setup">
             Skip
           </button>
         </div>
@@ -237,7 +238,7 @@ function ProfileSetupDialog({
               type="button"
               className="btn btn-primary btn-sm"
               disabled={sizeBlocked}
-              onClick={() => (isLast ? save() : setStep((s) => s + 1))}
+              onClick={() => (isLast ? save(true) : setStep((s) => s + 1))}
             >
               {isLast ? "Finish setup" : "Next"}
             </button>

@@ -26,11 +26,14 @@ export const ANALYTICS_EVENTS = [
   "league_created",
   "league_joined",
   "share_used",
+  "signup_email",
+  "signup_google",
+  "signup_apple",
 ] as const;
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 
 /** Funnel steps, each counted at most once per device. */
-export const FUNNEL_STEPS = ["landing", "signup", "guest_start", "setup_done", "first_trade", "day7_return"] as const;
+export const FUNNEL_STEPS = ["landing", "signup", "guest_start", "setup_done", "setup_skipped", "first_trade", "day7_return"] as const;
 export type FunnelStep = (typeof FUNNEL_STEPS)[number];
 
 export const RETURN_BUCKETS = ["d0", "d1", "d2-6", "d7-13", "d14-29", "d30+"] as const;
@@ -297,6 +300,14 @@ export function trackFunnel(step: FunnelStep) {
   if (mem.steps.includes(step) || mem.pending.includes(step)) return;
   writeMemory({ ...mem, pending: [...mem.pending, step] });
   sendPendingSteps();
+}
+
+export type SignupMethod = "email" | "google" | "apple";
+
+/** A new account was created: counts the "signup" funnel step (once per device) and how it was made. */
+export function trackSignup(method: SignupMethod) {
+  track(`signup_${method}`);
+  trackFunnel("signup");
 }
 
 /** Once per local day: a "visit" in this device's first-seen week + days-since bucket (and day-7 return). */

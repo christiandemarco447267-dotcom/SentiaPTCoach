@@ -38,12 +38,16 @@ export function DailyCheckIn() {
   const [justSaved, setJustSaved] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // Opened from the reminder notification (/app/?checkin=1): bring the card into view.
+  const shown = Boolean(state) && now > 0;
+  const scrolled = useRef(false);
+  // Opened from the reminder notification (/app/?checkin=1): bring the card into view once it's drawn
+  // (the card renders nothing until the workspace has loaded, so wait for that).
   useEffect(() => {
-    if (typeof window === "undefined" || !new URLSearchParams(window.location.search).has("checkin")) return;
+    if (!shown || scrolled.current || typeof window === "undefined" || !new URLSearchParams(window.location.search).has("checkin")) return;
+    scrolled.current = true;
     const id = window.setTimeout(() => ref.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [shown]);
   // Keeps this device's reminder registration fresh (at most once a week; nothing when it's off).
   useEffect(() => {
     void refreshReminderIfDue();

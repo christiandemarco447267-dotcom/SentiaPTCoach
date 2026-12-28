@@ -35,6 +35,9 @@ export default function SupportPage() {
 
       <section className="stack gap-sm" aria-labelledby="faq-heading">
         <h2 id="faq-heading">Frequently asked questions</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          More answers, grouped by topic and searchable, are on the <Link href="/faq">FAQ page</Link>.
+        </p>
         <div className="faq-list">
           {FAQS.map((f) => (
             <details key={f.id} id={f.id} className="faq-item">

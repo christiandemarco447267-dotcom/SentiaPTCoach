@@ -29,9 +29,17 @@ export function LegalPage({
             <img src={assetPath("/brand-mark.webp")} alt="" className="brand-mark" width={36} height={36} decoding="async" />
             Sentia
           </Link>
-          <Link href="/app" className="btn btn-sm">
-            Open app <ArrowRight size={16} aria-hidden="true" />
-          </Link>
+          <nav className="row gap-sm" aria-label="Site">
+            <Link href="/faq" className="btn btn-sm btn-quiet">
+              FAQ
+            </Link>
+            <Link href="/about" className="btn btn-sm btn-quiet">
+              About
+            </Link>
+            <Link href="/app" className="btn btn-sm">
+              Open app <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </nav>
         </header>
 
         <article className="legal stack gap-lg animate-in">

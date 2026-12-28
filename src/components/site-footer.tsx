@@ -14,6 +14,12 @@ export function SiteFooter() {
         <Link href="/pricing" className="footer-link">
           Pricing
         </Link>
+        <Link href="/faq" className="footer-link">
+          FAQ
+        </Link>
+        <Link href="/about" className="footer-link">
+          About
+        </Link>
         {LEGAL_PAGES.map((page) => (
           <Link key={page.href} href={page.href} className="footer-link">
             {page.label}
@@ -51,6 +57,12 @@ export function AppLegalFooter({ version }: { version: string }) {
             {page.label}
           </Link>
         ))}
+        <Link href="/faq" className="footer-link">
+          FAQ
+        </Link>
+        <Link href="/about" className="footer-link">
+          About
+        </Link>
         <Link href="/support" className="footer-link">
           Help &amp; support
         </Link>
@@ -82,6 +94,14 @@ export function AuthLegalFooter() {
       <span aria-hidden="true">·</span>
       <Link href="/disclaimer" prefetch={false} className="footer-link">
         Disclaimer
+      </Link>
+      <span aria-hidden="true">·</span>
+      <Link href="/faq" prefetch={false} className="footer-link">
+        FAQ
+      </Link>
+      <span aria-hidden="true">·</span>
+      <Link href="/about" prefetch={false} className="footer-link">
+        About
       </Link>
       <span aria-hidden="true">·</span>
       <Link href="/support" prefetch={false} className="footer-link">

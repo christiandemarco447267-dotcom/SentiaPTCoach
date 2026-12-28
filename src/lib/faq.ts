@@ -1,0 +1,326 @@
+// The public FAQ page (/faq, Dec 28, 2026): questions grouped into sections, a small search filter and
+// the FAQPage structured data. Pure and framework-free (unit-tested in faq-dec28.test.ts).
+//
+// Every answer describes what the code does today. When a feature changes, update its answer here
+// (prices and plan contents come from plans.ts, so they never drift). Answers may hold links written
+// as [label](/path) or [label](mailto:…); faqParts() splits them for the page.
+import { FREE_COACH_PER_DAY, FREE_JOURNAL_LIMIT, PLANS } from "./plans";
+
+export type FaqEntry = { id: string; q: string; a: string };
+export type FaqSection = { id: string; title: string; items: FaqEntry[] };
+
+/** Where people write to us. support@ is an alias that reaches the same inbox. */
+export const FAQ_CONTACT_EMAIL = "christian@sentiacoach.com";
+export const FAQ_ALIAS_EMAIL = "support@sentiacoach.com";
+export const FAQ_UPDATED = "December 28, 2026";
+/** Longest search the FAQ box takes. */
+export const FAQ_QUERY_MAX = 120;
+
+const base = PLANS.base;
+const elite = PLANS.elite;
+
+export const FAQ_SECTIONS: FaqSection[] = [
+  {
+    id: "about",
+    title: "About Sentia",
+    items: [
+      {
+        id: "what-is-sentia",
+        q: "What is Sentia?",
+        a: "Sentia is a paper-trading coach. You practice buying and selling US stocks and funds with play money, write down why you're making each trade, and get feedback on your process: a Discipline Score, weekly report cards, a daily check-in and an AI coach.",
+      },
+      {
+        id: "real-money",
+        q: "Is this real money? Is Sentia a brokerage?",
+        a: "No and no. Every balance and trade in Sentia is simulated. There's nothing to deposit or withdraw, and Sentia can't place real trades for you. It's practice software, not a broker.",
+      },
+      {
+        id: "advice",
+        q: "Does Sentia give investment advice?",
+        a: "No. Sentia is for learning. It never tells you what to buy or sell, and nothing in it (insights, report cards, coach answers) is financial advice. For real money decisions, talk to a licensed professional. See the [Disclaimer](/disclaimer).",
+      },
+    ],
+  },
+  {
+    id: "plans",
+    title: "Plans, billing & refunds",
+    items: [
+      {
+        id: "is-it-free",
+        q: "Is Sentia free?",
+        a: `Yes. The Free plan includes paper trading, your portfolio and watchlist, lessons and Legends, ${FREE_COACH_PER_DAY} AI coach chats a day, your latest ${FREE_JOURNAL_LIMIT} journal entries, the weekly report card summary, the daily check-in and joining friends' leagues. You don't need a card to use it.`,
+      },
+      {
+        id: "elite",
+        q: "What do Base and Elite cost, and what do I get?",
+        a: `Base is ${base.priceLabel}/month: unlimited AI coach chats (fair use), the full trade journal with CSV export, the full weekly report card with history, the pre-trade checklist and post-trade review, and challenges and badges. Elite is ${elite.priceLabel}/month and adds everything in Base plus a smarter AI coach with longer answers, Time Machine (replay real market history), price alerts and push notifications, creating friend leagues, advanced analytics (benchmark, risk and stress tests) and an Elite badge. Prices are in US dollars, plus any tax. Compare them on the [Pricing](/pricing) page.`,
+      },
+      {
+        id: "cancel",
+        q: "How do I cancel my subscription?",
+        a: "Go to Settings → Plan & billing → Manage billing and choose Cancel plan. That opens Stripe's secure billing portal. You keep your plan until the end of the period you already paid for, then your account moves to Free and your data stays. If you can't reach the portal, email us from your account email. Details are in the [Subscription, Billing & Refund Policy](/subscriptions#cancel).",
+      },
+      {
+        id: "refunds",
+        q: "Can I get a refund?",
+        a: "Plans renew monthly until you cancel. The [Subscription, Billing & Refund Policy](/subscriptions#refunds) explains when refunds apply, including the 7-day first-purchase goodwill refund and charges made by mistake. The [Terms of Service](/terms) cover the rest. Questions about a charge? Email us.",
+      },
+    ],
+  },
+  {
+    id: "prices",
+    title: "Prices & market hours",
+    items: [
+      {
+        id: "price-source",
+        q: "Where do prices come from? Are they delayed?",
+        a: "Prices come from market-data providers (Finnhub, with Yahoo Finance as a backup) and refresh about every 15 seconds while Sentia is open. They can be delayed or occasionally wrong, so each price shows its own time, and the price line tells you when prices come from the backup, are delayed or were saved on your device. If the price service can't be reached, Sentia switches to simulated prices labelled Demo. Never use Sentia prices for real trades.",
+      },
+      {
+        id: "market-hours",
+        q: "When can my orders fill? What about weekends and holidays?",
+        a: "Sentia follows the US regular session: 9:30 AM to 4:00 PM Eastern, Monday to Friday, closed on NYSE holidays and closing at 1:00 PM on early-close days. A market order fills right away at the latest real price, shown with its time, so outside market hours that's the last price (on Demo prices, it fills at the price you type). Limit and stop orders fill only during the regular session, on a current real price.",
+      },
+    ],
+  },
+  {
+    id: "trading",
+    title: "Trading",
+    items: [
+      {
+        id: "order-types",
+        q: "What's the difference between market, limit and stop orders?",
+        a: "A market order buys or sells now at the market price (if you type a price, it works as your limit: a buy won't fill above it, a sell won't fill below it). A limit order waits for a better price: a buy limit fills at your price or lower, a sell limit at your price or higher. A stop order waits for the price to move through your level: a sell stop triggers at your price or lower (handy as a stop-loss), a buy stop at your price or higher. Open orders stay open until they fill or you cancel them, and you can edit their size, price and type. Cash and shares are checked again when an order fills. Orders are checked while Sentia is open.",
+      },
+      {
+        id: "realistic-mode",
+        q: "What is Realistic mode?",
+        a: "Realistic mode makes practice feel more like a real account. Market orders fill 0.05% worse than the quote (a buy pays a little more, a sale gets a little less), and you can also add a commission per trade. It's on for new accounts with a $0 commission. Change the slippage (0–1%) or the commission ($0–$10) in Settings → Realistic mode. Limit and stop orders pay only the commission. Trades you made before a change keep their original numbers.",
+      },
+      {
+        id: "realistic-off",
+        q: "How do I turn Realistic mode off?",
+        a: "Open Settings → Realistic mode and switch it off. Only new trades are affected. While you're in a friend league, Realistic mode is paused (no costs are applied) and the switch is locked, so everyone in the league trades on the same terms. Leave your leagues to change it.",
+      },
+      {
+        id: "edit-trades",
+        q: "Can I edit a trade after it filled?",
+        a: "Yes, if you entered something by mistake. On the Trade page, open Activity and tap Edit on a filled buy or sell to change its shares or fill price (not its date). The price has to be inside that day's low–high range for the stock; when that range isn't available, within 20% of the original price. A trade can be edited up to 10 times, and Sentia keeps the original values. Cash, positions, your Discipline Score and that week's report card update to match. Trades can't be edited while you're in a friend league, and the sample starter positions can't be edited.",
+      },
+    ],
+  },
+  {
+    id: "account-size",
+    title: "Account size & runs",
+    items: [
+      {
+        id: "account-size",
+        q: "How much play money do I start with? Can I change it?",
+        a: "You pick a starting size when you set up, from $1,000 to $1,000,000 in whole dollars ($50,000 if you don't choose). To change it later, go to Settings → Account size → Change account size. That starts a new run with the new amount and saves your current run under Past runs (up to 5 are kept). Returns and league standings are measured in percent, so they compare fairly at any size.",
+      },
+      {
+        id: "compare-runs",
+        q: "How do I compare my past runs?",
+        a: "In Settings → Account size, tap Compare runs under Past runs. You'll see each run side by side: starting size, ending value, return, number of trades, win rate, best and worst trade, and dates.",
+      },
+      {
+        id: "reset",
+        q: "What does Reset workspace do?",
+        a: "Settings → Reset workspace returns you to the starting demo portfolio. The current run is cleared, not saved as a past run, and this can't be undone (your past runs are kept). If you want to keep your current run, use Change account size instead.",
+      },
+    ],
+  },
+  {
+    id: "progress",
+    title: "Report cards, check-ins & reminders",
+    items: [
+      {
+        id: "report-card",
+        q: "How do weekly report cards work?",
+        a: `Each Monday, the week that just ended gets a report card: a grade, your return compared with the S&P 500, discipline notes and a tip to work on. Free shows the summary; Base and Elite show the full card (best and worst trade, coach notes) and every past week. If you edit a trade from that week, its card is updated and marked "Updated after trade edit".`,
+      },
+      {
+        id: "recap-email",
+        q: "What is the weekly recap email?",
+        a: "An optional short email on Saturday mornings with your paper-trading week: trades, portfolio value, your week compared with the S&P 500, your Discipline Score change and one coaching tip. It's off until you turn on Weekly recap email in Settings, and it needs a signed-in account with a confirmed email. Every recap has a one-click unsubscribe link.",
+      },
+      {
+        id: "check-in",
+        q: "What is the daily check-in and plan streak?",
+        a: `After each market day, Home asks one question: "Did today's trades follow your plan?" Answer yes or no and add a note if you like (you can change your answer the same day). Days with no trades count too: sitting out can be the plan. Your plan streak is the number of market days in a row you checked in and said yes. Weekends and market holidays never break it; a missed market day or a "no" starts it over.`,
+      },
+      {
+        id: "reminder",
+        q: "Can Sentia remind me to check in?",
+        a: "Yes. In Settings → Daily check-in reminder, turn it on and pick a time (4:30 PM Eastern by default, up to 9 PM). It's off by default, works on each device separately, sends only on market days and needs you to be signed in and to allow notifications. On iPhone and iPad, add Sentia to your Home Screen (Share → Add to Home Screen) and open it from there first.",
+      },
+    ],
+  },
+  {
+    id: "leagues",
+    title: "Leagues",
+    items: [
+      {
+        id: "leagues",
+        q: "What are Leagues, and what do they cost?",
+        a: "Leagues are private leaderboards with friends. Joining is free on any plan: open Leagues while signed in and enter a friend's six-character code, or use their invite link. Creating a league needs Elite. A league holds up to 50 members. There are no prizes and no real money.",
+      },
+      {
+        id: "league-scoring",
+        q: "How are leagues scored, and what do friends see?",
+        a: "Leagues rank by Discipline Score first (a 0–100 process score for documented reasons, sensible position sizes, diversification, avoiding common biases and using risk tools), then by 30-day return. Members only see your display name, Discipline Score and 30-day return, never your holdings or trades. While you're in a league, Realistic mode is paused and filled trades can't be edited, so standings stay fair.",
+      },
+    ],
+  },
+  {
+    id: "coach",
+    title: "AI coach",
+    items: [
+      {
+        id: "ai-coach",
+        q: "What is the AI coach (Ask Sentia)?",
+        a: "Ask Sentia explains investing ideas and reviews your practice process using your own paper-account numbers. To write an answer, your question and a short summary of your practice portfolio are sent to an AI provider (OpenAI). It's educational only and it can be wrong. Elite uses a smarter model with longer, deeper answers.",
+      },
+      {
+        id: "coach-limits",
+        q: "Is there a daily limit on AI coach chats?",
+        a: `Free accounts get ${FREE_COACH_PER_DAY} AI coach chats a day. Without an account, guests share an allowance per network. Base and Elite are unlimited within a fair-use daily ceiling. Counts reset at midnight UTC (7 PM Eastern in winter, 8 PM in summer). On very busy days the free AI coach may rest until the next day. The built-in coach keeps working either way.`,
+      },
+    ],
+  },
+  {
+    id: "accounts",
+    title: "Accounts, sign-in & devices",
+    items: [
+      {
+        id: "guest-vs-account",
+        q: "Do I need an account? Will my progress sync across devices?",
+        a: "You can use Sentia without an account; your progress then stays on that device only. A free account saves your practice portfolio automatically a moment after each change, so it follows you to other devices and survives clearing your browser. When you create an account, the practice you did as a guest on that device moves into it. If two devices change things at the same time, Sentia keeps the newer copy and saves the other as a backup you can restore in Settings.",
+      },
+      {
+        id: "sign-in-options",
+        q: "How can I sign in?",
+        a: "With your email and a password. On the website, Continue with Google or Continue with Apple also work when those buttons are shown. After you sign in, you can turn on Face ID, Touch ID or your device's fingerprint or Windows Hello in Settings → Account (it uses a passkey, so your face or fingerprint never leaves your device). Forgot your password? Tap Forgot password on the sign-in screen.",
+      },
+      {
+        id: "no-code",
+        q: "I didn't get my verification code. What now?",
+        a: `Check your spam or Junk folder first. The code expires 30 minutes after it was sent; tap Resend to get a new one (once a minute, up to 5 times a day). To make sure future codes and recaps reach your inbox, add no-reply@sentiacoach.com to your contacts or safe senders. Still nothing? Email [${FAQ_CONTACT_EMAIL}](mailto:${FAQ_CONTACT_EMAIL}).`,
+      },
+    ],
+  },
+  {
+    id: "privacy",
+    title: "Privacy & your data",
+    items: [
+      {
+        id: "data-collected",
+        q: "What data does Sentia keep?",
+        a: "Very little. Without an account, your data stays on your device. With an account, Sentia stores your email, a hashed password (or your Google or Apple ID), passkey public keys, your practice portfolio and your coach chat. If you subscribe, Stripe handles the payment and Sentia never sees your card number. Sentia doesn't sell your data or show tracking ads. Read the [Privacy Policy](/privacy).",
+      },
+      {
+        id: "usage-counts",
+        q: "Does Sentia track me?",
+        a: "Usage counts are off unless you allow them (in the first-run notice or Settings → Share anonymous usage counts). When on, they only add to anonymous daily totals, such as which pages are opened: no cookies, no IDs, no portfolio data and nothing you type. If your browser sends Do Not Track or Global Privacy Control, nothing is sent at all. See section 7 of the [Privacy Policy](/privacy).",
+      },
+      {
+        id: "delete-account",
+        q: "How do I delete my account and data?",
+        a: "Go to Settings → Delete my data. If you're signed in, this permanently deletes your account and everything Sentia saved for it, plus the data on that device. Export a backup first if you want a copy. Deleting your account also cancels a paid plan. The [Delete your data](/delete-account) page explains what's removed and what to do if you can't open the app.",
+      },
+    ],
+  },
+  {
+    id: "contact",
+    title: "Contact",
+    items: [
+      {
+        id: "contact",
+        q: "How do I contact Sentia?",
+        a: `Email [${FAQ_CONTACT_EMAIL}](mailto:${FAQ_CONTACT_EMAIL}) (${FAQ_ALIAS_EMAIL} reaches the same inbox). You can also tap Feedback in the app menu to report a bug or share an idea, or visit [Help & support](/support). We'll never ask for your password or a verification code.`,
+      },
+    ],
+  },
+];
+
+/** Every question, in page order. */
+export function allFaqEntries(sections: FaqSection[] = FAQ_SECTIONS): FaqEntry[] {
+  return sections.flatMap((s) => s.items);
+}
+
+export type FaqPart = { text: string; href?: string };
+
+/** Split an answer into plain text and links. Only site paths ("/…", "#…") and mailto: links are allowed. */
+export function faqParts(answer: string): FaqPart[] {
+  const parts: FaqPart[] = [];
+  let rest = answer;
+  while (rest.length) {
+    const open = rest.indexOf("[");
+    const mid = open >= 0 ? rest.indexOf("](", open) : -1;
+    const close = mid >= 0 ? rest.indexOf(")", mid) : -1;
+    if (open < 0 || mid < 0 || close < 0) {
+      parts.push({ text: rest });
+      break;
+    }
+    const label = rest.slice(open + 1, mid);
+    const href = rest.slice(mid + 2, close);
+    const safe = (href.startsWith("/") && !href.startsWith("//")) || href.startsWith("#") || href.startsWith("mailto:");
+    if (open > 0) parts.push({ text: rest.slice(0, open) });
+    parts.push(safe && label && !label.includes("[") ? { text: label, href } : { text: rest.slice(open, close + 1) });
+    rest = rest.slice(close + 1);
+  }
+  return parts;
+}
+
+/** The answer as plain text (links reduced to their labels), for search and structured data. */
+export function faqPlainText(answer: string): string {
+  return faqParts(answer)
+    .map((p) => p.text)
+    .join("");
+}
+
+function norm(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']/g, "")
+    .replace(/[^a-z0-9%$.]+/g, " ")
+    .trim();
+}
+
+/**
+ * Sections with only the questions that match every word of the query (in the question, the answer or
+ * the section title). An empty query returns everything; sections left empty are dropped.
+ */
+export function filterFaq(query: string, sections: FaqSection[] = FAQ_SECTIONS): FaqSection[] {
+  const words = norm(query.slice(0, FAQ_QUERY_MAX)).split(" ").filter(Boolean);
+  if (!words.length) return sections;
+  return sections
+    .map((s) => ({
+      ...s,
+      items: s.items.filter((item) => {
+        const hay = ` ${norm(`${s.title} ${item.q} ${faqPlainText(item.a)}`)} `;
+        return words.every((w) => hay.includes(w));
+      }),
+    }))
+    .filter((s) => s.items.length > 0);
+}
+
+/** schema.org FAQPage data for search engines. */
+export function faqJsonLd(sections: FaqSection[] = FAQ_SECTIONS): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: allFaqEntries(sections).map((e) => ({
+      "@type": "Question",
+      name: e.q,
+      acceptedAnswer: { "@type": "Answer", text: faqPlainText(e.a) },
+    })),
+  };
+}
+
+/** JSON for an inline <script type="application/ld+json">: "<" is escaped so the text can't close the tag. */
+export function jsonLdScript(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
+}

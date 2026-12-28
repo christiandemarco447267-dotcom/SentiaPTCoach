@@ -21,6 +21,9 @@ export const NAV_PAGES: NavPage[] = [
   { href: "/app/time-machine", label: "Time Machine", section: "Practice", keywords: "replay history crash" },
   { href: "/app/challenges", label: "Challenges", section: "Practice", keywords: "badges goals streak" },
   { href: "/app/leagues", label: "Leagues", section: "Practice", keywords: "friends leaderboard", needsAccounts: true },
+  // The public FAQ and About pages (outside /app), listed in the app menus and the "/" search too (Dec 28, 2026).
+  { href: "/faq", label: "FAQ", section: "Practice", keywords: "help questions answers support faq refund cancel" },
+  { href: "/about", label: "About", section: "Practice", keywords: "about sentia founder mission contact" },
   { href: "/app/settings", label: "Settings", section: "Practice", keywords: "preferences theme notifications" },
 ];
 

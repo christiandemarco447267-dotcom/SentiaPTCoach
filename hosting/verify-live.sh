@@ -14,7 +14,7 @@ hdr() { # url header-name → value (last response, no redirects followed)
 code() { curl -s -o /dev/null -w '%{http_code}' "$1"; }
 want_csp=$(grep '^ *Content-Security-Policy:' hosting/_headers | sed 's/^ *Content-Security-Policy: //')
 
-for p in / /app/ /app/trade/ "/invite/?c=TEST1234" /delete-account/ /pricing/ /privacy/ /terms/ /support/ /.well-known/security.txt /sw.js /manifest.webmanifest /robots.txt /sitemap.xml /offline.html; do
+for p in / /app/ /app/trade/ "/invite/?c=TEST1234" /delete-account/ /pricing/ /privacy/ /terms/ /support/ /faq/ /about/ /.well-known/security.txt /sw.js /manifest.webmanifest /robots.txt /sitemap.xml /offline.html; do
   c=$(code "$BASE$p"); [ "$c" = "200" ] && echo "ok 200 $p" || bad "$p -> $c (want 200)"
 done
 for p in /app /app/trade /delete-account; do

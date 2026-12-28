@@ -8,11 +8,13 @@ import {
   ArrowLeftRight,
   Award,
   BookOpenCheck,
+  CircleHelp,
   ClipboardList,
   Cloud,
   CloudAlert,
   CloudOff,
   History,
+  Info,
   Home,
   LogIn,
   LogOut,
@@ -80,6 +82,8 @@ const NAV_ICONS: Record<string, ComponentType<{ size?: number }>> = {
   "/app/time-machine": History,
   "/app/challenges": Award,
   "/app/leagues": Trophy,
+  "/faq": CircleHelp,
+  "/about": Info,
   "/app/settings": Settings,
 };
 

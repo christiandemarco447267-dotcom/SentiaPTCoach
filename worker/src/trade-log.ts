@@ -156,7 +156,10 @@ export function anchorOf(state: Obj): string {
   return `empty:${String(state.createdAt ?? "")}`.slice(0, 120);
 }
 
-const isOwnTx = (tx: Obj) => !((tx.type === "buy" || tx.type === "deposit") && STARTER_NOTES.has(String(tx.note ?? "")));
+/** Dec 29, 2026: the app's one-time "Starter rebalance (20% guide)" sell of the old 25% starter VTI (a plain sell record; not the user's own). */
+export const STARTER_REBALANCE_NOTE = "Starter rebalance (20% guide)";
+const isOwnTx = (tx: Obj) =>
+  !((tx.type === "buy" || tx.type === "deposit") && STARTER_NOTES.has(String(tx.note ?? ""))) && !(tx.type === "sell" && tx.note === STARTER_REBALANCE_NOTE);
 
 /** Records the server can read straight off a snapshot (trades, orders, profile setup). */
 export function recordsFromState(state: Obj): LogRecord[] {

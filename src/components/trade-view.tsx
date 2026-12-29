@@ -153,7 +153,11 @@ export function TradeView() {
   }, [focusParam, ready]);
   const [kind, setKind] = useState<OrderKind>("market");
   const [symbol, setSymbol] = useState(initialSymbol.toUpperCase());
-  const [shares, setShares] = useState("");
+  // Dec 29, 2026: ?shares=N (the Trim VTI card) fills in a whole positive share count.
+  const [shares, setShares] = useState(() => {
+    const n = searchParams.get("shares") ?? "";
+    return /^\d{1,9}$/.test(n) && Number(n) > 0 ? n : "";
+  });
   const [sizeBy, setSizeBy] = useState<SizeBy>("shares");
   const [dollars, setDollars] = useState("");
   const [price, setPrice] = useState("");

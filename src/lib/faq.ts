@@ -146,7 +146,7 @@ export const FAQ_SECTIONS: FaqSection[] = [
       {
         id: "reset",
         q: "What does Reset workspace do?",
-        a: "Settings → Reset workspace returns you to the starting demo portfolio: about 35% in three sample index funds (20% VTI, 8% VXUS, 7% BND, bought as whole shares) and the rest in cash, so no starter position is over the 20% sizing guide. The current run is cleared, not saved as a past run, and this can't be undone (your past runs are kept). If you want to keep your current run, use Change account size instead.",
+        a: "Settings → Reset workspace returns you to the starting demo portfolio: about 35% in three sample index funds (20% VTI, 8% VXUS, 7% BND, bought as whole shares) and the rest in cash, so no starter position is over the 20% sizing guide. Accounts that started with the older 25% VTI sample were trimmed to 20% once (a \"Starter rebalance (20% guide)\" entry that doesn't count as a trade) if VTI was untouched and the account wasn't in a league; otherwise Sentia shows a Trim to 20% card instead and sells nothing. The current run is cleared, not saved as a past run, and this can't be undone (your past runs are kept). If you want to keep your current run, use Change account size instead.",
       },
     ],
   },

@@ -36,6 +36,7 @@ import * as alertOps from "./alerts";
 import * as orderOps from "./orders";
 import * as runOps from "./past-runs";
 import { starterPricesFromQuotes, type StarterPrices } from "./account-size";
+import { applyStarterTrim20, dismissTrimCard, STARTER_TRIM_TOAST } from "./starter-trim";
 import * as tradeEditOps from "./trade-edit";
 import { realisticCosts, realisticSettingsPatch } from "./realistic";
 import { ACCOUNT_REFRESH_EVENT } from "./pull-refresh";
@@ -293,12 +294,24 @@ function applyMarketTick(quotes: Quote[], session?: WorkerMarketState) {
   // there never holds back fills, alerts or the saved portfolio (F28).
   const dips = runIsolated("dip-watch", () => trackDips(result.state, quotes, now), { state: result.state, earned: false });
   const withDips = dips.state === result.state ? result.state : (validState(dips.state) ?? result.state);
-  if (withDips === current) return;
+  // Dec 29, 2026: the once-per-account 20% starter VTI decision, on the first real prices (isolated).
+  let trimmed = false;
+  let next = withDips;
+  if (!withDips.achievements.starterTrim20 && sync.status !== "loading") {
+    const trim = runIsolated("starter-trim", () => applyStarterTrim20(withDips, quotes), { state: withDips, outcome: null });
+    const checked = trim.state === withDips ? null : validState(trim.state);
+    if (checked) {
+      next = checked;
+      trimmed = trim.outcome === "trimmed" && checked.transactions.length > withDips.transactions.length;
+    }
+  }
+  if (next === current) return;
   const prev = current;
-  setCurrent(withDips);
+  setCurrent(next);
+  if (trimmed) pushToast({ title: "Starter rebalanced", body: STARTER_TRIM_TOAST, tone: "gain" });
   if (result.changed) runIsolated("order-alert-toasts", () => announceTick(result), undefined);
   if (dips.earned && withDips !== result.state) runIsolated("badges", () => announceBadge("hold-dip"), undefined);
-  runIsolated("celebrations", () => celebrateThesisWins(prev, withDips), undefined);
+  runIsolated("celebrations", () => celebrateThesisWins(prev, next), undefined);
 }
 
 
@@ -965,6 +978,8 @@ export type AppApi = {
     recordScoreDay: (day: ScoreDay) => void;
     /** Hide the sample starter portfolio banner (keep the sample). */
     dismissStarter: () => void;
+    /** Dec 29, 2026: hide the "VTI is X% … Trim to 20%?" card for good. */
+    dismissTrimCard: () => void;
     /** Hide the one-time "Realistic mode is on" tip on the Trade page for good. */
     dismissRealisticTip: () => void;
     /** Dec 28, 2026: save the daily check-in for a market date (throws a plain reason for a bad date). */
@@ -1351,6 +1366,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),
       recordScoreDay: (day) => mutate((s) => mutations.recordScoreDay(s, day)),
       dismissStarter: () => mutate((s) => mutations.dismissStarterNotice(s)),
+      dismissTrimCard: () => mutate((s) => dismissTrimCard(s)),
       startFresh: (cash) => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
         mutate((s) => mutations.startFresh(s, cash ?? mutations.freshStartCash(s)));

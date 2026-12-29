@@ -41,9 +41,11 @@ export function isMeaningfulGuest(state: AppState | null): boolean {
 
 /** Starter-portfolio writes (seeded demo deposit/buys), mirrored from storage.ts to keep this module light. */
 const STARTER_NOTES = new Set(["Starting balance", "Opening position"]);
+const STARTER_REBALANCE = "Starter rebalance (20% guide)";
 
 /** A trade or cash move the user made (not one written by the seeded starter portfolio). */
 function isOwnTx(tx: AppState["transactions"][number]): boolean {
+  if (tx.type === "sell" && tx.note === STARTER_REBALANCE) return false;
   return !((tx.type === "buy" || tx.type === "deposit") && STARTER_NOTES.has(tx.note ?? ""));
 }
 

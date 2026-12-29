@@ -170,7 +170,8 @@ export type RecapData = {
 
 const ms = (iso: unknown) => (typeof iso === "string" ? Date.parse(iso) : Number.NaN);
 const round2 = (v: number) => Math.round(v * 100) / 100;
-const isDecision = (tx: Tx) => (tx.type === "buy" || tx.type === "sell") && tx.note !== "Opening position";
+// Not decisions: the seeded starter buys and the one-time starter rebalance sell (Dec 29, 2026).
+const isDecision = (tx: Tx) => (tx.type === "buy" || tx.type === "sell") && tx.note !== "Opening position" && tx.note !== "Starter rebalance (20% guide)";
 const MOOD_LABEL: Record<string, string> = { confident: "Confident", anxious: "Anxious", bored: "Bored", excited: "Excited", calm: "Calm" };
 
 /** Snapshots of the newest price feed only (same rule as the app's feedSegment). */

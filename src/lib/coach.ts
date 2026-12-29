@@ -3,7 +3,7 @@
 // the seam for plugging in an LLM later: build the same CoachContext, send it
 // (or a summary of it) to a model, and return a CoachReply.
 import { benchmarkStats, feedSegment, winRate } from "./benchmark";
-import { BIAS_INFO, BIAS_KEYS } from "./biases";
+import { BIAS_INFO, BIAS_KEYS, STARTER_REBALANCE_NOTE } from "./biases";
 import { disciplineScore, weakestPart } from "./discipline";
 import { moodExtremes, moodStats } from "./moods";
 import { realizedPnl, type PortfolioSummary } from "./portfolio";
@@ -182,7 +182,7 @@ function ruleBasedAnswerRaw(question: string, ctx: CoachContext): CoachReply {
     case "loser": {
       const sorted = [...summary.holdings].sort((a, b) => b.gainPercent - a.gainPercent);
       const pick = intent === "winner" ? sorted[0] : sorted[sorted.length - 1];
-      const closed = state.transactions.filter((t) => t.type === "sell" && t.realizedGain !== undefined);
+      const closed = state.transactions.filter((t) => t.type === "sell" && t.realizedGain !== undefined && t.note !== STARTER_REBALANCE_NOTE);
       const closedPick = [...closed].sort((a, b) => (intent === "winner" ? (b.realizedGain ?? 0) - (a.realizedGain ?? 0) : (a.realizedGain ?? 0) - (b.realizedGain ?? 0)))[0];
       const bullets: string[] = [];
       if (closedPick && (intent === "winner" ? (closedPick.realizedGain ?? 0) > 0 : (closedPick.realizedGain ?? 0) < 0)) {

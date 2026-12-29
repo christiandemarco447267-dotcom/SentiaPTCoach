@@ -12,6 +12,7 @@ import { useApp } from "@/lib/store";
 import { DisciplineCard } from "./discipline-card";
 import { DailyCheckIn } from "./daily-check-in";
 import { StarterBanner } from "./starter-banner";
+import { TrimCard } from "./trim-card";
 import { ChartSkeleton, EmptyState, Loading, Panel, PriceSkeleton, RowsSkeleton } from "./ui";
 import { LIMITS } from "@/lib/validation";
 
@@ -108,6 +109,7 @@ export function DashboardHome() {
       ) : null}
 
       <StarterBanner />
+      <TrimCard />
 
       <Panel strong className="panel-pad-lg hero-balance holo stack gap-md">
         <span className="eyebrow">Total portfolio value</span>

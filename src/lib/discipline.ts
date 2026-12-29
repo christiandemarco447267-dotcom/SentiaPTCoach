@@ -9,10 +9,10 @@ import { normalizeSymbol } from "./validation";
 import { formatPercent } from "./format";
 
 export const DISCIPLINE_RULES = {
-  /** Positions at or below this share of the total portfolio get full sizing credit. */
-  maxPositionPct: 25,
+  /** Positions at or below this share of the total portfolio (cash included) get full sizing credit (20% since Dec 29, 2026; was 25%). */
+  maxPositionPct: 20,
   /** …and no sizing credit at or above this share. */
-  zeroCreditPositionPct: 50,
+  zeroCreditPositionPct: 40,
   /** Holdings for full "number of positions" credit. */
   targetHoldings: 5,
   /** Diversification units for full sector credit (a broad fund counts as 2). */

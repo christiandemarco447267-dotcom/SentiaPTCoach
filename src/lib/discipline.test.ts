@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addAlert } from "./alerts";
-import { disciplineScore, gradeFor, milestoneFor, weakestPart } from "./discipline";
+import { DISCIPLINE_RULES, disciplineScore, gradeFor, milestoneFor, weakestPart } from "./discipline";
 import { summarizePortfolio } from "./portfolio";
 import { buy, createInitialState } from "./storage";
 import { setStressTest } from "./stress-test";
@@ -80,6 +80,26 @@ test("sizing detail says how many positions are over the cap in plain words", ()
   let s = createInitialState();
   s = buy(s, { symbol: "TSLA", shares: 100, price: 240 });
   const detail = score(s).parts.find((p) => p.key === "sizing")?.detail ?? "";
-  assert.match(detail, /1 position is over 25% of your portfolio\.$/);
-  assert.doesNotMatch(detail, /above 25%\)/);
+  // The demo's VTI sample (about 25% at demo prices) is also over the 20% guide (Dec 29, 2026).
+  assert.match(detail, /2 positions are over 20% of your portfolio\.$/);
+  assert.doesNotMatch(detail, /above 20%\)/);
+});
+
+test("sizing guide is 20% of the total portfolio (cash included); full 20-point penalty at 40%", () => {
+  assert.equal(DISCIPLINE_RULES.maxPositionPct, 20);
+  assert.equal(DISCIPLINE_RULES.zeroCreditPositionPct, 40);
+  const sizing = (weights: number[]) => {
+    let s = createInitialState();
+    s = { ...s, holdings: [], cash: 0 };
+    const total = 10_000;
+    const holdings = weights.map((w, i) => ({ id: `h${i}`, symbol: ["KO", "XOM", "JNJ", "PG", "WMT", "PEP"][i] ?? `S${i}`, name: "x", shares: 1, avgCost: (w / 100) * total, price: (w / 100) * total, hasQuote: true, marketValue: (w / 100) * total, costBasis: (w / 100) * total, gain: 0, gainPercent: 0, dayChange: 0, dayChangePercent: 0 }));
+    const cash = total - holdings.reduce((a, h) => a + h.marketValue, 0);
+    return disciplineScore(s, { cash, total, holdings } as unknown as Parameters<typeof disciplineScore>[1]).parts.find((p) => p.key === "sizing")!;
+  };
+  assert.equal(sizing([20, 20, 20, 20, 20]).points, 20); // exactly at the guide: full credit
+  assert.equal(sizing([30, 10]).points, 10); // halfway from 20% to 40%: half the points
+  assert.equal(sizing([40]).points, 0); // 40%: all 20 points
+  const one = sizing([25, 10]);
+  assert.equal(one.points, 15);
+  assert.match(one.detail, /1 position is over 20% of your portfolio\.$/);
 });

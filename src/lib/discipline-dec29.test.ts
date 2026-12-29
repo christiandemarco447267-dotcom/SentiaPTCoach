@@ -105,7 +105,7 @@ test("price moves change exposure, so the score moves; gains and losses themselv
   ]);
   const flat = score(s);
   assert.equal(part(flat, "sizing").points, 20); // NVDA 2,000 of 10,000 = 20%
-  // NVDA spikes 60%: 3,200 of 11,200 = 28.6% → over the 25% guide → Position sizing drops.
+  // NVDA spikes 60%: 3,200 of 11,200 = 28.6% → over the 20% guide → Position sizing drops.
   const spike = score(s, { NVDA: 320 });
   assert.ok(part(spike, "sizing").points < 20);
   assert.ok(spike.score < flat.score);
@@ -177,8 +177,8 @@ test("preview: a new buy without a thesis or stop lowers the score, with a reaso
   // Oversized buy: the hint says how many shares stay within the guide.
   const big = must(previewDiscipline(withThesis, sum, [{ side: "buy", symbol: "KO", shares: 40, price: 100, planned: true }], NOW) ?? undefined);
   assert.ok(big.after < big.before);
-  assert.match(big.reason ?? "", /KO would be \d+% of your portfolio \(guide: 25%\)/);
-  assert.match(big.keepHint ?? "", /Buy \d+ shares? or fewer to stay within the 25% sizing guide\./);
+  assert.match(big.reason ?? "", /KO would be \d+% of your portfolio \(guide: 20%\)/);
+  assert.match(big.keepHint ?? "", /Buy \d+ shares? or fewer to stay within the 20% sizing guide\./);
 });
 
 test("preview: sells, stop sells, limit orders, $-amount style fractional input and baskets", () => {
@@ -269,7 +269,7 @@ test("today line: 60 → 57 with the top reason (a spike over the sizing guide)"
   assert.equal(line.label, "Today");
   assert.equal(line.from, yesterday.s);
   assert.equal(line.to, now.score);
-  assert.match(line.reason ?? "", /^NVDA rose to 29% of your portfolio, above the 25% sizing guide\.$/);
+  assert.match(line.reason ?? "", /^NVDA rose to 29% of your portfolio, above the 20% sizing guide\.$/);
   // Weekend: "Since Mon" and only when the score moved.
   assert.equal(todayLine([yesterday], "2027-01-02", score(s)), null);
   assert.match(must(todayLine([yesterday], "2027-01-02", now) ?? undefined).label, /^Since Mon$/);

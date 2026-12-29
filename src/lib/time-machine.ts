@@ -3,6 +3,7 @@
 // main account's cash, holdings or ledger.
 import rawData from "../data/time-machine.json";
 import { maxDrawdownPct, type BenchmarkPoint } from "./benchmark";
+import { DISCIPLINE_RULES } from "./discipline";
 import { formatCurrency, formatNumber, formatPercent } from "./format";
 import { round2 } from "./portfolio";
 import { commit, newId, nowIso } from "./storage";
@@ -329,10 +330,10 @@ export function reportCard(session: ReplaySession, scenario: ScenarioData): Repo
   const peakWeight = Math.max(0, ...curve.map((c) => c.maxWeightPct));
   if (peakWeight > 40) {
     score -= peakWeight > 70 ? 25 : 15;
-    feedback.push({ tone: "watch", title: "Concentrated bets", body: `At one point a single stock was ${formatPercent(peakWeight, false, 0)} of your account. Sizing positions at ~25% or less limits the damage when you're wrong.` });
-  } else if (peakWeight > 25) {
+    feedback.push({ tone: "watch", title: "Concentrated bets", body: `At one point a single stock was ${formatPercent(peakWeight, false, 0)} of your account. Sizing positions at ~${DISCIPLINE_RULES.maxPositionPct}% or less limits the damage when you're wrong.` });
+  } else if (peakWeight > DISCIPLINE_RULES.maxPositionPct) {
     score -= 5;
-    feedback.push({ tone: "info", title: "Sizing a bit heavy", body: `Your largest position peaked at ${formatPercent(peakWeight, false, 0)} of the account, above the ~25% guideline.` });
+    feedback.push({ tone: "info", title: "Sizing a bit heavy", body: `Your largest position peaked at ${formatPercent(peakWeight, false, 0)} of the account, above the ~${DISCIPLINE_RULES.maxPositionPct}% guideline.` });
   } else if (session.trades.length) {
     feedback.push({ tone: "good", title: "Sensible sizing", body: `Your largest position peaked at ${formatPercent(peakWeight, false, 0)} of the account.` });
   }

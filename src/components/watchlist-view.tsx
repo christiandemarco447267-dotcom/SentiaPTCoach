@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Bell, BellPlus, BellRing, Star, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Bell, BellPlus, BellRing, Star, Trash2 } from "lucide-react";
 import { alertCrossed } from "@/lib/alerts";
 import { formatCurrency, formatPercent, formatRelativeDay } from "@/lib/format";
 import { nameForSymbol } from "@/lib/market";
@@ -137,6 +137,8 @@ export function WatchlistView() {
   if (!ready || !state) return <Loading />;
 
   const active = state.alerts.filter((a) => a.status === "active");
+  // Watchlist trading (Dec 28, 2026): Sell shows only for tickers held.
+  const heldSymbols = new Set(state.holdings.filter((h) => h.shares > 0).map((h) => normalizeSymbol(h.symbol)));
   const triggered = state.alerts.filter((a) => a.status === "triggered").reverse();
 
   const add = (event: React.FormEvent) => {
@@ -228,9 +230,14 @@ export function WatchlistView() {
                         <BellPlus size={15} /> {count ? `${count} alert${count > 1 ? "s" : ""}` : "Alert"}
                         {alertsOn ? null : <LockTag feature="priceAlerts" />}
                       </button>
-                      <Link href={`/app/trade?symbol=${encodeURIComponent(symbol)}`} className="btn btn-sm" aria-label={`Trade ${symbol}`}>
-                        Trade
+                      <Link href={`/app/trade?symbol=${encodeURIComponent(symbol)}&side=buy&focus=shares`} className="btn btn-sm watch-buy" aria-label={`Buy ${symbol}`}>
+                        <ArrowUpRight size={15} /> Buy
                       </Link>
+                      {heldSymbols.has(symbol) ? (
+                        <Link href={`/app/trade?symbol=${encodeURIComponent(symbol)}&side=sell&focus=shares`} className="btn btn-sm watch-sell" aria-label={`Sell ${symbol}`}>
+                          <ArrowDownLeft size={15} /> Sell
+                        </Link>
+                      ) : null}
                       <StarButton symbol={symbol} />
                     </div>
                   </div>

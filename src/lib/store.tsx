@@ -37,6 +37,7 @@ import * as orderOps from "./orders";
 import * as runOps from "./past-runs";
 import * as tradeEditOps from "./trade-edit";
 import { realisticCosts, realisticSettingsPatch } from "./realistic";
+import { ACCOUNT_REFRESH_EVENT } from "./pull-refresh";
 import { replayOps } from "./replay-ops";
 import type { ReplayTradeInput } from "./time-machine";
 import * as stressOps from "./stress-test";
@@ -574,9 +575,12 @@ function activateSentia(uid: string, gen: number) {
     const interval = setInterval(check, ACCOUNT_POLL_MS);
     const onVisible = () => document.visibilityState === "visible" && check();
     document.addEventListener("visibilitychange", onVisible);
+    // Pull to refresh (Dec 28, 2026) asks for the account copy right away.
+    window.addEventListener(ACCOUNT_REFRESH_EVENT, check);
     sentiaCleanup.push(() => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(ACCOUNT_REFRESH_EVENT, check);
     });
   };
 

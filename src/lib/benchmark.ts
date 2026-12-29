@@ -1,4 +1,5 @@
 // "You vs. S&P 500": portfolio value snapshots, a time-weighted index, and stats (pure; unit-tested).
+import { STARTER_REBALANCE_NOTE } from "./biases";
 import { BENCHMARK_SYMBOL } from "./market";
 import { quoteMap, round2, summarizePortfolio } from "./portfolio";
 import { commit } from "./storage";
@@ -237,7 +238,7 @@ export type WinRate = { wins: number; losses: number; breakeven: number; closed:
 
 /** Share of decided closed trades (sells) that realized a gain. Break-even sells are excluded. */
 export function winRate(transactions: Transaction[]): WinRate {
-  const sells = transactions.filter((tx) => tx.type === "sell" && tx.realizedGain !== undefined);
+  const sells = transactions.filter((tx) => tx.type === "sell" && tx.realizedGain !== undefined && tx.note !== STARTER_REBALANCE_NOTE);
   let wins = 0;
   let losses = 0;
   let breakeven = 0;

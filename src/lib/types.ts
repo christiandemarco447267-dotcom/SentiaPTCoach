@@ -328,6 +328,13 @@ function buildSchemas() {
     disciplineMilestone: z.number().int().min(0).max(100).nullable().default(null),
     /** The "sample starter portfolio" banner was dismissed (kept, or replaced with cash). */
     starterNoticeDismissed: z.boolean().optional(),
+    /**
+     * Dec 29, 2026: the once-per-account 20% starter VTI decision (starter-trim.ts): "trimmed" (sold down
+     * to 20%), "offered" (Trim card shown instead) or "none". Optional, no version bump.
+     */
+    starterTrim20: z.enum(["trimmed", "offered", "none"]).optional(),
+    /** Dec 29, 2026: the "VTI is X% … Trim to 20%?" card was dismissed. */
+    starterTrimCardDismissed: z.boolean().optional(),
     /** Dec 25, 2026: the one-time "Realistic mode is on" tip on the Trade page was dismissed (optional, no version bump). */
     realisticTipDismissed: z.boolean().optional(),
     /** Dec 28, 2026: daily check-ins (New York market date, stuck to plan?, optional note); optional, no version bump. */

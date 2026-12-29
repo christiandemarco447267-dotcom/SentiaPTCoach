@@ -66,9 +66,12 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const ms = (iso: string) => new Date(iso).getTime();
 
-/** Trades that reflect a decision (seeded opening positions are excluded). */
+/** The system "Starter rebalance (20% guide)" sell (Dec 29, 2026; mirrors STARTER_NOTES.rebalance in storage.ts). */
+export const STARTER_REBALANCE_NOTE = "Starter rebalance (20% guide)";
+
+/** Trades that reflect a decision (seeded opening positions and the starter rebalance are excluded). */
 export function isDecisionTrade(tx: Transaction): boolean {
-  return (tx.type === "buy" || tx.type === "sell") && tx.note !== "Opening position";
+  return (tx.type === "buy" || tx.type === "sell") && tx.note !== "Opening position" && tx.note !== STARTER_REBALANCE_NOTE;
 }
 
 /** A buy placed with the full pre-trade checklist answered (why, exit plan, risk). */
@@ -100,7 +103,8 @@ export function closedTrades(transactions: Transaction[]): ClosedTrade[] {
       shares.set(sym, held + tx.shares);
     } else {
       const opened = openedAt.get(sym) ?? t;
-      out.push({ tx, symbol: sym, holdMs: Math.max(0, t - opened), win: (tx.realizedGain ?? 0) >= 0.005 });
+      // The starter rebalance still moves shares but isn't a closed trade of the user's.
+      if (tx.note !== STARTER_REBALANCE_NOTE) out.push({ tx, symbol: sym, holdMs: Math.max(0, t - opened), win: (tx.realizedGain ?? 0) >= 0.005 });
       const left = held - tx.shares;
       shares.set(sym, left > 1e-9 ? left : 0);
       if (left <= 1e-9) openedAt.delete(sym);

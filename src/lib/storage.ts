@@ -480,12 +480,16 @@ export function setPracticeGoals(state: AppState, goals: readonly AppState["prof
 
 // ---- Starter (sample) portfolio --------------------------------------------
 
-/** Notes the seeded starter account writes on its own opening deposit and buys. */
-export const STARTER_NOTES = { deposit: "Starting balance", buy: "Opening position" } as const;
+/** Notes on system-written starter records (the rebalance sell since Dec 29, 2026: starter-trim.ts). */
+export const STARTER_NOTES = { deposit: "Starting balance", buy: "Opening position", rebalance: "Starter rebalance (20% guide)" } as const;
 
 /** A transaction written by the sample starter portfolio (not a decision the user made). */
 export function isStarterTx(tx: Pick<Transaction, "type" | "note">): boolean {
-  return (tx.type === "buy" && tx.note === STARTER_NOTES.buy) || (tx.type === "deposit" && tx.note === STARTER_NOTES.deposit);
+  return (
+    (tx.type === "buy" && tx.note === STARTER_NOTES.buy) ||
+    (tx.type === "deposit" && tx.note === STARTER_NOTES.deposit) ||
+    (tx.type === "sell" && tx.note === STARTER_NOTES.rebalance)
+  );
 }
 
 /** The cash a fresh start gives: the starter account's opening deposit (so the account size stays the same). */

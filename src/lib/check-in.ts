@@ -118,7 +118,8 @@ function nyDateOf(iso: string): string {
 
 /** Filled buys and sells on a New York market date, oldest first. */
 export function tradesOn(transactions: readonly Transaction[], date: string): Transaction[] {
-  return transactions.filter((tx) => (tx.type === "buy" || tx.type === "sell") && nyDateOf(tx.createdAt) === date);
+  // Not the system starter rebalance (Dec 29, 2026; STARTER_NOTES.rebalance).
+  return transactions.filter((tx) => (tx.type === "buy" || tx.type === "sell") && tx.note !== "Starter rebalance (20% guide)" && nyDateOf(tx.createdAt) === date);
 }
 
 function dayName(date: string, today: boolean): string {

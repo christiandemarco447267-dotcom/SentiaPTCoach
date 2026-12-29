@@ -7,6 +7,7 @@ import { buildInsights, type InsightTone } from "@/lib/insights";
 import { useApp } from "@/lib/store";
 import { BiasRadarPanel, MoodPanel } from "./bias-mood";
 import { DisciplineCard } from "./discipline-card";
+import { TrimCard } from "./trim-card";
 import { Loading, Panel, PageHeader } from "./ui";
 
 const TONE_ICON: Record<InsightTone, React.ReactNode> = {
@@ -31,6 +32,7 @@ export function InsightsView() {
     <div className="stack gap-lg animate-in">
       <PageHeader title="Insights" subtitle="Portfolio-aware coaching to keep your process on track." />
 
+      <TrimCard />
       <DisciplineCard />
       <BiasRadarPanel />
       <MoodPanel />

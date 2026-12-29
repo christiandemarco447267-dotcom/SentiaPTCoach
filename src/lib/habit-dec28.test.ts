@@ -95,7 +95,9 @@ test("check-ins save inside achievements (optional, schema version unchanged) an
 test("prompt is templated from the user's own trades and plan", () => {
   let s = createInitialState();
   const day = "2026-12-28";
-  const noTrades = checkInPrompt({ ...s, transactions: s.transactions.filter((t) => !t.createdAt.startsWith(day)) }, { date: day, today: true });
+  // No buys or sells at all (the starter workspace's demo buys are stamped "now", which is New York's Dec 28
+  // between 7 PM and midnight ET even though the UTC date is already Dec 29: filtering by UTC date failed then).
+  const noTrades = checkInPrompt({ ...s, transactions: s.transactions.filter((t) => t.type !== "buy" && t.type !== "sell") }, { date: day, today: true });
   assert.match(noTrades.question, /^No trades today\. Did you stick to your plan\?$/);
   assert.match(must(noTrades.context[0]), /Sitting out counts/);
   s = buy(s, { symbol: "AAPL", shares: 2, price: 344 }, "", { plan: { why: "Earnings beat", exit: "Sell at $380 or below $320", risk: 50 } });

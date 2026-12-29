@@ -31,7 +31,7 @@ test("alerts and stress-test exits raise the risk-tools part", () => {
   s = setStressTest(s, vxusThesis.id, { disproof: "International keeps lagging for 5 years", exitPrice: 45 });
   const after = score(s);
   assert.ok(after.score > before);
-  assert.equal(after.parts.find((p) => p.key === "riskTools")?.detail.startsWith("2 of 3"), true);
+  assert.equal(after.parts.find((p) => p.key === "riskTools")?.detail.includes("(2 of 3 holdings)"), true);
 });
 
 test("an oversized, undocumented position is penalised", () => {

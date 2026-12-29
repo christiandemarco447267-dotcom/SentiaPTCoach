@@ -1,5 +1,6 @@
 import { nameForSymbol } from "./market";
 import { checkInsOf, withCheckIn } from "./check-in";
+import { scoreDaysOf, withScoreDay, type ScoreDay } from "./discipline-days";
 import { computeBuy, computeSell, round2, TradeError } from "./portfolio";
 import {
   AppState,
@@ -528,6 +529,12 @@ export function dismissRealisticTip(state: AppState): AppState {
 export function recordCheckIn(state: AppState, input: { date: string; followed: boolean; note?: string }, now: number = Date.now()): AppState {
   const checkIns = withCheckIn(checkInsOf(state), input, now);
   return commit({ ...state, achievements: { ...state.achievements, checkIns } });
+}
+
+/** Dec 29, 2026: save (or replace) today's Discipline Score snapshot (achievements.scoreDays, max 90). */
+export function recordScoreDay(state: AppState, day: ScoreDay): AppState {
+  const scoreDays = withScoreDay(scoreDaysOf(state), day);
+  return commit({ ...state, achievements: { ...state.achievements, scoreDays } });
 }
 
 export function dismissStarterNotice(state: AppState): AppState {

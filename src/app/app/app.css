@@ -330,6 +330,76 @@
   flex: 1;
   min-width: 240px;
 }
+/* Dec 29, 2026: Discipline Score by stock, today line and sparkline */
+.disc-anchor {
+  scroll-margin-top: 80px;
+}
+.gauge-link {
+  background: none;
+  border: none;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  color: inherit;
+}
+.gauge-link:focus-visible {
+  outline: 2px solid var(--primary, #a78bfa);
+  outline-offset: 4px;
+}
+.disc-bystock {
+  /* Its own full-width line under the gauge, so rows never squeeze beside it on a phone. */
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.disc-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.disc-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.disc-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.disc-flag.ok {
+  color: #34d399;
+}
+.disc-flag.no {
+  color: #fb7185;
+}
+.disc-spark svg {
+  display: block;
+}
+.disc-math summary {
+  cursor: pointer;
+}
+.disc-preview {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(167, 139, 250, 0.08);
+  overflow-wrap: anywhere;
+}
+html[data-theme="light"] .disc-flag.ok {
+  color: #047857;
+}
+html[data-theme="light"] .disc-flag.no {
+  color: #be123c;
+}
 .bias-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

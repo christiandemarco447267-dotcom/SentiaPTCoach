@@ -2,7 +2,7 @@
 
 import { track } from "@/lib/analytics";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlaskConical, Lightbulb, Pencil, Trash2 } from "lucide-react";
 import { formatCurrency, formatDate, formatNumber, formatPercent, formatSignedCurrency } from "@/lib/format";
 import { nameForSymbol } from "@/lib/market";
@@ -35,6 +35,19 @@ export function ThesisView() {
   const [error, setError] = useState("");
   const [stressing, setStressing] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // Dec 29, 2026: "Write thesis" links from the Discipline Score (?symbol=NVDA) start the form on that ticker.
+  useEffect(() => {
+    if (!ready) return;
+    const wanted = normalizeSymbol(new URLSearchParams(window.location.search).get("symbol") ?? "");
+    if (!isValidSymbol(wanted)) return;
+    const t = window.setTimeout(() => {
+      setSymbol(wanted);
+      const title = document.getElementById("thesis-title");
+      title?.scrollIntoView({ block: "center" });
+      title?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [ready]);
 
   if (!ready || !state) return <Loading />;
 

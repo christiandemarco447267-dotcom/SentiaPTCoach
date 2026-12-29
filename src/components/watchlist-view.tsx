@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Bell, BellPlus, BellRing, Star, Trash2 } from "lucide-react";
 import { alertCrossed } from "@/lib/alerts";
 import { formatCurrency, formatPercent, formatRelativeDay } from "@/lib/format";
@@ -133,6 +133,26 @@ export function WatchlistView() {
   const [alertFor, setAlertFor] = useState<string | null>(null);
   const { can } = usePlan();
   const alertsOn = can("priceAlerts");
+  // Dec 29, 2026: "Set alert" links from the Discipline Score (?alert=NVDA) add the ticker if needed and open its alert form.
+  const alertParamDone = useRef(false);
+  useEffect(() => {
+    if (!ready || !state || alertParamDone.current) return;
+    alertParamDone.current = true;
+    const wanted = normalizeSymbol(new URLSearchParams(window.location.search).get("alert") ?? "");
+    if (!wanted || !isTradableSymbol(wanted)) return;
+    if (!state.watchlist.includes(wanted)) {
+      try {
+        actions.toggleWatch(wanted);
+      } catch {
+        return; // watchlist full: the user can still add it by hand
+      }
+    }
+    // Not cleared on re-render: adding the ticker above changes `state` before this fires.
+    window.setTimeout(() => {
+      setAlertFor(wanted);
+      document.querySelector(`[aria-label="Add a price alert for ${wanted}"]`)?.scrollIntoView({ block: "center" });
+    }, 50);
+  }, [ready, state, actions]);
 
   if (!ready || !state) return <Loading />;
 

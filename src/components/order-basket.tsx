@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Bookmark, CheckCircle2, Clock3, ShoppingBasket, Trash2, XCircle } from "lucide-react";
 import { formatCurrency, formatNumber } from "@/lib/format";
@@ -436,6 +436,7 @@ export function BasketReviewDialog({
   liveFeed,
   blocked,
   results,
+  discipline,
   onPlace,
   onClose,
 }: {
@@ -448,6 +449,8 @@ export function BasketReviewDialog({
   /** Why "Place all" is blocked (e.g. not enough cash), or null. */
   blocked: string | null;
   results: LineResult[] | null;
+  /** Dec 29, 2026: the live Discipline Score preview for the whole basket. */
+  discipline?: ReactNode;
   onPlace: () => void;
   onClose: () => void;
 }) {
@@ -520,6 +523,7 @@ export function BasketReviewDialog({
             })}
           </div>
           <BasketTotalsView totals={totals} cash={cash} />
+          {discipline}
           {blocked ? (
             <span className="form-error" role="alert" data-testid="basket-blocked">
               {blocked}

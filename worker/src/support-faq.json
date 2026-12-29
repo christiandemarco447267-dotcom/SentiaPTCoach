@@ -372,6 +372,25 @@
       ]
     },
     {
+      "id": "discipline-score",
+      "q": "How is the Discipline Score worked out?",
+      "a": "It grades your process, not profit: five parts of 20 points. Thesis coverage and Alerts & stops are the share of your invested $ covered, so bigger positions count more. Position sizing costs points for each position over 25% of your portfolio (cash included). Diversification is how evenly your money is spread by value. Biases avoided covers your last 30 days. It uses live prices, so it moves with the market when position weights change; gains and losses never count. On Insights, tap the score or By stock for each holding's points and a one-tap fix.",
+      "keywords": [
+        "discipline",
+        "discipline score",
+        "score",
+        "why did my score",
+        "score dropped",
+        "score went down",
+        "thesis coverage",
+        "position sizing",
+        "diversification",
+        "alerts & stops",
+        "by stock",
+        "points"
+      ]
+    },
+    {
       "id": "contact",
       "q": "How do I contact support?",
       "a": "Email support@sentiacoach.com and we'll aim to reply within 3 business days. You can also tap Feedback in the app menu to report a bug or share an idea.",

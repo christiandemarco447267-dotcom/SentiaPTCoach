@@ -1,9 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
-import { DISCIPLINE_NAME, disciplineChangeWhy, disciplineColor, disciplineScore, disciplineSnapshot, milestoneFor, weakestPart, type DisciplineScore, type DisciplineSnapshot } from "@/lib/discipline";
+import {
+  DISCIPLINE_NAME,
+  DISCIPLINE_RULES,
+  disciplineChangeWhy,
+  disciplineColor,
+  disciplineScore,
+  disciplineSnapshot,
+  milestoneFor,
+  partsSum,
+  reconcileParts,
+  weakestPart,
+  type DisciplineScore,
+  type DisciplineSnapshot,
+  type StockRow,
+} from "@/lib/discipline";
+import { scoreDayFrom, scoreDaysOf, shouldSaveScoreDay, sparkPoints, todayLine } from "@/lib/discipline-days";
+import { marketToday } from "@/lib/check-in";
+import { formatPercent } from "@/lib/format";
 import { celebrateNow, useApp } from "@/lib/store";
 import { Panel } from "./ui";
 import { recordDisciplineForSession } from "@/lib/weekly-recap";
@@ -118,13 +135,173 @@ function Parts({ result }: { result: DisciplineScore }) {
   );
 }
 
+const fmt1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+const yes = (ok: boolean, label: string) => (
+  <span className={`disc-flag ${ok ? "ok" : "no"}`}>
+    <span aria-hidden="true">{ok ? "✓" : "✗"}</span> {label}
+    <span className="sr-only">{ok ? " yes" : " no"}</span>
+  </span>
+);
+
+function StockRowItem({ row }: { row: StockRow }) {
+  const sym = encodeURIComponent(row.symbol);
+  return (
+    <li className="disc-row" data-testid="disc-row" data-symbol={row.symbol}>
+      <div className="row between gap-sm">
+        <strong>
+          {row.symbol} <span className="small muted">{formatPercent(row.weightPct, false, row.weightPct < 10 ? 1 : 0)}</span>
+        </strong>
+        <span className={`small ${row.lostTotal > 0 ? "loss" : "gain"}`} data-testid="disc-row-lost">
+          {row.lostTotal > 0 ? `−${fmt1(row.lostTotal)} pts` : "no points lost"}
+        </span>
+      </div>
+      <div className="disc-flags small">
+        {yes(row.thesis, "Thesis")}
+        {yes(row.guarded, "Alert/stop")}
+        {yes(row.sizeOk, `Size ≤ ${DISCIPLINE_RULES.maxPositionPct}%`)}
+        <span className={`disc-flag ${row.biasFlags ? "no" : "ok"}`}>
+          {row.biasFlags} bias flag{row.biasFlags === 1 ? "" : "s"}
+        </span>
+      </div>
+      {row.lostTotal > 0 ? (
+        <span className="small dim">
+          {[
+            row.lost.thesis ? `Thesis −${fmt1(row.lost.thesis)}` : "",
+            row.lost.riskTools ? `Alerts & stops −${fmt1(row.lost.riskTools)}` : "",
+            row.lost.sizing ? `Sizing −${fmt1(row.lost.sizing)}` : "",
+            row.lost.biases ? `Biases −${fmt1(row.lost.biases)}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          {row.hasQuote ? "" : " · no live price, valued at cost"}
+        </span>
+      ) : null}
+      {!row.thesis || !row.guarded ? (
+        <div className="row wrap gap-sm small">
+          {!row.thesis ? (
+            <Link className="text-link" href={`/app/thesis?symbol=${sym}`}>
+              Write thesis
+            </Link>
+          ) : null}
+          {!row.guarded ? (
+            <>
+              <Link className="text-link" href={`/app/watchlist?alert=${sym}`}>
+                Set alert
+              </Link>
+              <Link className="text-link" href={`/app/trade?side=sell&symbol=${sym}`}>
+                Set stop
+              </Link>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function ByStock({ result }: { result: DisciplineScore }) {
+  const rec = reconcileParts(result);
+  const sum = partsSum(result);
+  return (
+    <div className="stack gap-sm grow disc-bystock" data-testid="disc-bystock">
+      {result.rows.length ? (
+        <ul className="disc-rows">
+          {result.rows.map((r) => (
+            <StockRowItem key={r.symbol} row={r} />
+          ))}
+        </ul>
+      ) : (
+        <span className="small muted">No holdings yet. Every stock you buy gets a row here.</span>
+      )}
+      {result.account.diversification > 0 || result.account.biases > 0 ? (
+        <div className="disc-row" data-testid="disc-account">
+          <div className="row between gap-sm">
+            <strong>Whole portfolio</strong>
+            <span className="small loss">−{fmt1(result.account.diversification + result.account.biases)} pts</span>
+          </div>
+          <span className="small dim">
+            {[
+              result.account.diversification ? `Diversification −${fmt1(result.account.diversification)} (scored on your mix as a whole)` : "",
+              result.account.biases ? `Biases −${fmt1(result.account.biases)} (flags on tickers you no longer hold, or on no single ticker)` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </div>
+      ) : null}
+      <details className="small disc-math">
+        <summary>How it adds up</summary>
+        <ul className="stack" style={{ gap: 4, margin: "8px 0 0", paddingLeft: 18 }} data-testid="disc-math">
+          {rec.map((p) => (
+            <li key={p.key}>
+              {p.label}: {p.max}
+              {p.stockLost ? ` − ${fmt1(p.stockLost)} (stocks)` : ""}
+              {p.accountLost ? ` − ${fmt1(p.accountLost)} (whole portfolio)` : ""} = <strong>{fmt1(p.points)}</strong>
+            </li>
+          ))}
+          <li>
+            Total {fmt1(sum)}, rounded to <strong>{result.score}</strong>. Points are rounded to 0.1 per stock so each part adds up exactly.
+          </li>
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+/** 30-day score line (saved market-day scores plus today's live score). */
+function ScoreSpark({ points }: { points: { d: string; s: number }[] }) {
+  if (points.length < 2) return null;
+  const w = 120;
+  const h = 28;
+  const min = Math.min(...points.map((p) => p.s));
+  const max = Math.max(...points.map((p) => p.s));
+  const span = Math.max(max - min, 4);
+  const lo = min - (span - (max - min)) / 2;
+  const xy = points.map((p, i) => `${((i / (points.length - 1)) * w).toFixed(1)},${(h - 2 - ((p.s - lo) / span) * (h - 4)).toFixed(1)}`).join(" ");
+  const last = points[points.length - 1];
+  return (
+    <span className="row gap-sm small dim disc-spark" data-testid="disc-spark">
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Discipline Score over the last ${points.length} market days: from ${points[0]?.s} to ${last?.s}`}>
+        <polyline points={xy} fill="none" stroke={disciplineColor(last?.s ?? 0)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      {points.length} days
+    </span>
+  );
+}
+
+/** "Today: 60 → 57 · NVDA rose to 26% of your portfolio, above the 25% sizing guide." */
+function useTodayLine(result: DisciplineScore | null) {
+  const { state, market } = useApp();
+  const hasQuotes = market.quotes.length > 0;
+  return useMemo(() => {
+    if (!result || !state || !hasQuotes) return { line: null, spark: [] as { d: string; s: number }[] };
+    // eslint-disable-next-line react-hooks/purity -- "today" is relative to now by design
+    const today = marketToday(Date.now());
+    const days = scoreDaysOf(state);
+    return { line: todayLine(days, today, result), spark: sparkPoints(days, today, result.score) };
+  }, [result, state, hasQuotes]);
+}
+
 /** Prominent Discipline Score card. `compact` (Home) links to the full breakdown on Insights. */
 export function DisciplineCard({ compact }: { compact?: boolean }) {
   const result = useDiscipline();
   const why = useDisciplineWhy(result);
+  const { line, spark } = useTodayLine(result);
+  const [view, setView] = useState<"parts" | "stock">("parts");
+  useEffect(() => {
+    // Home's "By stock" link lands here with #by-stock.
+    if (compact || typeof window === "undefined" || window.location.hash !== "#by-stock") return;
+    const t = window.setTimeout(() => {
+      setView("stock");
+      document.getElementById("by-stock")?.scrollIntoView({ block: "start" });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [compact]);
   if (!result) return null;
   const weak = weakestPart(result);
+  const gauge = <Gauge score={result.score} />;
   return (
+    <div id={compact ? undefined : "by-stock"} className="disc-anchor">
     <Panel strong className="holo stack gap-md">
       <div className="row between wrap gap-sm">
         <strong className="row gap-sm">
@@ -132,17 +309,49 @@ export function DisciplineCard({ compact }: { compact?: boolean }) {
         </strong>
         <span className="pill pill-primary">{result.grade}</span>
       </div>
+      {line ? (
+        <span className="small" role="status" data-testid="disc-today">
+          <strong>
+            {line.label}: {line.from} → {line.to}
+          </strong>
+          {line.reason ? <span className="muted"> · {line.reason}</span> : null}
+        </span>
+      ) : null}
       {why ? (
         <span className="small muted" role="status">
           {why}
         </span>
       ) : null}
+      <ScoreSpark points={spark} />
+      {!compact ? (
+        <div className="segmented segmented-sm" role="group" aria-label="Breakdown view">
+          {(["parts", "stock"] as const).map((v) => (
+            <button key={v} type="button" className={view === v ? "active" : ""} aria-pressed={view === v} data-testid={`disc-view-${v}`} onClick={() => setView(v)}>
+              {v === "parts" ? "By part" : "By stock"}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="row wrap gap-lg" style={{ alignItems: "center" }}>
-        <Gauge score={result.score} />
+        {compact ? (
+          <Link href="/app/insights#by-stock" className="gauge-link" aria-label={`${DISCIPLINE_NAME} ${result.score}: see it by stock`} data-testid="disc-gauge-link">
+            {gauge}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="gauge-link"
+            onClick={() => setView((v) => (v === "parts" ? "stock" : "parts"))}
+            aria-label={view === "parts" ? "Show the score by stock" : "Show the score by part"}
+            data-testid="disc-gauge-toggle"
+          >
+            {gauge}
+          </button>
+        )}
         {compact ? (
           <div className="stack gap-sm grow" style={{ minWidth: 220 }}>
             <span className="muted">
-              A process score, not a profit score: theses, sizing, diversification, biases avoided and risk tools.
+              A process score, not a profit score: theses, sizing, diversification, biases avoided and risk tools. It moves with the market when position sizes change.
             </span>
             {weak ? (
               <span className="small">
@@ -151,20 +360,28 @@ export function DisciplineCard({ compact }: { compact?: boolean }) {
             ) : (
               <span className="small gain">Every part is at or near full marks. Keep it up.</span>
             )}
-            <Link href="/app/insights" className="btn btn-sm" style={{ width: "fit-content" }}>
-              See breakdown <ArrowRight size={15} />
-            </Link>
+            <div className="row wrap gap-sm">
+              <Link href="/app/insights" className="btn btn-sm" style={{ width: "fit-content" }}>
+                See breakdown <ArrowRight size={15} />
+              </Link>
+              <Link href="/app/insights#by-stock" className="btn btn-sm" style={{ width: "fit-content" }}>
+                By stock
+              </Link>
+            </div>
           </div>
+        ) : view === "stock" ? (
+          <ByStock result={result} />
         ) : (
           <Parts result={result} />
         )}
       </div>
-      {!compact && weak ? (
+      {!compact && weak && view === "parts" ? (
         <span className="small muted">
           <strong>Most room to grow:</strong> {weak.label}. {weak.tip}
         </span>
       ) : null}
     </Panel>
+    </div>
   );
 }
 
@@ -193,5 +410,21 @@ export function DisciplineWatcher() {
       // Store not ready; try on the next change.
     }
   }, [hasQuotes, score, stored, actions]);
+  // Dec 29, 2026: one snapshot per market day (the first at once, a changed score at most every 30 min).
+  useEffect(() => {
+    if (!hasQuotes || !result || !state) return;
+    const now = Date.now();
+    const day = scoreDayFrom(result, marketToday(now));
+    if (!shouldSaveScoreDay(scoreDaysOf(state), day, lastScoreDaySave, now)) return;
+    try {
+      actions.recordScoreDay(day);
+      lastScoreDaySave = now;
+    } catch {
+      // Store not ready; try on the next change.
+    }
+  }, [hasQuotes, result, state, actions]);
   return null;
 }
+
+/** When this tab last saved a score snapshot (throttles re-saves on price refreshes). */
+let lastScoreDaySave = 0;

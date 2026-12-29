@@ -49,6 +49,7 @@ import { formatCurrency, formatNumber, formatPercent } from "./format";
 import { processMarketTick, type TickResult } from "./market-tick";
 import { portfolioSymbols, summarizePortfolio, type PortfolioSummary } from "./portfolio";
 import * as mutations from "./storage";
+import type { ScoreDay } from "./discipline-days";
 import { createInitialState, LEGACY_STORAGE_KEYS, parseStoredState, readSavedState, recoverSavedState, serializeState, STORAGE_KEY } from "./storage";
 import {
   AppStateSchema,
@@ -950,6 +951,8 @@ export type AppApi = {
     /** v8: realistic-mode switch and amounts; throws (plain reason) while in a friend league. */
     updateRealistic: (patch: Partial<Pick<Settings, "realisticMode" | "commission" | "slippagePct">>) => void;
     recordDisciplineMilestone: (milestone: number) => void;
+    /** Dec 29, 2026: save today's Discipline Score snapshot (achievements.scoreDays). */
+    recordScoreDay: (day: ScoreDay) => void;
     /** Hide the sample starter portfolio banner (keep the sample). */
     dismissStarter: () => void;
     /** Hide the one-time "Realistic mode is on" tip on the Trade page for good. */
@@ -1335,6 +1338,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       dismissRealisticTip: () => mutate((s) => mutations.dismissRealisticTip(s)),
       checkIn: (input) => mutate((s) => mutations.recordCheckIn(s, input)),
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),
+      recordScoreDay: (day) => mutate((s) => mutations.recordScoreDay(s, day)),
       dismissStarter: () => mutate((s) => mutations.dismissStarterNotice(s)),
       startFresh: (cash) => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);

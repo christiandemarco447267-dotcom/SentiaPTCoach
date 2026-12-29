@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Pencil, Ruler, Share2, ShoppingBasket, X } from "lucide-react";
 import { previewTradeBiases } from "@/lib/biases";
 import { MOOD_INFO } from "@/lib/moods";
@@ -196,6 +196,21 @@ export function TradeView() {
   const [basketReview, setBasketReview] = useState(false);
   const [basketResults, setBasketResults] = useState<LineResult[] | null>(null);
   useQuoteWatch(basket.map((l) => l.symbol));
+
+  // Dec 29, 2026: Add to basket clears the quantity, which removes the estimate, nudges and the
+  // Discipline preview above the buttons (~100 px) and adds the "Added …" notice, so the page jumped.
+  // Keep the Add to basket button where it was on screen: measure it before the change, scroll by the
+  // difference right after the re-render (before paint).
+  const keepAddButtonAt = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const before = keepAddButtonAt.current;
+    if (before === null) return;
+    keepAddButtonAt.current = null;
+    const el = document.getElementById("basket-add");
+    if (!el) return;
+    const delta = el.getBoundingClientRect().top - before;
+    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+  });
 
   if (!ready || !state) return <Loading header={false} variant="trade" />;
 
@@ -417,6 +432,8 @@ export function TradeView() {
   /** Put a line in the basket and tell the user (the form keeps its symbol so another size or side is quick). */
   const pushToBasket = (line: BasketLine) => {
     try {
+      const addBtn = document.getElementById("basket-add");
+      keepAddButtonAt.current = addBtn ? addBtn.getBoundingClientRect().top : null;
       setBasket((cur) => addLine(cur, line));
       setNotice(addedNotice({ symbol: line.symbol, side: line.side, shares: formatNumber(line.shares), count: Math.min(basket.length + 1, BASKET_MAX_LINES), max: BASKET_MAX_LINES, plan: Boolean(line.plan) }));
       clearQty();

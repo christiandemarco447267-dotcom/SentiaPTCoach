@@ -8,7 +8,7 @@ import { useApp } from "@/lib/store";
 import { BiasRadarPanel, MoodPanel } from "./bias-mood";
 import { DisciplineCard } from "./discipline-card";
 import { TrimCard } from "./trim-card";
-import { Loading, Panel, PageHeader } from "./ui";
+import { PageLoading, Panel, PageHeader } from "./ui";
 
 const TONE_ICON: Record<InsightTone, React.ReactNode> = {
   good: <CheckCircle2 size={18} />,
@@ -22,15 +22,18 @@ const TONE_CLASS: Record<InsightTone, string> = {
   info: "",
 };
 
+/** Same for everyone: part of the static HTML with the title (drawn before the workspace loads). */
+const INSIGHTS_SUBTITLE = "Portfolio-aware coaching to keep your process on track.";
+
 export function InsightsView() {
   const { ready, state, summary } = useApp();
   const insights = useMemo(() => (state && summary ? buildInsights(state, summary) : []), [state, summary]);
 
-  if (!ready || !state || !summary) return <Loading />;
+  if (!ready || !state || !summary) return <PageLoading title="Insights" subtitle={INSIGHTS_SUBTITLE} variant="insights" />;
 
   return (
     <div className="stack gap-lg animate-in">
-      <PageHeader title="Insights" subtitle="Portfolio-aware coaching to keep your process on track." />
+      <PageHeader title="Insights" subtitle={INSIGHTS_SUBTITLE} />
 
       <TrimCard />
       <DisciplineCard />

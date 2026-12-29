@@ -197,7 +197,7 @@ export function TradeView() {
   const [basketResults, setBasketResults] = useState<LineResult[] | null>(null);
   useQuoteWatch(basket.map((l) => l.symbol));
 
-  if (!ready || !state) return <Loading header={false} />;
+  if (!ready || !state) return <Loading header={false} variant="trade" />;
 
   // Base and Elite: the guided pre-trade checklist and the post-trade review prompt.
   const checklistOn = state.settings.preTradeChecklist && can("tradeChecklist");

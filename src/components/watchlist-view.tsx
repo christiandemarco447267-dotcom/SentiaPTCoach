@@ -10,7 +10,7 @@ import { quoteMap } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import type { PriceAlert } from "@/lib/types";
 import { isTradableSymbol, normalizeSymbol, parseAmount } from "@/lib/validation";
-import { DemoPricesBadge, EmptyState, Loading, PageHeader, Panel, QuoteBadge, Sparkline, StarButton } from "./ui";
+import { DemoPricesBadge, EmptyState, PageLoading, PageHeader, Panel, QuoteBadge, Sparkline, StarButton } from "./ui";
 import { AlertsHelpPanel, NotificationToggle } from "./settings-extras";
 import { SymbolSearch } from "./symbol-search";
 import { usePlan } from "@/lib/use-plan";
@@ -122,6 +122,9 @@ function focusFirstAlertButton() {
   btn.focus({ preventScroll: true });
 }
 
+/** Same for everyone: part of the static HTML with the title (drawn before the workspace loads). */
+const WATCHLIST_SUBTITLE = "Tickers you're following, with one-time price alerts.";
+
 export function WatchlistView() {
   const { ready, state, quotes, actions } = useApp();
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
@@ -154,7 +157,7 @@ export function WatchlistView() {
     }, 50);
   }, [ready, state, actions]);
 
-  if (!ready || !state) return <Loading />;
+  if (!ready || !state) return <PageLoading title="Watchlist" subtitle={WATCHLIST_SUBTITLE} variant="watchlist" />;
 
   const active = state.alerts.filter((a) => a.status === "active");
   // Watchlist trading (Dec 28, 2026): Sell shows only for tickers held.
@@ -185,7 +188,7 @@ export function WatchlistView() {
     <div className="stack gap-lg animate-in">
       <PageHeader
         title="Watchlist"
-        subtitle="Tickers you're following, with one-time price alerts."
+        subtitle={WATCHLIST_SUBTITLE}
         action={
           <span className="row wrap gap-sm">
             <DemoPricesBadge />

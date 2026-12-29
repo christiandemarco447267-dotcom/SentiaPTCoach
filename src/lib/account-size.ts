@@ -1,6 +1,7 @@
 // Starting account size (Dec 25, 2026): the total a practice account starts with, picked at sign-up
 // and changeable later from Settings (which archives the current run). Pure and framework-free;
 // the seeding itself lives in storage.ts (createInitialState) and the archive in past-runs.ts.
+import { DISCIPLINE_RULES } from "./discipline";
 import { LIMITS } from "./validation";
 
 /** The sizes offered as one-tap choices (whole dollars). */
@@ -44,21 +45,55 @@ export function accountSizeLong(value: number): string {
   return `$${Math.round(value).toLocaleString("en-US")}`;
 }
 
-/** Sample starter positions as a share of the account (the rest stays cash), at fixed demo prices. */
+/**
+ * Sample starter positions as a share of the account (the rest stays cash). `avgCost` is the price
+ * used when the device has no saved real price yet (Dec 29, 2026 closes; was 2024 demo prices).
+ * Since Dec 29, 2026 VTI is 20% (was 25%) so no starter position starts over the Discipline Score
+ * sizing guide; the freed 5% stays cash (about 35% invested, 65% cash).
+ */
 export const STARTER_WEIGHTS = [
-  { symbol: "VTI", weight: 0.25, avgCost: 245.5 },
-  { symbol: "VXUS", weight: 0.08, avgCost: 58.2 },
-  { symbol: "BND", weight: 0.07, avgCost: 72.1 },
+  { symbol: "VTI", weight: 0.2, avgCost: 362.76 },
+  { symbol: "VXUS", weight: 0.08, avgCost: 77.97 },
+  { symbol: "BND", weight: 0.07, avgCost: 70.66 },
 ] as const;
 
 export type StarterSymbol = (typeof STARTER_WEIGHTS)[number]["symbol"];
 
+/** The most any one starter position may be of the account at the price it is bought at (the sizing guide). */
+export const STARTER_MAX_POSITION_SHARE = DISCIPLINE_RULES.maxPositionPct / 100;
+
+/** Prices to buy the starter funds at (e.g. the device's last real quotes); missing or invalid ones use `avgCost`. */
+export type StarterPrices = Partial<Record<string, number>>;
+
+/** The starter funds' prices from a list of real quotes (e.g. the device's saved last prices). */
+export function starterPricesFromQuotes(quotes: readonly { symbol: string; price: number }[]): StarterPrices {
+  const out: StarterPrices = {};
+  for (const w of STARTER_WEIGHTS) {
+    const q = quotes.find((x) => x.symbol === w.symbol);
+    if (q && Number.isFinite(q.price) && q.price > 0) out[w.symbol] = q.price;
+  }
+  return out;
+}
+
+function starterPrice(fallback: number, price: number | undefined): number {
+  return typeof price === "number" && Number.isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : fallback;
+}
+
 /**
- * Whole-share starter positions for an account of `size`. Empty (cash only) when any of the three
- * can't be bought as at least one whole share, so a small account never gets a lopsided sample.
+ * Whole-share starter positions for an account of `size`, bought at `prices` when given (else the
+ * fixed prices above). Shares are rounded down, so no position is over its weight or the sizing
+ * guide at the buy price. Empty (cash only) when any of the three can't be bought as at least one
+ * whole share, so a small account never gets a lopsided sample.
  */
-export function starterPositions(size: number): { symbol: StarterSymbol; shares: number; avgCost: number }[] {
+export function starterPositions(size: number, prices: StarterPrices = {}): { symbol: StarterSymbol; shares: number; avgCost: number }[] {
   if (!Number.isFinite(size) || size <= 0) return [];
-  const out = STARTER_WEIGHTS.map((w) => ({ symbol: w.symbol, shares: Math.floor((size * w.weight) / w.avgCost), avgCost: w.avgCost }));
+  const out = STARTER_WEIGHTS.map((w) => {
+    const avgCost = starterPrice(w.avgCost, prices[w.symbol]);
+    const budget = size * Math.min(w.weight, STARTER_MAX_POSITION_SHARE);
+    let shares = Math.floor(budget / avgCost);
+    // Float guard: never let rounding put a position a cent over its budget.
+    while (shares > 0 && shares * avgCost > budget + 1e-9) shares -= 1;
+    return { symbol: w.symbol, shares, avgCost };
+  });
   return out.every((p) => p.shares >= 1) ? out : [];
 }

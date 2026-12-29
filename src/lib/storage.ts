@@ -23,7 +23,7 @@ import {
 import { isTradableSymbol, LIMITS } from "./validation";
 import { cleanPicks } from "./multi-pick";
 import { emptyHistory, rollActivity } from "./ledger";
-import { DEFAULT_ACCOUNT_SIZE, starterPositions, type StarterSymbol } from "./account-size";
+import { DEFAULT_ACCOUNT_SIZE, starterPositions, type StarterPrices, type StarterSymbol } from "./account-size";
 
 export const STORAGE_KEY = "sentia.state.v2";
 // Older keys read as a fallback so data from before the rebrand isn't lost.
@@ -56,14 +56,16 @@ export function newId(): string {
 
 /**
  * A new practice account of `size` dollars in total (Dec 25, 2026: the user picks it; default
- * $50,000). With `starter` (default) about 40% of it starts in three sample funds bought as whole
- * shares and the rest is cash; a size too small for whole shares of all three starts as cash only.
+ * $50,000). With `starter` (default) about 35% of it starts in three sample funds bought as whole
+ * shares (VTI 20%, VXUS 8%, BND 7%, rounded down; at `prices` when given, e.g. the device's last real
+ * quotes, else fixed prices) and the rest is cash; a size too small for whole shares of all three
+ * starts as cash only.
  * The opening deposit is exactly `size`, so cash + positions at cost always equal the chosen size.
  */
-export function createInitialState(size: number = DEFAULT_ACCOUNT_SIZE, options: { starter?: boolean } = {}): AppState {
+export function createInitialState(size: number = DEFAULT_ACCOUNT_SIZE, options: { starter?: boolean; prices?: StarterPrices } = {}): AppState {
   const created = nowIso();
   const total = Number.isFinite(size) && size > 0 ? Math.min(Math.round(size), LIMITS.maxMoney) : DEFAULT_ACCOUNT_SIZE;
-  const seedHoldings = options.starter === false ? [] : starterPositions(total);
+  const seedHoldings = options.starter === false ? [] : starterPositions(total, options.prices);
   // A starter thesis for each seeded holding so the demo shows the linkage
   // (and the "thesis coverage" insight) working out of the box.
   const seedTheses: Record<StarterSymbol, Pick<Thesis, "title" | "rationale" | "risks" | "conviction">> = {

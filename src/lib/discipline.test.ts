@@ -80,8 +80,8 @@ test("sizing detail says how many positions are over the cap in plain words", ()
   let s = createInitialState();
   s = buy(s, { symbol: "TSLA", shares: 100, price: 240 });
   const detail = score(s).parts.find((p) => p.key === "sizing")?.detail ?? "";
-  // The demo's VTI sample (about 25% at demo prices) is also over the 20% guide (Dec 29, 2026).
-  assert.match(detail, /2 positions are over 20% of your portfolio\.$/);
+  // Only TSLA: the demo's VTI sample starts at or under the 20% guide (VTI 20% since Dec 29, 2026).
+  assert.match(detail, /1 position is over 20% of your portfolio\.$/);
   assert.doesNotMatch(detail, /above 20%\)/);
 });
 

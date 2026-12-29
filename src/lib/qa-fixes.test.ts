@@ -46,7 +46,7 @@ test("a market buy or sell at $0 is rejected (no free shares)", () => {
 test("trade errors show formatted currency, not raw decimals", () => {
   const s = createInitialState();
   assert.throws(() => computeBuy(s, { symbol: "NVDA", shares: 100000, price: 120 }, "now", idGen), /costs \$12,000,000\.00 but only \$[\d,]+\.\d\d/);
-  assert.throws(() => computeSell(s, { symbol: "VTI", shares: 1000, price: 100 }, "now"), /You only hold 50 VTI, so you can't sell 1,000\./);
+  assert.throws(() => computeSell(s, { symbol: "VTI", shares: 1000, price: 100 }, "now"), /You only hold 27 VTI, so you can't sell 1,000\./);
 });
 
 test("the simulated feed quotes every held symbol, even past the 20-symbol network cap", () => {
@@ -95,14 +95,14 @@ test("thesis coverage lists every unlinked holding (or says how many more) with 
 
 test("Ask Sentia answers return, single-holding and advice questions", () => {
   const s = createInitialState();
-  const summary = summarizePortfolio(s, [q("VTI", 250), q("VXUS", 60), q("BND", 72), q("SPY", 500)]);
+  const summary = summarizePortfolio(s, [q("VTI", 370), q("VXUS", 80), q("BND", 71), q("SPY", 500)]);
   assert.equal(detectIntent("What is my total return?"), "benchmark");
   assert.equal(detectIntent("How am I doing?"), "benchmark");
   assert.equal(detectIntent("Should I buy NVDA?"), "advice");
   assert.equal(detectIntent("What should I review this week?"), "review");
   const pos = ruleBasedAnswer("how many shares of VTI do I own", { state: s, summary });
   assert.equal(pos.intent, "position");
-  assert.match(pos.text, /You hold 50 VTI/);
+  assert.match(pos.text, /You hold 27 VTI/);
   const advice = ruleBasedAnswer("should I sell VTI?", { state: s, summary });
   assert.equal(advice.intent, "advice");
   assert.match(advice.text, /can't tell you what to buy or sell/);

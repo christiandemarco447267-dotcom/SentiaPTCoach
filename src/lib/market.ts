@@ -4,13 +4,14 @@ import { normalizeSymbol } from "./validation";
 
 export type UniverseEntry = { symbol: string; name: string; base: number };
 
-// A small, stable demo universe. `base` seeds deterministic demo pricing.
+// A small, stable demo universe. `base` seeds deterministic demo pricing. VTI/VXUS/BND match the
+// starter funds' fallback buy prices (Dec 29, 2026 closes) so the demo starter doesn't open at a big loss.
 export const DEMO_UNIVERSE: UniverseEntry[] = [
-  { symbol: "VTI", name: "Vanguard Total Stock Market ETF", base: 246 },
+  { symbol: "VTI", name: "Vanguard Total Stock Market ETF", base: 363 },
   { symbol: "SPY", name: "SPDR S&P 500 ETF Trust", base: 492 },
   { symbol: "VOO", name: "Vanguard S&P 500 ETF", base: 452 },
-  { symbol: "VXUS", name: "Vanguard Total International Stock ETF", base: 59 },
-  { symbol: "BND", name: "Vanguard Total Bond Market ETF", base: 72 },
+  { symbol: "VXUS", name: "Vanguard Total International Stock ETF", base: 78 },
+  { symbol: "BND", name: "Vanguard Total Bond Market ETF", base: 71 },
   { symbol: "AAPL", name: "Apple Inc.", base: 214 },
   { symbol: "MSFT", name: "Microsoft Corporation", base: 438 },
   { symbol: "GOOGL", name: "Alphabet Inc.", base: 178 },

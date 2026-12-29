@@ -295,10 +295,10 @@ test("CSV export quotes properly and neutralises spreadsheet formulas", () => {
   assert.ok(csv.includes("'=cmd|calc"));
   assert.ok(csv.includes('"line1\nline2"'));
   assert.ok(lines.some((l) => l.includes(",sell,AAPL,1,210,210,10,") && l.includes(",4,ok,")));
-  const h = holdingsCsv(summarizePortfolio(s, [q("VTI", 250)]));
+  const h = holdingsCsv(summarizePortfolio(s, [q("VTI", 370)]));
   assert.ok(must(h.split("\r\n")[0]).startsWith("symbol,name,shares"));
   assert.ok(h.includes("CASH,Cash"));
-  assert.ok(h.includes("VTI,Vanguard Total Stock Market ETF,50,245.5,250,12500"));
+  assert.ok(h.includes("VTI,Vanguard Total Stock Market ETF,27,362.76,370,9990"));
 });
 
 // ---- theme, push helpers, Pages config, service worker -------------------------------------

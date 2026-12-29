@@ -92,13 +92,13 @@ test("stress test saves on the thesis and can create/remove a linked price alert
 
 test("share-card data: result %, hold length, thesis title", () => {
   let s = createInitialState();
-  s = sell(s, { symbol: "VTI", shares: 2, price: 270.05 });
+  s = sell(s, { symbol: "VTI", shares: 2, price: 399.04 }); // starter VTI cost $362.76
   const tx = must(s.transactions[s.transactions.length - 1]);
   const card = tradeCardData(s, tx.id)!;
   assert.equal(card.symbol, "VTI");
   assert.equal(card.thesisTitle, "Own the entire US market");
   assert.equal(card.resultPct.toFixed(1), "10.0");
-  assert.equal(card.resultDollars, 49.1);
+  assert.equal(card.resultDollars, 72.56);
   assert.equal(tradeCardData(s, must(s.transactions[0]).id), null);
   assert.equal(holdLabel(3 * 3_600_000), "3 hours");
   assert.equal(holdLabel(5 * 86_400_000), "5 days");

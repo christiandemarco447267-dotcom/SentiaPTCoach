@@ -16,7 +16,7 @@ export default function TradePage() {
   return (
     <div className="stack gap-lg animate-in">
       <PageHeader title="Trade" subtitle={TRADE_SUBTITLE} />
-      <Suspense fallback={<Loading header={false} />}>
+      <Suspense fallback={<Loading header={false} variant="trade" />}>
         <TradeView />
       </Suspense>
     </div>

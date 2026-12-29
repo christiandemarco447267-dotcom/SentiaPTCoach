@@ -10,10 +10,10 @@ import type { Quote } from "@/lib/types";
 import { holdToasts, useApp } from "@/lib/store";
 import { useDialogOpen } from "@/lib/dialog-open";
 
-export function Loading({ label, header = true }: { label?: string; header?: boolean }) {
+export function Loading({ label, header = true, variant }: { label?: string; header?: boolean; variant?: SkeletonVariant }) {
   // Without a label this is the workspace placeholder: a page-shaped shimmer so nothing jumps when data arrives.
   // header={false}: the page already shows its real title (prerendered), so only the body shimmers.
-  if (!label) return <PageSkeleton header={header} />;
+  if (!label) return <PageSkeleton header={header} variant={variant} />;
   return (
     <div className="loading-block" role="status" aria-live="polite">
       <span className="spinner" aria-hidden="true" />
@@ -64,8 +64,130 @@ export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
+/**
+ * Page-shaped body placeholders (Dec 29, 2026 first-load pass). Part of the static HTML, so a phone
+ * draws the frosted panels before any script runs; each one roughly matches the panels its page
+ * draws once the workspace loads, so the swap doesn't jump. Plain markup only (no hooks, nothing
+ * device-specific), so the client's first render matches the HTML exactly.
+ */
+export type SkeletonVariant = "default" | "trade" | "portfolio" | "watchlist" | "insights";
+
+function StatSkeleton() {
+  return (
+    <div className="panel stack gap-sm">
+      <Skeleton className="skeleton-text" style={{ width: 90 }} />
+      <Skeleton style={{ width: "min(160px, 60%)", height: 28 }} />
+    </div>
+  );
+}
+
+function SkeletonBody({ variant }: { variant: SkeletonVariant }) {
+  if (variant === "trade") {
+    // The order ticket: tip strip, Buy/Sell + cash, order type, Symbol / Shares / Price, main button.
+    return (
+      <div className="stack gap-lg">
+        <div className="panel">
+          <Skeleton className="skeleton-text" style={{ width: "85%" }} />
+          <Skeleton className="skeleton-text" style={{ width: "55%" }} />
+        </div>
+        <div className="panel panel-strong stack gap-md">
+          <span className="row gap-sm">
+            <Skeleton style={{ width: 72, height: 36 }} />
+            <Skeleton style={{ width: 72, height: 36 }} />
+            <span className="grow" />
+            <Skeleton style={{ width: 110, height: 28 }} />
+          </span>
+          <Skeleton style={{ width: "100%", height: 40 }} />
+          <Skeleton className="skeleton-text" style={{ width: "70%" }} />
+          <Skeleton className="skeleton-text" style={{ width: 60 }} />
+          <Skeleton style={{ width: "100%", height: 44 }} />
+          <Skeleton className="skeleton-text" style={{ width: 60 }} />
+          <Skeleton style={{ width: "100%", height: 44 }} />
+          <Skeleton style={{ width: "100%", height: 48 }} />
+        </div>
+      </div>
+    );
+  }
+  if (variant === "portfolio") {
+    return (
+      <>
+        <div className="grid grid-4">
+          <StatSkeleton />
+          <StatSkeleton />
+          <StatSkeleton />
+          <StatSkeleton />
+        </div>
+        <div className="panel">
+          <ChartSkeleton height={300} />
+        </div>
+        <div className="panel">
+          <RowsSkeleton rows={3} />
+        </div>
+      </>
+    );
+  }
+  if (variant === "watchlist") {
+    return (
+      <>
+        <div className="panel stack gap-sm">
+          <Skeleton className="skeleton-text" style={{ width: 160 }} />
+          <Skeleton className="skeleton-text" style={{ width: "85%" }} />
+          <Skeleton className="skeleton-text" style={{ width: "60%" }} />
+        </div>
+        <div className="panel stack gap-md">
+          <span className="row gap-sm">
+            <Skeleton style={{ width: "min(280px, 70%)", height: 44 }} />
+            <Skeleton style={{ width: 84, height: 36 }} />
+          </span>
+          <RowsSkeleton rows={4} />
+        </div>
+      </>
+    );
+  }
+  if (variant === "insights") {
+    return (
+      <>
+        <div className="panel stack gap-md">
+          <Skeleton className="skeleton-text" style={{ width: 140 }} />
+          <Skeleton style={{ width: 96, height: 48 }} />
+          <Skeleton style={{ width: "100%", height: 10 }} />
+          <Skeleton className="skeleton-text" style={{ width: "75%" }} />
+        </div>
+        <div className="panel stack gap-md">
+          <Skeleton className="skeleton-text" style={{ width: 120 }} />
+          <ChartSkeleton height={180} />
+        </div>
+        <div className="grid grid-2">
+          <div className="panel stack gap-sm">
+            <Skeleton style={{ width: 140, height: 26 }} />
+            <Skeleton className="skeleton-text" style={{ width: "90%" }} />
+            <Skeleton className="skeleton-text" style={{ width: "70%" }} />
+          </div>
+          <div className="panel stack gap-sm">
+            <Skeleton style={{ width: 140, height: 26 }} />
+            <Skeleton className="skeleton-text" style={{ width: "90%" }} />
+            <Skeleton className="skeleton-text" style={{ width: "70%" }} />
+          </div>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="panel stack gap-md">
+        <Skeleton className="skeleton-text" style={{ width: 140 }} />
+        <Skeleton style={{ width: "min(240px, 70%)", height: 40 }} />
+        <ChartSkeleton height={150} />
+      </div>
+      <div className="panel">
+        <RowsSkeleton rows={3} />
+      </div>
+    </>
+  );
+}
+
 /** Whole-page placeholder shown while the workspace hydrates from storage. */
-export function PageSkeleton({ header = true }: { header?: boolean }) {
+export function PageSkeleton({ header = true, variant = "default" }: { header?: boolean; variant?: SkeletonVariant }) {
   return (
     <div className="stack gap-lg" role="status" aria-live="polite">
       <span className="sr-only">Loading your workspace…</span>
@@ -75,14 +197,39 @@ export function PageSkeleton({ header = true }: { header?: boolean }) {
           <Skeleton style={{ width: "min(320px, 80%)", height: 32 }} />
         </div>
       ) : null}
-      <div className="panel stack gap-md">
-        <Skeleton className="skeleton-text" style={{ width: 140 }} />
-        <Skeleton style={{ width: "min(240px, 70%)", height: 40 }} />
-        <ChartSkeleton height={150} />
-      </div>
-      <div className="panel">
-        <RowsSkeleton rows={3} />
-      </div>
+      <SkeletonBody variant={variant} />
+    </div>
+  );
+}
+
+/**
+ * A page's loading state with its real title: the title and subtitle are the same for everyone, so
+ * they are in the static HTML (a phone's first paint and LCP element) instead of waiting for the
+ * workspace. Same wrapper and header position as the loaded page, so React keeps those nodes.
+ */
+export function PageLoading({
+  title,
+  subtitle,
+  variant,
+  actionWidths,
+}: {
+  title: string;
+  subtitle?: string;
+  variant?: SkeletonVariant;
+  /** Widths of the header's buttons once loaded: holds their row so the page below doesn't move. */
+  actionWidths?: number[];
+}) {
+  const action = actionWidths?.length ? (
+    <span className="row wrap gap-sm" aria-hidden="true">
+      {actionWidths.map((width, i) => (
+        <Skeleton key={i} style={{ width, height: 44, borderRadius: 999 }} />
+      ))}
+    </span>
+  ) : undefined;
+  return (
+    <div className="stack gap-lg animate-in">
+      <PageHeader title={title} subtitle={subtitle} action={action} />
+      <Loading header={false} variant={variant} />
     </div>
   );
 }

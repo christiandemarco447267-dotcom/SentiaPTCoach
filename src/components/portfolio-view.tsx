@@ -10,7 +10,7 @@ import { CsvExport } from "./settings-extras";
 import { StarterBanner } from "./starter-banner";
 import { PlanGate, UpgradeCard } from "./plan-gate";
 import { RiskDeepDivePanel } from "./risk-deep-dive";
-import { ChartSkeleton, EmptyState, Loading, Panel, PageHeader, Sparkline, Stat } from "./ui";
+import { ChartSkeleton, EmptyState, PageLoading, Panel, PageHeader, Sparkline, Stat } from "./ui";
 
 const BenchmarkPanel = dynamic(() => import("./benchmark-chart").then((m) => m.BenchmarkPanel), {
   ssr: false,
@@ -21,9 +21,12 @@ const BenchmarkPanel = dynamic(() => import("./benchmark-chart").then((m) => m.B
   ),
 });
 
+/** Same for everyone: part of the static HTML with the title (drawn before the workspace loads). */
+const PORTFOLIO_SUBTITLE = "Your simulated positions, valued with the latest quotes.";
+
 export function PortfolioView() {
   const { ready, state, summary, actions } = useApp();
-  if (!ready || !state || !summary) return <Loading />;
+  if (!ready || !state || !summary) return <PageLoading title="Portfolio" subtitle={PORTFOLIO_SUBTITLE} variant="portfolio" actionWidths={[188, 104]} />;
 
   const realized = realizedPnl(state);
 
@@ -31,7 +34,7 @@ export function PortfolioView() {
     <div className="stack gap-lg animate-in">
       <PageHeader
         title="Portfolio"
-        subtitle="Your simulated positions, valued with the latest quotes."
+        subtitle={PORTFOLIO_SUBTITLE}
         action={
           <span className="row wrap gap-sm">
             <CsvExport compact />

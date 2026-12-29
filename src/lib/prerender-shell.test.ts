@@ -39,3 +39,31 @@ test("Dashboard header renders before the workspace loads, with nothing device-s
   assert.match(beforeLoaded, /loaded \? greeting\(\) :/);
   assert.match(home, /if \(!loaded\) \{\s*return \(\s*<div className="stack gap-lg animate-in">\s*\{header\}/);
 });
+
+// Dec 29, 2026 first-load pass: Portfolio, Watchlist and Insights draw their real title and a
+// page-shaped frosted skeleton in the static HTML too (they used to show only a generic shimmer).
+for (const [file, title, constName] of [
+  ["portfolio-view.tsx", "Portfolio", "PORTFOLIO_SUBTITLE"],
+  ["watchlist-view.tsx", "Watchlist", "WATCHLIST_SUBTITLE"],
+  ["insights-view.tsx", "Insights", "INSIGHTS_SUBTITLE"],
+] as const) {
+  test(`${title} loading state shows its prerendered title and the same subtitle as the loaded page`, () => {
+    const src = read("components", file);
+    assert.match(src, new RegExp(`return <PageLoading title="${title}" subtitle=\\{${constName}\\} variant="\\w+"`));
+    // The loaded page uses the same subtitle constant, so the header text never changes on load.
+    assert.match(src, new RegExp(`subtitle=\\{${constName}\\}`));
+    assert.doesNotMatch(src, /return <Loading \/>;/);
+  });
+}
+
+test("page skeletons are plain markup (no hooks or device reads, so hydration matches)", () => {
+  const ui = read("components", "ui.tsx");
+  const block = ui.slice(ui.indexOf("export type SkeletonVariant"), ui.indexOf("export function Panel("));
+  assert.ok(block.length > 200);
+  assert.doesNotMatch(block, /use(State|Effect|App|Memo|LayoutEffect)\(|window\.|localStorage|Date\(|Math\.random/);
+});
+
+test("Trade shows the order-ticket skeleton both before and while the workspace loads", () => {
+  assert.match(read("app", "app", "trade", "page.tsx"), /<Loading header=\{false\} variant="trade" \/>/);
+  assert.match(read("components", "trade-view.tsx"), /return <Loading header=\{false\} variant="trade" \/>;/);
+});

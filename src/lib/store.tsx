@@ -35,6 +35,7 @@ import { snapshotFeed } from "./benchmark";
 import * as alertOps from "./alerts";
 import * as orderOps from "./orders";
 import * as runOps from "./past-runs";
+import { starterPricesFromQuotes, type StarterPrices } from "./account-size";
 import * as tradeEditOps from "./trade-edit";
 import { realisticCosts, realisticSettingsPatch } from "./realistic";
 import { ACCOUNT_REFRESH_EVENT } from "./pull-refresh";
@@ -402,6 +403,15 @@ function loadGuestState(raw: string | null): AppState {
         },
   );
   return state;
+}
+
+/** Starter funds are bought at this device's last real prices when it has them (Dec 29, 2026). */
+function starterPricesFromCache(): StarterPrices {
+  try {
+    return starterPricesFromQuotes(loadQuoteCache()?.quotes ?? []);
+  } catch {
+    return {};
+  }
 }
 
 function installStorageListener() {
@@ -1320,7 +1330,8 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       reset: () => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
         markUrgent();
-        setCurrent(noteReset(current ? runOps.resetWorkspace(current) : mutations.createInitialState(), "reset"));
+        const prices = starterPricesFromCache();
+        setCurrent(noteReset(current ? runOps.resetWorkspace(current, prices) : mutations.createInitialState(undefined, { prices }), "reset"));
       },
       importJson: (raw) => {
         const next = noteReset(mutations.importStateJson(raw), "import");
@@ -1344,10 +1355,10 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
         mutate((s) => mutations.startFresh(s, cash ?? mutations.freshStartCash(s)));
       },
-      chooseStartingSize: (size) => replaceRun((s) => runOps.chooseStartingSize(s, size)),
+      chooseStartingSize: (size) => replaceRun((s) => runOps.chooseStartingSize(s, size, starterPricesFromCache())),
       changeAccountSize: (size, options) => {
         clearCoachHistory(browserHistoryStorage(), scopeRef.current);
-        replaceRun((s) => runOps.changeAccountSize(s, size, options));
+        replaceRun((s) => runOps.changeAccountSize(s, size, { prices: starterPricesFromCache(), ...options }));
       },
       setStressTest: (thesisId, input) => mutate((s) => stressOps.setStressTest(s, thesisId, input)),
       clearStressTest: (thesisId) => mutate((s) => stressOps.clearStressTest(s, thesisId)),

@@ -1,7 +1,7 @@
 // "Change account size" (Dec 25, 2026): start a new run at a new starting size while keeping the
 // current one as a past run (its trades, journal, theses, performance and report cards), so a
 // reset never deletes the user's history. Pure; unit-tested in account-size-dec25.test.ts.
-import { DEFAULT_ACCOUNT_SIZE, isValidAccountSize } from "./account-size";
+import { DEFAULT_ACCOUNT_SIZE, isValidAccountSize, type StarterPrices } from "./account-size";
 import { benchmarkStats, capSnapshots } from "./benchmark";
 import { realizedPnl, round2 } from "./portfolio";
 import { commit, createInitialState, isStarterTx, newId, nowIso, startingSizeOf } from "./storage";
@@ -75,6 +75,8 @@ export type ChangeSizeOptions = {
   starter?: boolean;
   /** Today's account value, to record on the past run. */
   endValue?: number | null;
+  /** Prices to buy the starter funds at (the device's last real quotes); fixed prices when missing. */
+  prices?: StarterPrices;
 };
 
 /**
@@ -86,7 +88,7 @@ export function changeAccountSize(state: AppState, size: number, options: Change
   if (!isValidAccountSize(size)) throw new Error("Choose a starting size from $1,000 to $1,000,000 in whole dollars.");
   const now = nowIso();
   const past = archiveRun(state, options.endValue ?? null, now);
-  const fresh = createInitialState(size, { starter: options.starter ?? false });
+  const fresh = createInitialState(size, { starter: options.starter ?? false, prices: options.prices });
   const pastRuns = [...state.pastRuns, past].slice(-LIMITS.maxPastRuns);
   return commit({
     ...fresh,
@@ -117,11 +119,11 @@ export function isUntouchedStart(state: AppState): boolean {
  * Sign-up: re-seed an untouched starting account at the size the user picked (no past run is kept,
  * since there is nothing of theirs to keep). An account with the user's own activity is left as is.
  */
-export function chooseStartingSize(state: AppState, size: number): AppState {
+export function chooseStartingSize(state: AppState, size: number, prices?: StarterPrices): AppState {
   if (!isValidAccountSize(size)) throw new Error("Choose a starting size from $1,000 to $1,000,000 in whole dollars.");
   if (!isUntouchedStart(state)) return state;
   if (startingSizeOf(state) === size && state.startingSize === size) return state;
-  const fresh = createInitialState(size);
+  const fresh = createInitialState(size, { prices });
   return commit({
     ...fresh,
     profileName: state.profileName,
@@ -149,8 +151,8 @@ export function runNumber(state: Pick<AppState, "pastRuns">, index?: number): nu
  * (not a fixed $50K). Past runs are kept; the current run itself is cleared (the confirm says so,
  * and points to Change account size to keep it as a past run).
  */
-export function resetWorkspace(state: Pick<AppState, "startingSize" | "transactions" | "pastRuns">): AppState {
+export function resetWorkspace(state: Pick<AppState, "startingSize" | "transactions" | "pastRuns">, prices?: StarterPrices): AppState {
   const size = startingSizeOf(state);
-  const fresh = createInitialState(size !== null && isValidAccountSize(size) ? size : DEFAULT_ACCOUNT_SIZE);
+  const fresh = createInitialState(size !== null && isValidAccountSize(size) ? size : DEFAULT_ACCOUNT_SIZE, { prices });
   return state.pastRuns.length ? commit({ ...fresh, pastRuns: state.pastRuns }) : fresh;
 }

@@ -184,7 +184,7 @@ function ProfileSetupDialog({
             {size !== null ? (
               <span className="small dim" aria-live="polite">
                 {starterPositions(size).length
-                  ? `You'll start with ${accountSizeLong(size)}: about 40% in three sample index funds (VTI, VXUS, BND) and the rest in cash.`
+                  ? `You'll start with ${accountSizeLong(size)}: about 35% in three sample index funds (20% VTI, 8% VXUS, 7% BND) and the rest in cash.`
                   : `You'll start with ${accountSizeLong(size)} in cash.`}
               </span>
             ) : null}

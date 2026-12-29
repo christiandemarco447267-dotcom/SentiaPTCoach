@@ -40,7 +40,7 @@ test("maxDrawdownPct and winRate", () => {
   let s = buy(createInitialState(), { symbol: "AAPL", shares: 10, price: 100 });
   s = sell(s, { symbol: "AAPL", shares: 5, price: 120 }); // win
   s = sell(s, { symbol: "AAPL", shares: 5, price: 90 }); // loss
-  s = sell(s, { symbol: "VTI", shares: 1, price: 300 }); // win
+  s = sell(s, { symbol: "VTI", shares: 1, price: 400 }); // win (starter VTI cost $362.76 since Dec 29, 2026)
   const wr = winRate(s.transactions);
   assert.equal(wr.closed, 3);
   assert.equal(wr.wins, 2);
@@ -63,14 +63,14 @@ test("benchmarkStats reports returns, outperformance and drawdown", () => {
 test("maybeRecordSnapshot needs SPY + every held quote, and respects the interval", () => {
   const start = createInitialState();
   const now = Date.now() + 1000;
-  const quotes = [q("SPY", 500), q("VTI", 250), q("VXUS", 60), q("BND", 72)];
-  assert.equal(maybeRecordSnapshot(start, [q("VTI", 250)], now), start, "no SPY quote → skip");
-  assert.equal(maybeRecordSnapshot(start, [q("SPY", 500), q("VTI", 250)], now), start, "missing held quote → skip");
+  const quotes = [q("SPY", 500), q("VTI", 370), q("VXUS", 80), q("BND", 71)];
+  assert.equal(maybeRecordSnapshot(start, [q("VTI", 370)], now), start, "no SPY quote → skip");
+  assert.equal(maybeRecordSnapshot(start, [q("SPY", 500), q("VTI", 370)], now), start, "missing held quote → skip");
 
   const first = maybeRecordSnapshot(start, quotes, now);
   assert.equal(first.snapshots.length, 1);
   assert.equal(must(first.snapshots[0]).spy, 500);
-  assert.equal(must(first.snapshots[0]).value, Math.round((start.cash + 50 * 250 + 68 * 60 + 48 * 72) * 100) / 100);
+  assert.equal(must(first.snapshots[0]).value, Math.round((start.cash + 27 * 370 + 51 * 80 + 49 * 71) * 100) / 100);
   assert.ok(AppStateSchema.safeParse(first).success);
 
   assert.equal(maybeRecordSnapshot(first, quotes, now + 60_000), first, "within the interval → skip");

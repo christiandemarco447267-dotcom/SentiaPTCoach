@@ -119,7 +119,7 @@ export function AccountSizePanel() {
         <label className="check-row small">
           <input type="checkbox" checked={starter && starterFits} disabled={!starterFits} onChange={(e) => setStarter(e.target.checked)} />
           <span>
-            Start with sample index funds (about 40% in VTI, VXUS and BND){!starterFits && size !== null ? " — not available at this size, so it starts as cash" : ""}.
+            Start with sample index funds (about 35%: 20% VTI, 8% VXUS, 7% BND){!starterFits && size !== null ? " — not available at this size, so it starts as cash" : ""}.
             Otherwise the whole amount starts as cash.
           </span>
         </label>

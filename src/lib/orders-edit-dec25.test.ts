@@ -64,11 +64,11 @@ test("edit uses the same checks as placing: cash for buys, shares held for sells
   assert.throws(() => editOrder(s, id, { shares: 1, triggerPrice: LIMITS.maxPrice + 1, type: "limit" }), /valid limit price/);
   assert.throws(() => editOrder(s, id, { shares: 1, triggerPrice: 10, type: "market" as never }), /Limit or Stop/);
   // Sells: can't ask for more shares than held.
-  const held = createInitialState(); // 50 VTI
-  const sellOrder = placeOrder(held, { symbol: "VTI", side: "sell", type: "stop", shares: 10, triggerPrice: 230 });
+  const held = createInitialState(); // 27 VTI (20% of $50,000 at $362.76, rounded down)
+  const sellOrder = placeOrder(held, { symbol: "VTI", side: "sell", type: "stop", shares: 10, triggerPrice: 330 });
   const sid = must(sellOrder.orders.at(-1)).id;
-  assert.throws(() => editOrder(sellOrder, sid, { shares: 51, triggerPrice: 230, type: "stop" }), /You only hold 50 VTI/);
-  const ok = editOrder(sellOrder, sid, { shares: 50, triggerPrice: 260, type: "limit" });
+  assert.throws(() => editOrder(sellOrder, sid, { shares: 28, triggerPrice: 330, type: "stop" }), /You only hold 27 VTI/);
+  const ok = editOrder(sellOrder, sid, { shares: 27, triggerPrice: 380, type: "limit" });
   assert.equal(must(ok.orders.find((o) => o.id === sid)).type, "limit");
   // A rejected edit changes nothing.
   assert.equal(s.orders.length, 1);

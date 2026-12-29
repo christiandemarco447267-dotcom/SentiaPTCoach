@@ -1,6 +1,7 @@
 import { nameForSymbol } from "./market";
 import { checkInsOf, withCheckIn } from "./check-in";
 import { scoreDaysOf, withScoreDay, type ScoreDay } from "./discipline-days";
+import { isScoreGoal, SCORE_GOAL_MAX, SCORE_GOAL_MIN } from "./score-goal";
 import { computeBuy, computeSell, round2, TradeError } from "./portfolio";
 import {
   AppState,
@@ -541,6 +542,14 @@ export function recordCheckIn(state: AppState, input: { date: string; followed: 
 export function recordScoreDay(state: AppState, day: ScoreDay): AppState {
   const scoreDays = withScoreDay(scoreDaysOf(state), day);
   return commit({ ...state, achievements: { ...state.achievements, scoreDays } });
+}
+
+/** Dec 29, 2026: set the Discipline Score goal (50–100), or clear it with null (goal off). */
+export function setScoreGoal(state: AppState, goal: number | null): AppState {
+  if (goal !== null && !isScoreGoal(goal)) throw new Error(`Pick a goal from ${SCORE_GOAL_MIN} to ${SCORE_GOAL_MAX}.`);
+  const { scoreGoal: _old, ...rest } = state.achievements;
+  void _old;
+  return commit({ ...state, achievements: goal === null ? rest : { ...rest, scoreGoal: goal } });
 }
 
 export function dismissStarterNotice(state: AppState): AppState {

@@ -2,8 +2,8 @@
 // in basket Review. Pure and cheap: it applies the typed trade(s) to a copy of the portfolio summary
 // at the prices shown and runs the same disciplineScore() the dashboard and leagues use.
 import { disciplineScore, DISCIPLINE_RULES, type DisciplineKey, type DisciplineScore, type StockRow } from "./discipline";
-import { formatPercent } from "./format";
-import type { HoldingValue, PortfolioSummary } from "./portfolio";
+import { formatCurrency, formatNumber, formatPercent } from "./format";
+import { round2, type HoldingValue, type PortfolioSummary } from "./portfolio";
 import type { AppState, PendingOrder, PriceAlert, Transaction } from "./types";
 import { normalizeSymbol } from "./validation";
 
@@ -18,7 +18,52 @@ export type HypoTrade = {
   /** The buy will carry a written plan (pre-trade checklist answered): not a FOMO / revenge flag. */
   planned?: boolean;
   dayChange?: number;
+  /**
+   * Dec 29, 2026 (over-cash fix): price per share the cash is charged at (after Realistic slippage)
+   * and the commission, so a market buy the cash can't pay for is caught. Default: `price`, no fee.
+   */
+  fill?: number;
+  fee?: number;
+  /** Caller's id for the trade (a basket line id), echoed back on a cash shortfall. */
+  ref?: string;
 };
+
+/** A market buy the cash (after the earlier lines) can't pay for. It is left out of the preview. */
+export type CashShort = {
+  symbol: string;
+  ref?: string;
+  /** Shares typed. */
+  shares: number;
+  /** What those shares would cost, incl. commission. */
+  cost: number;
+  /** Cash left when this buy's turn comes (sells first, then buys in order). */
+  cashLeft: number;
+  /** The most whole shares that cash pays for (same math as the Max button). */
+  maxShares: number;
+  /** What `maxShares` costs, incl. commission. */
+  maxCost: number;
+};
+
+/** Cash a buy of `shares` takes at `fill` + `fee` (the ledger's rounding). */
+export function buyCost(shares: number, fill: number, fee = 0): number {
+  return round2(shares * fill + (fee > 0 ? fee : 0));
+}
+
+/** The most whole shares `cash` pays for at `fill` + `fee` (same result as order-size maxShares()). */
+export function maxSharesFor(cash: number, fill: number, fee = 0): number {
+  if (!(cash > 0) || !(fill > 0) || !Number.isFinite(cash) || !Number.isFinite(fill)) return 0;
+  let n = Math.max(0, Math.floor((cash - Math.max(0, fee)) / fill));
+  while (n > 0 && buyCost(n, fill, fee) > cash + 1e-9) n -= 1;
+  while (buyCost(n + 1, fill, fee) <= cash + 1e-9) n += 1;
+  return n;
+}
+
+/** "max 12 shares" / "max $4,321.00 (12 shares)" for a cash shortfall. */
+export function cashShortText(s: CashShort, amountMode: boolean): string {
+  if (s.maxShares <= 0) return `Not enough cash for one share of ${s.symbol} (${formatCurrency(s.cashLeft)} cash${s.cashLeft > 0 ? " left" : ""})`;
+  const n = `${formatNumber(s.maxShares)} share${s.maxShares === 1 ? "" : "s"}`;
+  return amountMode ? `Not enough cash — max ${formatCurrency(s.maxCost)} (${n})` : `Not enough cash — max ${n}`;
+}
 
 export type DisciplinePreview = {
   before: number;
@@ -33,6 +78,8 @@ export type DisciplinePreview = {
   /** Which tools the hint asks for. */
   fix: { thesis: boolean; guard: boolean } | null;
   result: DisciplineScore;
+  /** Market buys the cash can't pay for (left out of `after`); the UI shows "Not enough cash" instead of a score. */
+  short: CashShort[];
 };
 
 const PREVIEW_ID = (i: number) => `00000000-0000-4000-8000-${String(900000000000 + i)}`;
@@ -45,7 +92,8 @@ export function applyHypothetical(
   trades: HypoTrade[],
   now: number,
   extra?: { thesisFor?: Set<string>; guardFor?: Set<string> },
-): { state: AppState; summary: PortfolioSummary } {
+): { state: AppState; summary: PortfolioSummary; short: CashShort[] } {
+  const short: CashShort[] = [];
   const holdings: HoldingValue[] = summary.holdings.map((h) => ({ ...h }));
   let cash = summary.cash;
   const txs: Transaction[] = [];
@@ -65,7 +113,18 @@ export function applyHypothetical(
     const at = holdings.findIndex((h) => normalizeSymbol(h.symbol) === sym);
     const h = at >= 0 ? holdings[at] : undefined;
     if (t.side === "buy") {
-      cash -= t.shares * t.price;
+      // Never preview a buy the cash can't pay for (it would read "VTI would be 133%"): the order
+      // itself is rejected, so it's reported as a shortfall and left out.
+      const fill = t.fill !== undefined && t.fill > 0 && Number.isFinite(t.fill) ? t.fill : t.price;
+      const fee = t.fee !== undefined && t.fee > 0 && Number.isFinite(t.fee) ? t.fee : 0;
+      const cost = buyCost(t.shares, fill, fee);
+      if (cost > round2(cash) + 1e-9) {
+        const left = Math.max(0, round2(cash));
+        const maxN = maxSharesFor(left, fill, fee);
+        short.push({ symbol: sym, ...(t.ref ? { ref: t.ref } : {}), shares: t.shares, cost, cashLeft: left, maxShares: maxN, maxCost: maxN > 0 ? buyCost(maxN, fill, fee) : 0 });
+        return;
+      }
+      cash -= cost;
       if (h) {
         const shares = h.shares + t.shares;
         const costBasis = h.costBasis + t.shares * t.price;
@@ -107,7 +166,9 @@ export function applyHypothetical(
     } else {
       if (!h) return;
       const qty = Math.min(t.shares, h.shares);
-      cash += qty * t.price;
+      const fill = t.fill !== undefined && t.fill > 0 && Number.isFinite(t.fill) ? t.fill : t.price;
+      const fee = t.fee !== undefined && t.fee > 0 && Number.isFinite(t.fee) ? t.fee : 0;
+      cash += Math.max(0, round2(qty * fill - fee));
       const shares = h.shares - qty;
       if (shares <= 1e-9) holdings.splice(at, 1);
       else holdings[at] = { ...h, shares, costBasis: h.avgCost * shares, marketValue: shares * h.price };
@@ -145,7 +206,7 @@ export function applyHypothetical(
     orders: orders.length ? [...state.orders, ...orders] : state.orders,
     alerts: alerts.length ? [...state.alerts, ...alerts] : state.alerts,
   };
-  return { state: nextState, summary: nextSummary };
+  return { state: nextState, summary: nextSummary, short };
 }
 
 const pts = (r: DisciplineScore, k: DisciplineKey) => r.parts.find((p) => p.key === k)?.points ?? 0;
@@ -179,7 +240,7 @@ function reasonFor(before: DisciplineScore, after: DisciplineScore, trades: Hypo
     }
     case "sizing": {
       const big = tradedSyms.map(rowOf).find((r) => r && !r.sizeOk);
-      if (top.d < 0 && big) return `${big.symbol} would be ${formatPercent(big.weightPct, false, 0)} of your portfolio (guide: ${cap}%)`;
+      if (top.d < 0 && big) return `${big.symbol} would be ${formatPercent(Math.min(100, big.weightPct), false, 0)} of your portfolio (guide: ${cap}%)`;
       return top.d > 0 ? `positions closer to the ${cap}% sizing guide` : `a position over the ${cap}% sizing guide`;
     }
     case "diversification":
@@ -254,5 +315,5 @@ export function previewDiscipline(state: AppState, summary: PortfolioSummary, tr
       }
     }
   }
-  return { before: before.score, after: after.score, delta, reason, keepHint, fixSymbol, fix, result: after };
+  return { before: before.score, after: after.score, delta, reason, keepHint, fixSymbol, fix, result: after, short: hypo.short };
 }

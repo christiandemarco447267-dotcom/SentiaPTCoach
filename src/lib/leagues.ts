@@ -61,20 +61,22 @@ export function parseMember(uid: string, data: unknown): LeagueMember | null {
 
 export type RankedMember = LeagueMember & { rank: number };
 
+/** Dec 29, 2026: the leaderboard's sort toggle ("Sort: Discipline | Return"); the default ranking is unchanged. */
+export type LeagueSort = "discipline" | "return";
+
 /**
- * Leaderboard order: Discipline Score (high → low), then monthly return (high →
+ * Leaderboard order (default "discipline"): Discipline Score (high → low), then monthly return (high →
  * low; members without a return yet sort after those with one), then name.
+ * "return" (a view-only toggle): monthly return first, then Discipline Score, then name.
  * Members tied on both score and return share a rank (1, 2, 2, 4…).
  */
-export function rankLeague(members: LeagueMember[]): RankedMember[] {
+export function rankLeague(members: LeagueMember[], by: LeagueSort = "discipline"): RankedMember[] {
   const ret = (m: LeagueMember) => (m.monthlyReturnPct === null ? -Infinity : m.monthlyReturnPct);
-  const sorted = [...members].sort(
-    (a, b) =>
-      b.disciplineScore - a.disciplineScore ||
-      ret(b) - ret(a) ||
-      a.displayName.localeCompare(b.displayName) ||
-      a.uid.localeCompare(b.uid),
-  );
+  const sorted = [...members].sort((a, b) => {
+    const disc = b.disciplineScore - a.disciplineScore;
+    const r = ret(b) === ret(a) ? 0 : ret(b) > ret(a) ? 1 : -1;
+    return (by === "return" ? r || disc : disc || r) || a.displayName.localeCompare(b.displayName) || a.uid.localeCompare(b.uid);
+  });
   const out: RankedMember[] = [];
   sorted.forEach((m, i) => {
     const prev = out[i - 1];

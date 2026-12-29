@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Bookmark, CheckCircle2, Clock3, ShoppingBasket, Trash2, XCircle } from "lucide-react";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { orderLabel } from "@/lib/orders";
@@ -42,6 +43,53 @@ export type BasketLibrary = {
   loadSaved: (id: string, mode: LoadMode) => number;
   deleteSaved: (id: string) => void;
 };
+
+/**
+ * Phones only (CSS shows it at <= 460px): a small "Basket (N) · Review" chip pinned to the bottom of the
+ * screen while the basket has trades and neither the form buttons nor the basket's own Review button is
+ * on screen. Tapping it opens the same review dialog (no page jump). Dec 29, 2026.
+ */
+export function BasketDock({ count, hidden, onReview }: { count: number; hidden?: boolean; onReview: () => void }) {
+  const [offscreen, setOffscreen] = useState(false);
+  useEffect(() => {
+    if (count <= 0) return;
+    // A passive scroll check (one rect read per frame) rather than IntersectionObserver, which missed
+    // the scroll restore after a dialog closed on iOS WebKit.
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const top = 56; // the phone top bar
+      const bottom = window.innerHeight - 72; // leave room for the dock itself
+      const targets = [".trade-submit-row", "[data-testid=basket-review]"]
+        .map((sel) => document.querySelector(sel))
+        .filter((el): el is Element => el !== null);
+      const visible = targets.some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.bottom > top && r.top < bottom;
+      });
+      setOffscreen(targets.length > 0 && !visible);
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [count, hidden]);
+  if (count <= 0 || hidden || !offscreen || typeof document === "undefined") return null;
+  // Portaled into <body>: the Trade page sits in an animated (transformed) wrapper, which would pin a fixed child to it.
+  return createPortal(
+    <button type="button" className="basket-dock" data-testid="basket-dock" onClick={onReview} aria-label={`Basket, ${count} ${count === 1 ? "trade" : "trades"}. Review`}>
+      <ShoppingBasket size={15} aria-hidden="true" /> Basket ({count}) <span aria-hidden="true">·</span> <strong>Review</strong>
+    </button>,
+    document.body,
+  );
+}
 
 /** The basket on the Trade page: one row per trade with its live quote and estimate, quantity editing, totals, saved baskets. */
 export function BasketPanel({

@@ -34,7 +34,8 @@ import { LockTag } from "./plan-gate";
 import { RealisticTip } from "./realistic-tip";
 import { addLine, BASKET_MAX_LINES, basketLineStamp, basketTotals, cashPrecheck, estimateLine, placeBasket, remainingAfter, type BasketLine, type LineOutcome, type LineResult } from "@/lib/basket";
 import { useBasket } from "@/lib/use-basket";
-import { BasketPanel, BasketReviewDialog } from "./order-basket";
+import { BasketDock, BasketPanel, BasketReviewDialog } from "./order-basket";
+import { addAnotherHint, addedNotice, canAddToBasket, ticketCta } from "@/lib/ticket-cta";
 import { maxShares, sharesForDollars, sizerFill } from "@/lib/order-size";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
@@ -239,6 +240,17 @@ export function TradeView() {
     setShares("");
     setDollars("");
   };
+  // Dec 29, 2026: with trades in the basket and an empty quantity, the main button reviews the basket
+  // (it used to run the single-order checks and say "Enter a positive number of shares").
+  const qtyText = sizeBy === "dollars" ? dollars : shares;
+  const cta = ticketCta({ basketCount: basket.length, qty: qtyText });
+  const addReady = canAddToBasket({ basketCount: basket.length, qty: qtyText, max: BASKET_MAX_LINES });
+  const addHint = addAnotherHint({ basketCount: basket.length, qty: qtyText, sizeBy, max: BASKET_MAX_LINES });
+  const openBasketReview = () => {
+    setError("");
+    setBasketResults(null);
+    setBasketReview(true);
+  };
   const estimated = sharesNum !== null && execPrice !== null ? sharesNum * execPrice : null;
   // Demo market orders execute at the price entered; flag one far from the current quote.
   const deviationPct =
@@ -302,6 +314,10 @@ export function TradeView() {
     event.preventDefault();
     setError("");
     setNotice("");
+    if (cta.kind === "review") {
+      openBasketReview();
+      return;
+    }
 
     const ticketProblem = ticketError();
     if (ticketProblem || sharesNum === null) {
@@ -397,7 +413,7 @@ export function TradeView() {
   const pushToBasket = (line: BasketLine) => {
     try {
       setBasket((cur) => addLine(cur, line));
-      setNotice(`Added to basket: ${line.side === "buy" ? "buy" : "sell"} ${formatNumber(line.shares)} ${line.symbol}${line.plan ? " (plan saved)" : ""}. ${basket.length + 1} of ${BASKET_MAX_LINES}.`);
+      setNotice(addedNotice({ symbol: line.symbol, side: line.side, shares: formatNumber(line.shares), count: Math.min(basket.length + 1, BASKET_MAX_LINES), max: BASKET_MAX_LINES, plan: Boolean(line.plan) }));
       clearQty();
       setMood(undefined);
       setSizerPlan(null);
@@ -860,14 +876,29 @@ export function TradeView() {
             ) : null}
 
             <div className="row gap-sm trade-submit-row">
-              <button type="submit" id="trade-submit" className="btn btn-primary">
-                {kind === "market"
-                  ? mode === "buy"
-                    ? "Buy shares"
-                    : "Sell shares"
-                  : `Place ${orderLabel({ side: mode, type: kind }).toLowerCase()} order`}
-              </button>
-              <button type="button" id="basket-add" className="btn" onClick={addToBasket} disabled={basket.length >= BASKET_MAX_LINES} title={basket.length >= BASKET_MAX_LINES ? `The basket holds up to ${BASKET_MAX_LINES} trades` : "Line this trade up and place several together"}>
+              {cta.kind === "review" ? (
+                // type="button": Enter in a form field never opens the review by surprise.
+                <button type="button" id="trade-submit" className="btn btn-primary" data-cta="review" onClick={openBasketReview}>
+                  <ShoppingBasket size={15} /> {cta.label}
+                </button>
+              ) : (
+                <button type="submit" id="trade-submit" className="btn btn-primary" data-cta="order">
+                  {kind === "market"
+                    ? mode === "buy"
+                      ? "Buy shares"
+                      : "Sell shares"
+                    : `Place ${orderLabel({ side: mode, type: kind }).toLowerCase()} order`}
+                </button>
+              )}
+              <button
+                type="button"
+                id="basket-add"
+                className="btn"
+                onClick={addToBasket}
+                disabled={!addReady}
+                aria-describedby={addHint ? "basket-add-hint" : undefined}
+                title={basket.length >= BASKET_MAX_LINES ? `The basket holds up to ${BASKET_MAX_LINES} trades` : addReady ? "Line this trade up and place several together" : sizeBy === "dollars" ? "Enter an amount first" : "Enter shares first"}
+              >
                 <ShoppingBasket size={15} /> Add to basket
                 {basket.length ? (
                   <span className="pill pill-primary pill-compact basket-chip" data-testid="basket-chip" aria-label={`(${basket.length} in basket)`}>
@@ -876,6 +907,11 @@ export function TradeView() {
                 ) : null}
               </button>
             </div>
+            {addHint ? (
+              <span id="basket-add-hint" className="small dim basket-add-hint" data-testid="basket-add-hint">
+                {addHint}
+              </span>
+            ) : null}
           </form>
         </Panel>
         <div className="trade-sizer">
@@ -891,10 +927,7 @@ export function TradeView() {
             onShares={(id, n) => setBasket((cur) => cur.map((l) => (l.id === id ? { ...l, shares: n } : l)))}
             onRemove={(id) => setBasket((cur) => cur.filter((l) => l.id !== id))}
             onClear={() => setBasket([])}
-            onReview={() => {
-              setBasketResults(null);
-              setBasketReview(true);
-            }}
+            onReview={openBasketReview}
           />
         ) : null}
         {mode === "buy" ? (
@@ -1084,6 +1117,8 @@ export function TradeView() {
           </>
         ) : null}
       </Panel>
+
+      <BasketDock count={basket.length} hidden={basketReview} onReview={openBasketReview} />
 
       <BasketReviewDialog
         open={basketReview}

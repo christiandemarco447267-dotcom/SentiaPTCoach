@@ -1854,3 +1854,54 @@ html[data-theme="light"] .run-compare thead th:first-child {
     padding-right: 5px;
   }
 }
+
+/* Trade form with a waiting basket (Dec 29, 2026): "Review basket (N)" on the main button, hint, phone dock. */
+.trade-submit-row > .btn:disabled {
+  opacity: 0.42;
+  box-shadow: none;
+  border-style: dashed;
+}
+.trade-submit-row > .btn:disabled .basket-chip {
+  opacity: 0.85;
+}
+.basket-add-hint {
+  margin-top: -4px;
+}
+.basket-dock {
+  display: none;
+}
+@media (max-width: 460px) {
+  .basket-dock {
+    position: fixed;
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    /* Under dialogs (.modal-overlay 60) and the phone menu, above page content. */
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(167, 139, 250, 0.55);
+    background: rgba(18, 16, 44, 0.88);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: var(--text, #f3f1ff);
+    font-size: 14px;
+    white-space: nowrap;
+    box-shadow: 0 10px 30px -12px rgba(124, 58, 237, 0.6);
+    cursor: pointer;
+  }
+  .basket-dock strong {
+    color: #c4b5fd;
+  }
+}
+html[data-theme="light"] .basket-dock {
+  background: rgba(255, 255, 255, 0.94);
+  color: #1d1640;
+}
+html[data-theme="light"] .basket-dock strong {
+  color: #6d28d9;
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck, Target } from "lucide-react";
 import {
   DISCIPLINE_NAME,
   DISCIPLINE_RULES,
@@ -19,6 +19,7 @@ import {
   type StockRow,
 } from "@/lib/discipline";
 import { scoreDayFrom, scoreDaysOf, shouldSaveScoreDay, sparkPoints, todayLine } from "@/lib/discipline-days";
+import { goalLine, parseScoreGoal, SCORE_GOAL_DEFAULT, SCORE_GOAL_MAX, SCORE_GOAL_MIN, scoreGoalOf } from "@/lib/score-goal";
 import { marketToday } from "@/lib/check-in";
 import { formatPercent } from "@/lib/format";
 import { celebrateNow, useApp } from "@/lib/store";
@@ -282,6 +283,112 @@ function useTodayLine(result: DisciplineScore | null) {
   }, [result, state, hasQuotes]);
 }
 
+/**
+ * Dec 29, 2026: score goal. "Goal 80 · 3 market days in a row at or above" with Edit, or a
+ * "Set a score goal" link when none is set (no goal = off).
+ */
+function ScoreGoalRow({ live }: { live: number }) {
+  const { state, market, actions } = useApp();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const goal = state ? scoreGoalOf(state) : null;
+  const hasQuotes = market.quotes.length > 0;
+  const line = useMemo(() => {
+    if (!state || goal === null) return null;
+    // eslint-disable-next-line react-hooks/purity -- "today" is relative to now by design
+    return goalLine(scoreDaysOf(state), marketToday(Date.now()), hasQuotes ? live : null, goal);
+  }, [state, goal, live, hasQuotes]);
+  if (!state) return null;
+  const open = () => {
+    setDraft(String(goal ?? SCORE_GOAL_DEFAULT));
+    setError("");
+    setEditing(true);
+  };
+  if (editing) {
+    return (
+      <form
+        className="row wrap gap-sm small disc-goal-form"
+        data-testid="disc-goal-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const r = parseScoreGoal(draft);
+          if ("error" in r) {
+            setError(r.error);
+            return;
+          }
+          try {
+            actions.setScoreGoal(r.goal);
+            setEditing(false);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Couldn't save the goal.");
+          }
+        }}
+      >
+        <label htmlFor="disc-goal-input" className="row gap-sm" style={{ alignItems: "center" }}>
+          <Target size={15} aria-hidden="true" /> Score goal
+        </label>
+        <input
+          id="disc-goal-input"
+          className="input"
+          style={{ width: 76 }}
+          inputMode="numeric"
+          min={SCORE_GOAL_MIN}
+          max={SCORE_GOAL_MAX}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          aria-describedby="disc-goal-help"
+          data-testid="disc-goal-input"
+        />
+        <button type="submit" className="btn btn-sm btn-primary" data-testid="disc-goal-save">
+          Save
+        </button>
+        {goal !== null ? (
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="disc-goal-off"
+            onClick={() => {
+              actions.setScoreGoal(null);
+              setEditing(false);
+            }}
+          >
+            Turn off
+          </button>
+        ) : null}
+        <button type="button" className="btn btn-sm" onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+        <span id="disc-goal-help" className="dim" style={{ flexBasis: "100%" }}>
+          {SCORE_GOAL_MIN}–{SCORE_GOAL_MAX}. Counts market days in a row at or above it; weekends and holidays don&apos;t break it.
+        </span>
+        {error ? (
+          <span className="form-error" role="alert" style={{ flexBasis: "100%" }}>
+            {error}
+          </span>
+        ) : null}
+      </form>
+    );
+  }
+  if (goal === null || !line) {
+    return (
+      <button type="button" className="text-link link-button small disc-goal-set" style={{ width: "fit-content" }} onClick={open} data-testid="disc-goal-set">
+        <Target size={14} aria-hidden="true" /> Set a score goal
+      </button>
+    );
+  }
+  return (
+    <span className="row wrap gap-sm small" style={{ alignItems: "center" }} data-testid="disc-goal" data-goal={goal} data-streak={line.streak}>
+      <Target size={15} aria-hidden="true" />
+      <strong>Goal {goal}</strong>
+      <span className={line.streak > 0 || line.atGoal ? "gain" : "muted"}>· {line.text}</span>
+      <button type="button" className="text-link link-button" onClick={open} data-testid="disc-goal-edit">
+        Edit
+      </button>
+    </span>
+  );
+}
+
 /** Prominent Discipline Score card. `compact` (Home) links to the full breakdown on Insights. */
 export function DisciplineCard({ compact }: { compact?: boolean }) {
   const result = useDiscipline();
@@ -323,6 +430,7 @@ export function DisciplineCard({ compact }: { compact?: boolean }) {
         </span>
       ) : null}
       <ScoreSpark points={spark} />
+      <ScoreGoalRow live={result.score} />
       {!compact ? (
         <div className="segmented segmented-sm" role="group" aria-label="Breakdown view">
           {(["parts", "stock"] as const).map((v) => (

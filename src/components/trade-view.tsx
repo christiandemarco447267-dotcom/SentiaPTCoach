@@ -37,7 +37,7 @@ import { useBasket } from "@/lib/use-basket";
 import { BasketDock, BasketPanel, BasketReviewDialog } from "./order-basket";
 import { addAnotherHint, addedNotice, canAddToBasket, ticketCta } from "@/lib/ticket-cta";
 import { DisciplinePreviewLine } from "./discipline-preview-line";
-import { maxShares, sharesForDollars, sizerFill } from "@/lib/order-size";
+import { fillPrice, maxShares, sharesForDollars, sizerFill } from "@/lib/order-size";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
 // sizer (collapsed until opened), the share-card button on closed trades, and the checklist /
@@ -845,9 +845,30 @@ export function TradeView() {
             <DisciplinePreviewLine
               trades={
                 isValidSymbol(normalized) && sharesNum !== null && sharesNum > 0 && execPrice !== null && execPrice > 0
-                  ? [{ side: mode, symbol: normalized, shares: sharesNum, price: execPrice, kind, planned: mode === "buy" && checklistOn, dayChange: quote?.changePercent }]
+                  ? [
+                      {
+                        side: mode,
+                        symbol: normalized,
+                        shares: sharesNum,
+                        price: execPrice,
+                        kind,
+                        planned: mode === "buy" && checklistOn,
+                        dayChange: quote?.changePercent,
+                        // Dec 29, 2026: what the cash is charged (Realistic slippage + commission), so an over-cash buy reads "Not enough cash".
+                        fill: kind === "market" ? fillPrice(execPrice, mode, sizeCosts) : execPrice,
+                        ...(sizeCosts?.fee ? { fee: sizeCosts.fee } : {}),
+                      },
+                    ]
                   : []
               }
+              amountMode={sizeBy === "dollars"}
+              onUseMax={(s) => {
+                // Same as tapping Max: the most whole shares the cash pays for (costs included).
+                setNotice("");
+                setError("");
+                if (sizeBy === "dollars") setDollars(s.maxCost.toFixed(2));
+                else setShares(String(s.maxShares));
+              }}
             />
 
             <div aria-live="polite" className="stack gap-sm">
@@ -1147,8 +1168,15 @@ export function TradeView() {
             testId="basket-disc-preview"
             trades={basket.flatMap((l, i) => {
               const px = l.kind === "market" ? (basketEstimates[i]?.price ?? basketQuotes[i]) : l.price;
-              return px && px > 0 ? [{ side: l.side, symbol: l.symbol, shares: l.shares, price: px, kind: l.kind, planned: Boolean(l.plan), dayChange: prices.get(l.symbol)?.changePercent }] : [];
+              const fee = realisticCosts(state, l.kind === "market" ? "market" : "order")?.fee ?? 0;
+              return px && px > 0
+                ? [{ side: l.side, symbol: l.symbol, shares: l.shares, price: px, kind: l.kind, planned: Boolean(l.plan), dayChange: prices.get(l.symbol)?.changePercent, fill: px, ref: l.id, ...(fee > 0 ? { fee } : {}) }]
+                : [];
             })}
+            basket
+            onUseMax={(s) => {
+              if (s.ref) setBasket((cur) => cur.map((l) => (l.id === s.ref ? { ...l, shares: s.maxShares } : l)));
+            }}
           />
         }
         onPlace={placeAll}

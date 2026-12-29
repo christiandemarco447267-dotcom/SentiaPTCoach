@@ -22,7 +22,7 @@ import {
   forgotLeaguesNotice,
   type LeagueBoardData,
 } from "@/lib/league-store";
-import { buildMemberSummary, normalizeLeagueCode, rankLeague, type MemberSummary } from "@/lib/leagues";
+import { buildMemberSummary, normalizeLeagueCode, rankLeague, type LeagueSort, type MemberSummary } from "@/lib/leagues";
 import { useApp } from "@/lib/store";
 import { LIMITS } from "@/lib/validation";
 import { usePlan } from "@/lib/use-plan";
@@ -352,14 +352,38 @@ function Leagues({ joinCode, canCreate }: { joinCode: string | null; canCreate: 
       )}
       {codes.length ? (
         <span className="small dim">
-          Scores refresh every minute while you have Sentia open. Ranking: Discipline Score first, then 30-day return.
+          Scores refresh every minute while you have Sentia open. Ranking: Discipline Score first, then 30-day return (Sort: Return flips that on your screen only).
         </span>
       ) : null}
     </>
   );
 }
 
+const SORT_KEY = "sentia.leagueSort.v1";
+
+/** Dec 29, 2026: "Sort: Discipline | Return" on the leaderboard (this device only; the league's ranking is unchanged). */
+function useLeagueSort(): [LeagueSort, (v: LeagueSort) => void] {
+  // Boards only render signed in, after load (never pre-rendered), so reading storage here is safe.
+  const [sort, setSort] = useState<LeagueSort>(() => {
+    try {
+      return typeof window !== "undefined" && window.localStorage.getItem(SORT_KEY) === "return" ? "return" : "discipline";
+    } catch {
+      return "discipline";
+    }
+  });
+  const set = useCallback((v: LeagueSort) => {
+    setSort(v);
+    try {
+      window.localStorage.setItem(SORT_KEY, v);
+    } catch {
+      // storage blocked: this visit only
+    }
+  }, []);
+  return [sort, set];
+}
+
 function LeagueBoard({ code, board, missing, loading, onLeave }: { code: string; board: LeagueBoardData | null; missing: boolean; loading: boolean; onLeave: () => void }) {
+  const [sort, setSort] = useLeagueSort();
   const [copied, setCopied] = useState<"" | "code" | "link">("");
   const [leaving, setLeaving] = useState(false);
   // eslint-disable-next-line react-hooks/purity -- "updated x min ago" is relative to now
@@ -384,7 +408,7 @@ function LeagueBoard({ code, board, missing, loading, onLeave }: { code: string;
     }
   };
 
-  const ranked = members ? rankLeague(members) : [];
+  const ranked = members ? rankLeague(members, sort) : [];
 
   return (
     <Panel strong className="stack gap-md">
@@ -430,6 +454,20 @@ function LeagueBoard({ code, board, missing, loading, onLeave }: { code: string;
       {members && members.length === 1 ? (
         <span className="small muted">Just you so far. Tap Invite to send friends the link, or share the code {code}.</span>
       ) : null}
+      {members && members.length > 1 ? (
+        <div className="row gap-sm small" style={{ alignItems: "center" }}>
+          <span id={`sort-${code}`} className="muted">
+            Sort:
+          </span>
+          <div className="segmented segmented-sm" role="group" aria-labelledby={`sort-${code}`}>
+            {(["discipline", "return"] as const).map((v) => (
+              <button key={v} type="button" className={sort === v ? "active" : ""} aria-pressed={sort === v} data-testid={`league-sort-${v}`} onClick={() => setSort(v)}>
+                {v === "discipline" ? "Discipline" : "Return"}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {members ? (
         <div className="table-wrap">
           <table>
@@ -443,15 +481,15 @@ function LeagueBoard({ code, board, missing, loading, onLeave }: { code: string;
             </thead>
             <tbody>
               {ranked.map((m) => (
-                <tr key={m.uid}>
+                <tr key={m.uid} data-testid="league-row" data-name={m.displayName}>
                   <td>{m.rank <= 3 ? <Medal size={16} aria-label={`Rank ${m.rank}`} className={`medal medal-${m.rank}`} /> : m.rank}</td>
                   <td>
                     {m.displayName}
                     {m.uid === board?.youId ? <span className="pill pill-primary pill-compact" style={{ marginLeft: 8 }}>You</span> : null}
                     {m.updatedAt ? <span className="small dim" style={{ display: "block" }}>updated {updatedAgo(m.updatedAt, now)}</span> : null}
                   </td>
-                  <td>
-                    <strong>{m.disciplineScore}</strong>
+                  <td data-testid="league-disc" title={m.updatedAt ? `As of ${new Date(m.updatedAt).toLocaleString()}` : undefined}>
+                    <strong>{Number.isInteger(m.disciplineScore) ? m.disciplineScore : "—"}</strong>
                   </td>
                   <td style={{ textAlign: "right" }} className={m.monthlyReturnPct === null ? "dim" : m.monthlyReturnPct >= 0 ? "gain" : "loss"}>
                     {m.monthlyReturnPct === null ? "—" : formatPercent(m.monthlyReturnPct, true)}

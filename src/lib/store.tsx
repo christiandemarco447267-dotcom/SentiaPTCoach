@@ -976,6 +976,8 @@ export type AppApi = {
     recordDisciplineMilestone: (milestone: number) => void;
     /** Dec 29, 2026: save today's Discipline Score snapshot (achievements.scoreDays). */
     recordScoreDay: (day: ScoreDay) => void;
+    /** Dec 29, 2026: set (50–100) or clear (null) the Discipline Score goal. */
+    setScoreGoal: (goal: number | null) => void;
     /** Hide the sample starter portfolio banner (keep the sample). */
     dismissStarter: () => void;
     /** Dec 29, 2026: hide the "VTI is X% … Trim to 20%?" card for good. */
@@ -1365,6 +1367,7 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       checkIn: (input) => mutate((s) => mutations.recordCheckIn(s, input)),
       recordDisciplineMilestone: (m) => mutate((s) => mutations.recordDisciplineMilestone(s, m)),
       recordScoreDay: (day) => mutate((s) => mutations.recordScoreDay(s, day)),
+      setScoreGoal: (goal) => mutate((s) => mutations.setScoreGoal(s, goal)),
       dismissStarter: () => mutate((s) => mutations.dismissStarterNotice(s)),
       dismissTrimCard: () => mutate((s) => dismissTrimCard(s)),
       startFresh: (cash) => {

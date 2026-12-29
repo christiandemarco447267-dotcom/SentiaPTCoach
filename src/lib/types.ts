@@ -366,6 +366,8 @@ function buildSchemas() {
       )
       .max(90)
       .optional(),
+    /** Dec 29, 2026: Discipline Score goal (50–100; none = off). Optional, no version bump. */
+    scoreGoal: z.number().int().min(50).max(100).optional(),
   });
 
   // ---- v5: weekly report cards, badges and "hold through a dip" tracking ----------

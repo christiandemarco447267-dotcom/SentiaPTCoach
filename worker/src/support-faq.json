@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-21",
+  "updated": "2026-12-29",
   "supportEmail": "support@sentiacoach.com",
   "faqs": [
     {
@@ -388,6 +388,20 @@
         "alerts & stops",
         "by stock",
         "points"
+      ]
+    },
+    {
+      "id": "score-goal",
+      "q": "Can I set a Discipline Score goal?",
+      "a": "Yes. On the Discipline Score card, tap Set a score goal and pick 50–100 (80 is suggested). The card shows how many market days in a row your score was at or above it; weekends and holidays never break the streak, while a day below it (or a market day you didn't open Sentia) starts it over. Weekly report cards show that week's score trend and on how many days you met the goal. Tap Edit, then Turn off to remove it.",
+      "keywords": [
+        "goal",
+        "score goal",
+        "target",
+        "streak",
+        "discipline goal",
+        "set a goal",
+        "report card trend"
       ]
     },
     {

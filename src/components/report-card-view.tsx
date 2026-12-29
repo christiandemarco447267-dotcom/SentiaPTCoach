@@ -10,6 +10,9 @@ import { DISCIPLINE_NAME, disciplineBandsText } from "@/lib/discipline";
 import { useDiscipline } from "./discipline-card";
 import { formatCurrency, formatDate, formatPercent, formatPoints } from "@/lib/format";
 import { buildWeeklyReport, dueReportWeek, reportPrompt, weekKey, weekLabel } from "@/lib/report-card";
+import { scoreDaysOf } from "@/lib/discipline-days";
+import { marketToday } from "@/lib/check-in";
+import { scoreGoalOf, weekScoreTrend, weekTrendText, type WeekTrend } from "@/lib/score-goal";
 import { useApp } from "@/lib/store";
 import { SIM_DISCLAIMER } from "@/lib/site";
 import type { ReportTrade, WeeklyReport } from "@/lib/types";
@@ -75,7 +78,30 @@ function TradeLine({ label, trade, icon }: { label: string; trade: ReportTrade |
   );
 }
 
-export function ReportCard({ report, preview = false }: { report: Pick<WeeklyReport, "week" | "grade" | "score" | "returnPct" | "spyReturnPct" | "trades" | "best" | "worst" | "notes" | "tip" | "tipSource"> & Partial<Pick<WeeklyReport, "updatedAt" | "updatedReason">>; preview?: boolean }) {
+/** Dec 29, 2026: the week's Discipline Score trend (start → end, low/high) and whether the goal was met. */
+function WeekScoreTrend({ trend, preview }: { trend: WeekTrend; preview: boolean }) {
+  const t = weekTrendText(trend);
+  return (
+    <div className="stack small" style={{ gap: 2 }} data-testid="report-score-trend" data-met={trend.met === null ? "" : String(trend.met)}>
+      <span>
+        <span className="muted">
+          {DISCIPLINE_NAME} {preview ? "this week" : "that week"}:
+        </span> <strong>{t.trend}</strong>
+      </span>
+      {t.goal ? <span className={trend.met ? "gain" : "muted"}>{t.goal}</span> : null}
+    </div>
+  );
+}
+
+export function ReportCard({
+  report,
+  preview = false,
+  scoreTrend = null,
+}: {
+  report: Pick<WeeklyReport, "week" | "grade" | "score" | "returnPct" | "spyReturnPct" | "trades" | "best" | "worst" | "notes" | "tip" | "tipSource"> & Partial<Pick<WeeklyReport, "updatedAt" | "updatedReason">>;
+  preview?: boolean;
+  scoreTrend?: WeekTrend | null;
+}) {
   const diff = report.returnPct !== null && report.spyReturnPct !== null ? report.returnPct - report.spyReturnPct : null;
   // Free: the grade summary. Base/Elite: best and worst trade, discipline notes and the coach tip.
   const { can } = usePlan();
@@ -114,6 +140,8 @@ export function ReportCard({ report, preview = false }: { report: Pick<WeeklyRep
           <strong>{report.trades}</strong>
         </div>
       </div>
+
+      {scoreTrend ? <WeekScoreTrend trend={scoreTrend} preview={preview} /> : null}
 
       {full ? (
       <>
@@ -163,6 +191,7 @@ export function ReportCardView() {
   // eslint-disable-next-line react-hooks/purity -- the "this week" preview is relative to now
   const thisWeek = weekKey(Date.now());
   const preview = useMemo(() => (state ? buildWeeklyReport(state, thisWeek) : null), [state, thisWeek]);
+  const live = useDiscipline()?.score ?? null;
   useEffect(() => {
     if (ready) track("report_card_viewed");
   }, [ready]);
@@ -170,6 +199,11 @@ export function ReportCardView() {
   if (!ready || !state) return <Loading />;
   const reports = state.reports;
   const current = reports.find((r) => r.week === selected) ?? reports[0] ?? null;
+  const days = scoreDaysOf(state);
+  const goal = scoreGoalOf(state);
+  // eslint-disable-next-line react-hooks/purity -- "today" is relative to now by design
+  const today = marketToday(Date.now());
+  const trendFor = (week: string) => weekScoreTrend(days, week, goal, today, live);
 
   return (
     <div className="stack gap-lg animate-in">
@@ -181,7 +215,7 @@ export function ReportCardView() {
       <DisciplineToday />
 
       {current ? (
-        <ReportCard report={current} />
+        <ReportCard report={current} scoreTrend={trendFor(current.week)} />
       ) : (
         <EmptyState
           title="Your first report card arrives next Monday"
@@ -198,7 +232,7 @@ export function ReportCardView() {
             <span className="small muted">Preview: final grade on Monday</span>
           </summary>
           <div style={{ marginTop: 14 }}>
-            <ReportCard report={preview} preview />
+            <ReportCard report={preview} preview scoreTrend={trendFor(preview.week)} />
           </div>
         </details>
       ) : null}

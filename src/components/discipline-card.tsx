@@ -269,7 +269,7 @@ function ScoreSpark({ points }: { points: { d: string; s: number }[] }) {
   );
 }
 
-/** "Today: 60 → 57 · NVDA rose to 26% of your portfolio, above the 25% sizing guide." */
+/** "Today: 60 → 57 · NVDA rose to 26% of your portfolio, above the 20% sizing guide." */
 function useTodayLine(result: DisciplineScore | null) {
   const { state, market } = useApp();
   const hasQuotes = market.quotes.length > 0;

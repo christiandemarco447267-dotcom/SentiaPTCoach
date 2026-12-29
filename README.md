@@ -93,7 +93,7 @@ All coaching text is educational, rule-based and computed on-device. None of it 
 
 - **Discipline Score (0–100)** — A *process* score shown on Home and Insights with a breakdown of five
   equally weighted parts (20 pts each): thesis coverage, position sizing (full credit when no position is
-  above ~25% of the portfolio, none at 50%+), diversification (holdings + sectors; broad funds count extra),
+  above ~20% of the portfolio, none at 40%+), diversification (holdings + sectors; broad funds count extra),
   biases avoided (last 30 days) and alerts/stops usage (active alert, open sell-stop or stress-test exit per
   holding). `src/lib/discipline.ts`.
 - **Bias Radar** — Flags FOMO buys (≥ +3% day, or a fresh recent high ≥5% above your recent fills), revenge

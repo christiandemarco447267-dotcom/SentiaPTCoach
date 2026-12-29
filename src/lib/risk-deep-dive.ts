@@ -1,5 +1,6 @@
 // Elite "risk & concentration deep-dive": plain, educational measures of how concentrated a
 // paper portfolio is. Pure (unit-tested). Describes the portfolio; never recommends a trade.
+import { DISCIPLINE_RULES } from "./discipline";
 import type { PortfolioSummary } from "./portfolio";
 import { BROAD_FUND_SECTORS, sectorWeights, type SectorWeight } from "./sectors";
 
@@ -48,8 +49,8 @@ export function riskDeepDive(summary: Pick<PortfolioSummary, "cash" | "total" | 
   };
   const notes: string[] = [];
   let points = 0;
-  if (result.topHolding && result.topHolding.pct > 25) {
-    notes.push(`${result.topHolding.symbol} is ${result.topHolding.pct}% of your account, above the ~25% single-position guideline used in Sentia's lessons.`);
+  if (result.topHolding && result.topHolding.pct > DISCIPLINE_RULES.maxPositionPct) {
+    notes.push(`${result.topHolding.symbol} is ${result.topHolding.pct}% of your account, above the ~${DISCIPLINE_RULES.maxPositionPct}% single-position guideline used in Sentia's lessons.`);
     points += 2;
   }
   if (result.holdings >= 2 && result.effectiveHoldings < 3) {

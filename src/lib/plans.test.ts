@@ -164,9 +164,12 @@ test("risk deep-dive measures concentration without advice", () => {
   assert.equal(r.deepLosers[0]?.symbol, "NVDA");
   assert.equal(r.level, "high");
   for (const n of r.notes) assert.doesNotMatch(n, /\b(you should|buy|sell)\b/i);
-  const balanced = riskDeepDive({ cash: 0, total: 400, holdings: [h("SPY", 100), h("VXUS", 100), h("BND", 100), h("VTI", 100)] });
+  // Five equal holdings sit exactly at the 20% single-position guide (Dec 29, 2026; 25% before).
+  const balanced = riskDeepDive({ cash: 0, total: 500, holdings: [h("SPY", 100), h("VXUS", 100), h("BND", 100), h("VTI", 100), h("IEMG", 100)] });
   assert.equal(balanced.level, "low");
-  assert.equal(balanced.effectiveHoldings, 4);
+  assert.equal(balanced.effectiveHoldings, 5);
+  const heavy = riskDeepDive({ cash: 0, total: 400, holdings: [h("SPY", 100), h("VXUS", 100), h("BND", 100), h("VTI", 100)] });
+  assert.match(heavy.notes.join(" "), /above the ~20% single-position guideline/);
   assert.equal(riskDeepDive({ cash: 100, total: 100, holdings: [] }).topHolding, null);
 });
 

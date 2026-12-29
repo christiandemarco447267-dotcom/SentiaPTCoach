@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Pencil, Share2, ShoppingBasket, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calculator, ChevronDown, Clock3, Lightbulb, NotebookPen, Pencil, Ruler, Share2, ShoppingBasket, X } from "lucide-react";
 import { previewTradeBiases } from "@/lib/biases";
 import { MOOD_INFO } from "@/lib/moods";
 import { MOODS, type Mood } from "@/lib/types";
@@ -35,6 +35,7 @@ import { RealisticTip } from "./realistic-tip";
 import { addLine, BASKET_MAX_LINES, basketLineStamp, basketTotals, cashPrecheck, estimateLine, placeBasket, remainingAfter, type BasketLine, type LineOutcome, type LineResult } from "@/lib/basket";
 import { useBasket } from "@/lib/use-basket";
 import { BasketPanel, BasketReviewDialog } from "./order-basket";
+import { maxShares, sharesForDollars, sizerFill } from "@/lib/order-size";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
 // sizer (collapsed until opened), the share-card button on closed trades, and the checklist /
@@ -64,11 +65,25 @@ const ShareTradeButton = dynamic(() => import("./share-card").then((m) => m.Shar
   ),
 });
 const PreTradeChecklist = dynamic(() => import("./trade-journal-dialogs").then((m) => m.PreTradeChecklist), { ssr: false });
+// "Size it" inside the form (Dec 28, 2026): only its closed link draws at first paint.
+const SizeIt = dynamic(() => import("./position-sizer").then((m) => m.SizeIt), {
+  ssr: false,
+  loading: () => (
+    <div className="size-it">
+      <button type="button" className="size-it-toggle link-btn small" aria-expanded={false} disabled>
+        <Ruler size={14} /> Size it by risk
+        <ChevronDown size={14} />
+      </button>
+    </div>
+  ),
+});
 const TradeReviewDialog = dynamic(() => import("./trade-journal-dialogs").then((m) => m.TradeReviewDialog), { ssr: false });
 const TradeEditDialog = dynamic(() => import("./trade-edit-dialog").then((m) => m.TradeEditDialog), { ssr: false });
 const EditOrderDialog = dynamic(() => import("./order-edit-dialog").then((m) => m.EditOrderDialog), { ssr: false });
 
 type Mode = "buy" | "sell";
+/** Quantity entry (Dec 28, 2026): a share count, or a dollar amount turned into whole shares. */
+type SizeBy = "shares" | "dollars";
 type OrderKind = "market" | "limit" | "stop";
 
 const ORDER_KINDS: { key: OrderKind; label: string }[] = [
@@ -129,12 +144,16 @@ export function TradeView() {
   const focusParam = searchParams.get("focus") ?? searchParams.get("side");
   useEffect(() => {
     if (!focusParam || !ready) return;
-    const t = window.setTimeout(() => document.getElementById("symbol")?.focus(), 50);
+    // From a Watchlist Buy / Sell button (?focus=shares) the ticker is already filled: go to the quantity.
+    const target = focusParam === "shares" ? "shares" : "symbol";
+    const t = window.setTimeout(() => document.getElementById(target)?.focus(), 50);
     return () => window.clearTimeout(t);
   }, [focusParam, ready]);
   const [kind, setKind] = useState<OrderKind>("market");
   const [symbol, setSymbol] = useState(initialSymbol.toUpperCase());
   const [shares, setShares] = useState("");
+  const [sizeBy, setSizeBy] = useState<SizeBy>("shares");
+  const [dollars, setDollars] = useState("");
   const [price, setPrice] = useState("");
   const [error, setError] = useState("");
   // Inline confirmations are transient: they fade after a few seconds so a stale one never sits beside a new order.
@@ -203,10 +222,23 @@ export function TradeView() {
   const liveQuote = quote && quote.source !== "demo" ? quote : undefined;
   const liveMarket = kind === "market" && liveFeed;
   const held = state.holdings.find((h) => h.symbol.toUpperCase() === normalized);
-  const sharesNum = parseAmount(shares);
   const priceNum = parseAmount(price);
   // Price the order would execute at: the live quote for live market orders, otherwise the typed price.
   const execPrice = liveMarket ? (liveQuote?.price ?? null) : priceNum;
+  // Realistic mode (v8) costs for this order type: market = slippage + commission, limit / stop = commission.
+  const sizeCosts = realisticCosts(state, kind === "market" ? "market" : "order");
+  // Buy in dollars: whole shares for the amount (costs included so a buy never spends more than it).
+  const dollarsNum = parseAmount(dollars);
+  const dollarSize =
+    sizeBy === "dollars" && dollarsNum !== null && dollarsNum > 0 && execPrice !== null && execPrice > 0
+      ? sharesForDollars({ amount: dollarsNum, price: execPrice, side: mode, costs: sizeCosts, held: held?.shares ?? 0, alreadyHeld: held?.shares ?? 0 })
+      : null;
+  const sharesNum = sizeBy === "dollars" ? (dollarSize && dollarSize.shares > 0 ? dollarSize.shares : null) : parseAmount(shares);
+  /** Clears the quantity after an order (both the share count and the dollar amount). */
+  const clearQty = () => {
+    setShares("");
+    setDollars("");
+  };
   const estimated = sharesNum !== null && execPrice !== null ? sharesNum * execPrice : null;
   // Demo market orders execute at the price entered; flag one far from the current quote.
   const deviationPct =
@@ -246,6 +278,12 @@ export function TradeView() {
     // A new position must be a ticker the price service can quote (F29); selling an older one is fine.
     if (mode === "buy" && !isTradableSymbol(symbol) && !state?.holdings.some((h) => h.symbol.toUpperCase() === normalizeSymbol(symbol))) {
       return "Prices aren't available for that ticker. Use a US ticker like AAPL or BRK.B.";
+    }
+    if (sizeBy === "dollars" && (sharesNum === null || sharesNum <= 0)) {
+      if (dollarsNum === null || dollarsNum <= 0) return "Enter a dollar amount above $0.";
+      if (execPrice === null || execPrice <= 0) return liveMarket ? `No live price for ${normalized} yet, so the amount can't be turned into shares.` : `Enter a ${kind === "market" ? "price per share" : `${kind} price`} first, so the amount can be turned into shares.`;
+      if (mode === "sell" && !held) return `You don't hold any ${normalized}.`;
+      return `${formatCurrency(dollarsNum)} doesn't ${mode === "buy" ? "buy" : "sell"} one whole share at ${formatCurrency(execPrice)}${sizeCosts ? " after Realistic-mode costs" : ""}.`;
     }
     if (sharesNum === null || sharesNum <= 0) return "Enter a positive number of shares.";
     if (price.trim() && (priceNum === null || priceNum <= 0)) {
@@ -298,7 +336,7 @@ export function TradeView() {
           `${orderLabel({ side: mode, type: kind })} order placed: ${formatNumber(sharesNum)} ${normalized}, ${orderCondition({ side: mode, type: kind, triggerPrice: priceNum })}.`,
         );
         track("trade_placed");
-        setShares("");
+        clearQty();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Order could not be placed.");
       }
@@ -348,7 +386,7 @@ export function TradeView() {
         setReviewAfter({ afterId, symbol: normalized });
       }
       track("trade_placed");
-      setShares("");
+      clearQty();
       setMood(undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Trade could not be completed.");
@@ -360,7 +398,7 @@ export function TradeView() {
     try {
       setBasket((cur) => addLine(cur, line));
       setNotice(`Added to basket: ${line.side === "buy" ? "buy" : "sell"} ${formatNumber(line.shares)} ${line.symbol}${line.plan ? " (plan saved)" : ""}. ${basket.length + 1} of ${BASKET_MAX_LINES}.`);
-      setShares("");
+      clearQty();
       setMood(undefined);
       setSizerPlan(null);
     } catch (err) {
@@ -432,7 +470,7 @@ export function TradeView() {
           `${orderLabel({ side: "buy", type: orderType })} order placed: ${formatNumber(qty)} ${sym}, ${orderCondition({ side: "buy", type: orderType, triggerPrice: px })}.${plan ? " Plan saved with the order." : ""}`,
         );
         track("trade_placed");
-        setShares("");
+        clearQty();
         setMood(undefined);
         setSizerPlan(null);
       } catch (err) {
@@ -445,7 +483,7 @@ export function TradeView() {
       playTradeFx("buy", qty, sym, document.getElementById("trade-submit"));
       setNotice(`Bought ${formatNumber(qty)} ${sym} at ${formatCurrency(costed("buy", px).price)}${at}${costed("buy", px).suffix}.${plan ? " Plan saved with the trade." : ""}`);
       track("trade_placed");
-      setShares("");
+      clearQty();
       setMood(undefined);
       setSizerPlan(null);
     } catch (err) {
@@ -584,19 +622,98 @@ export function TradeView() {
               ) : null}
             </div>
 
+            <div className="row between wrap gap-sm qty-mode-row">
+              <span id="qty-mode-label" className="small muted">
+                Order by
+              </span>
+              <div className="segmented segmented-sm" role="group" aria-labelledby="qty-mode-label">
+                {(["shares", "dollars"] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    className={sizeBy === opt ? "active" : ""}
+                    aria-pressed={sizeBy === opt}
+                    data-testid={`qty-mode-${opt}`}
+                    onClick={() => {
+                      if (opt === sizeBy) return;
+                      // Carry the current size across: dollars → its whole shares, shares → its estimated value.
+                      if (opt === "shares" && dollarSize && dollarSize.shares > 0) setShares(String(dollarSize.shares));
+                      if (opt === "dollars") {
+                        const n = parseAmount(shares);
+                        setDollars(n !== null && n > 0 && execPrice !== null && execPrice > 0 ? (Math.round(n * execPrice * 100) / 100).toFixed(2) : "");
+                      }
+                      setSizeBy(opt);
+                      setError("");
+                    }}
+                  >
+                    {opt === "shares" ? "Shares" : "$ Amount"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-2">
               <div className="field">
-                <label htmlFor="shares">Shares</label>
-                <input
-                  id="shares"
-                  className="input"
-                  inputMode="decimal"
-                  value={shares}
-                  onChange={(e) => setShares(e.target.value)}
-                  placeholder="0"
-                />
+                <label htmlFor="shares">{sizeBy === "dollars" ? (mode === "buy" ? "Amount to spend ($)" : "Amount to sell ($)") : "Shares"}</label>
+                <div className="row gap-sm qty-input-row">
+                  <input
+                    id="shares"
+                    className="input grow"
+                    inputMode="decimal"
+                    value={sizeBy === "dollars" ? dollars : shares}
+                    onChange={(e) => (sizeBy === "dollars" ? setDollars(e.target.value) : setShares(e.target.value))}
+                    placeholder={sizeBy === "dollars" ? "$0.00" : "0"}
+                    aria-describedby={sizeBy === "dollars" ? "dollar-shares" : undefined}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm qty-max"
+                    data-testid="qty-max"
+                    title={mode === "buy" ? "Most whole shares your cash pays for (Realistic costs included)" : "Every share you hold"}
+                    onClick={() => {
+                      setNotice("");
+                      const m = maxShares({ side: mode, cash: state.cash, price: execPrice, costs: sizeCosts, held: held?.shares ?? 0 });
+                      if (m.shares <= 0) {
+                        setError(
+                          mode === "sell"
+                            ? isValidSymbol(normalized)
+                              ? `You don't hold any ${normalized}.`
+                              : "Pick a ticker you hold first."
+                            : execPrice === null || execPrice <= 0
+                              ? liveMarket
+                                ? "Pick a ticker with a live price first."
+                                : `Enter a ${kind === "market" ? "price per share" : `${kind} price`} first.`
+                              : `Your ${formatCurrency(state.cash)} cash doesn't cover one share at ${formatCurrency(execPrice)}.`,
+                        );
+                        return;
+                      }
+                      setError("");
+                      setSizeBy("shares");
+                      setShares(String(m.shares));
+                      setDollars("");
+                    }}
+                  >
+                    Max
+                  </button>
+                </div>
+                {sizeBy === "dollars" ? (
+                  <span id="dollar-shares" className="small dim" data-testid="dollar-shares" aria-live="polite">
+                    {dollarSize
+                      ? dollarSize.shares > 0
+                        ? `≈ ${formatNumber(dollarSize.shares)} share${dollarSize.shares === 1 ? "" : "s"} at ${formatCurrency(dollarSize.fill)}${sizeCosts ? ` (${mode === "buy" ? "incl." : "after"} realistic costs)` : ""}: ${mode === "buy" ? "costs" : "brings in"} ${formatCurrency(dollarSize.amount)}${dollarSize.leftover > 0 ? `, ${formatCurrency(dollarSize.leftover)} left over` : ""}${dollarSize.cappedAtHeld ? " (all you hold)" : ""}`
+                        : `Not enough for one whole share at ${formatCurrency(dollarSize.fill)}.`
+                      : execPrice === null || execPrice <= 0
+                        ? liveMarket
+                          ? "Pick a ticker to see how many shares that buys."
+                          : `Enter the ${kind === "market" ? "price" : `${kind} price`} to see how many shares.`
+                        : "Whole shares only; the rest stays in cash."}
+                  </span>
+                ) : null}
                 {mode === "sell" && held ? (
-                  <button type="button" className="small dim" style={{ textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: 0 }} onClick={() => setShares(String(held.shares))}>
+                  <button type="button" className="small dim" style={{ textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: 0 }} onClick={() => {
+                    setSizeBy("shares");
+                    setShares(String(held.shares));
+                  }}>
                     You hold {formatNumber(held.shares)} — sell all
                   </button>
                 ) : null}
@@ -619,7 +736,27 @@ export function TradeView() {
               </div>
             </div>
 
-            {estimated !== null ? (
+            {mode === "buy" ? (
+              <SizeIt
+                accountValue={summary?.total ?? state.cash}
+                cash={state.cash}
+                entryPrice={execPrice ?? quote?.price}
+                symbol={isValidSymbol(normalized) ? normalized : ""}
+                maxAffordable={(n) => {
+                  const px = execPrice ?? quote?.price;
+                  return px ? sizerFill({ sizerShares: n, cash: state.cash, price: px, costs: sizeCosts }) : 0;
+                }}
+                onUse={({ shares: qty, risk, stop }) => {
+                  setSizeBy("shares");
+                  setShares(String(qty));
+                  setDollars("");
+                  setSizerPlan({ risk, stop, symbol: normalized });
+                  window.setTimeout(() => document.getElementById("shares")?.focus(), 0);
+                }}
+              />
+            ) : null}
+
+            {estimated !== null && sizeBy === "shares" ? (
               <div className="row between">
                 <span className="muted small">
                   {liveMarket ? "At the real price, est." : kind === "market" ? "Estimated" : `At your ${kind} price, est.`} {mode === "buy" ? "cost" : "proceeds"}
@@ -767,6 +904,7 @@ export function TradeView() {
             entryPrice={execPrice ?? quote?.price}
             symbol={isValidSymbol(normalized) ? normalized : ""}
             onUse={({ shares: qty, risk, stop }) => {
+              setSizeBy("shares");
               setShares(String(qty));
               setSizerPlan({ risk, stop, symbol: normalized });
             }}

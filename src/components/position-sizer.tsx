@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, ChevronDown } from "lucide-react";
+import { Calculator, ChevronDown, Ruler } from "lucide-react";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 import { positionSize } from "@/lib/position-size";
 import { parseAmount } from "@/lib/validation";
@@ -114,5 +114,93 @@ export function PositionSizer({
         <span className="small dim">Practice math for paper trades, not investment advice.</span>
       </div>
     </Panel>
+  );
+}
+
+/**
+ * "Size it" (Dec 28, 2026): the same sizing math folded into the trade form. Only risk % and stop
+ * are asked for; the account is the portfolio value and the entry is the order's price. "Use this
+ * size" fills the quantity (capped by the caller at what the cash pays for, Realistic costs included).
+ */
+export function SizeIt({
+  accountValue,
+  cash,
+  entryPrice,
+  symbol,
+  maxAffordable,
+  onUse,
+}: {
+  accountValue: number;
+  cash: number;
+  entryPrice?: number;
+  symbol: string;
+  /** Caps the suggested size at what the cash pays for (incl. Realistic costs). */
+  maxAffordable: (shares: number) => number;
+  onUse: (r: { shares: number; risk: number; stop: number; entry: number }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [riskPct, setRiskPct] = useState("1");
+  const [stop, setStop] = useState("");
+  const entry = entryPrice && entryPrice > 0 ? entryPrice : NaN;
+  const result = positionSize({
+    account: accountValue > 0 ? accountValue : NaN,
+    riskPct: parseAmount(riskPct) ?? NaN,
+    entry,
+    stop: parseAmount(stop) ?? NaN,
+    cash,
+  });
+  const fill = result.ok ? maxAffordable(result.shares) : 0;
+  const capped = result.ok && fill < result.shares;
+
+  return (
+    <div className="size-it">
+      <button type="button" className="size-it-toggle link-btn small" aria-expanded={open} aria-controls="size-it-body" onClick={() => setOpen((v) => !v)}>
+        <Ruler size={14} /> Size it by risk
+        <ChevronDown size={14} style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform .2s" }} />
+      </button>
+      <div id="size-it-body" className="size-it-body stack gap-sm" hidden={!open}>
+        <div className="grid grid-2 size-it-grid">
+          <div className="field">
+            <label htmlFor="si-risk">Risk (% of {formatCurrency(accountValue)})</label>
+            <input id="si-risk" className="input" inputMode="decimal" value={riskPct} onChange={(e) => setRiskPct(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="si-stop">Stop price ($)</label>
+            <input id="si-stop" className="input" inputMode="decimal" value={stop} onChange={(e) => setStop(e.target.value)} placeholder={Number.isFinite(entry) ? `Below ${formatCurrency(entry)}` : "Below entry"} />
+          </div>
+        </div>
+        <div aria-live="polite" className="small">
+          {!Number.isFinite(entry) ? (
+            <span className="dim">Pick a ticker and price first; the entry is the order&apos;s price.</span>
+          ) : stop.trim() === "" ? (
+            <span className="dim">Enter where you&apos;d sell if it goes wrong (your stop) to see a size{symbol ? ` for ${symbol}` : ""}.</span>
+          ) : result.ok ? (
+            <span className="row wrap gap-sm size-it-result">
+              <span>
+                <strong>{formatNumber(fill)} shares</strong>{" "}
+                <span className="muted">
+                  risks about {formatCurrency(Math.min(result.riskAmount, fill * result.perShareRisk))} ({formatCurrency(result.perShareRisk)}/share)
+                  {capped ? `; capped at what your ${formatCurrency(cash)} cash pays for` : ""}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="size-it-use"
+                disabled={fill <= 0}
+                onClick={() => {
+                  onUse({ shares: fill, risk: Math.min(result.riskAmount, fill * result.perShareRisk), stop: parseAmount(stop) ?? 0, entry });
+                  setOpen(false);
+                }}
+              >
+                Use this size
+              </button>
+            </span>
+          ) : (
+            <span className="form-error">{result.error}</span>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

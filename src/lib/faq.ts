@@ -93,6 +93,21 @@ export const FAQ_SECTIONS: FaqSection[] = [
         a: "A market order buys or sells now at the market price (if you type a price, it works as your limit: a buy won't fill above it, a sell won't fill below it). A limit order waits for a better price: a buy limit fills at your price or lower, a sell limit at your price or higher. A stop order waits for the price to move through your level: a sell stop triggers at your price or lower (handy as a stop-loss), a buy stop at your price or higher. Open orders stay open until they fill or you cancel them, and you can edit their size, price and type. Cash and shares are checked again when an order fills. Orders are checked while Sentia is open.",
       },
       {
+        id: "dollar-buys",
+        q: "Can I buy a dollar amount instead of a number of shares?",
+        a: "Yes. On the Trade form, switch Order by from Shares to $ Amount and type how much you want to spend (or, on a sell, how much you want to sell). Sentia shows how many shares that is at the current price, or at your limit or stop price for those orders. Sentia trades whole shares here, so the amount is rounded down to whole shares and the rest stays in cash (the leftover is shown). Realistic mode costs are included, so a buy never costs more than the amount you typed. It works with Market, Limit and Stop orders and with Add to basket (the basket line keeps the share count).",
+      },
+      {
+        id: "max-button",
+        q: "What does the Max button do?",
+        a: "On a buy, Max fills in the most whole shares your cash pays for at the price the order would use, with Realistic mode costs included. On a sell, Max fills in every share you hold. Open orders don't hold back cash or shares in Sentia (they're checked again when they fill), so they don't lower Max. The Trade form also has Size it by risk: enter how much of your account to risk and your stop price, and Use this size fills in the share count (never more than your cash pays for).",
+      },
+      {
+        id: "watchlist-trading",
+        q: "Can I trade straight from my watchlist?",
+        a: "Yes. Every ticker on the Watchlist has a Buy button, plus a Sell button when you hold it. It opens the Trade page with the ticker and side filled in and the cursor in the quantity box. On a phone or tablet you can also pull down from the top of Home, Portfolio, Trade or Watchlist to refresh prices.",
+      },
+      {
         id: "realistic-mode",
         q: "What is Realistic mode?",
         a: "Realistic mode makes practice feel more like a real account. Market orders fill 0.05% worse than the quote (a buy pays a little more, a sale gets a little less), and you can also add a commission per trade. It's on for new accounts with a $0 commission. Change the slippage (0–1%) or the commission ($0–$10) in Settings → Realistic mode. Limit and stop orders pay only the commission. Trades you made before a change keep their original numbers.",

@@ -37,6 +37,7 @@ import {
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { AppProvider, retryCloudLoad, unsavedAfterFlush, useApp } from "@/lib/store";
+import { PullToRefresh } from "./pull-to-refresh";
 import { AuthGate } from "./auth/auth-gate";
 import { assetPath } from "@/lib/asset";
 import { initialsOf, avatarInk } from "@/lib/profile";
@@ -483,6 +484,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </>
       ) : null}
       <ToastHost />
+      <PullToRefresh />
       {/* Hosts the search palette too (the top bar's search button), so it mounts right away. */}
       <KeyboardShortcuts />
       <FoldWatcher />

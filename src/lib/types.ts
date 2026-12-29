@@ -342,6 +342,23 @@ function buildSchemas() {
       )
       .max(130)
       .optional(),
+    /**
+     * Dec 29, 2026: one Discipline Score snapshot per market day (date, score, the five parts,
+     * coverage %, top position weights on the newest two); optional, no version bump, max 90.
+     */
+    scoreDays: z
+      .array(
+        z.object({
+          d: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          s: z.number().int().min(0).max(100),
+          p: z.array(z.number().min(0).max(20)).length(5),
+          tc: z.number().min(0).max(100),
+          rc: z.number().min(0).max(100),
+          w: z.array(z.object({ k: z.string().trim().min(1).max(12), v: z.number().min(0).max(100) })).max(12).optional(),
+        }),
+      )
+      .max(90)
+      .optional(),
   });
 
   // ---- v5: weekly report cards, badges and "hold through a dip" tracking ----------

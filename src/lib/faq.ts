@@ -155,6 +155,11 @@ export const FAQ_SECTIONS: FaqSection[] = [
     title: "Report cards, check-ins & reminders",
     items: [
       {
+        id: "discipline-score",
+        q: "How is the Discipline Score worked out?",
+        a: "The Discipline Score (0–100) grades your process, not your profit. It has five parts worth 20 points each: Thesis coverage (the share of your invested $ in holdings with a written thesis), Position sizing (each position over 25% of your total portfolio, cash included, costs points; at 50% or more it costs all 20), Diversification (how evenly your money is spread across holdings and sectors by value; broad index funds count extra), Biases avoided (bias flags in your last 30 days of trades) and Alerts & stops (the share of your invested $ with a price alert, a stop order or a stress-test exit). Bigger positions count for more, so a thesis on a $5,000 position helps more than one on a $200 position. Everything uses live market value, so the score moves with the market because position weights change: if one stock rallies to more than 25% of your portfolio, Position sizing drops. Gains and losses themselves never add or take away points. On Insights, tap the score or By stock to see every holding: its weight, whether it has a thesis, an alert or stop, a size within the guide and any bias flags, the points it costs and a one-tap fix (Write thesis, Set alert, Set stop). The card also shows today's change (for example Today: 60 → 57) with the main reason and a 30-day line; one score is saved per market day, for up to 90 days, with your account. While you type a trade, and in basket Review, Sentia shows how the trade would change your score and how to keep it. Leagues and the weekly recap use this same score.",
+      },
+      {
         id: "report-card",
         q: "How do weekly report cards work?",
         a: `Each Monday, the week that just ended gets a report card: a grade, your return compared with the S&P 500, discipline notes and a tip to work on. Free shows the summary; Base and Elite show the full card (best and worst trade, coach notes) and every past week. If you edit a trade from that week, its card is updated and marked "Updated after trade edit".`,

@@ -40,13 +40,40 @@ export function positiveShare(row: Pick<FundRow, "rec">): number | null {
   return Math.round(((r.strongBuy + r.buy) / r.total) * 1000) / 10;
 }
 
+// ---- Sanity: numbers that don't compare (Dec 29, 2026 bug scan) ----------------------------------
+// Compare showed JPM "revenue growth 108.98%": for banks and insurers, Finnhub's revenue, margin and
+// debt figures mean something different (interest income, deposits, float), and some rows are simply
+// off. Such cells show "—" with a reason, never lead a metric, never go into the quiz. The Worker applies
+// the same rules before it builds the AI's data block (worker/src/compare-coach.ts), so the AI never sees them.
+
+/** Finnhub industry labels whose revenue / margin / debt figures aren't comparable with other companies. */
+export const FINANCIAL_INDUSTRIES: Readonly<Record<string, string>> = {
+  Banking: "Not comparable for banks",
+  "Financial Services": "Not comparable for banks",
+  Insurance: "Not comparable for insurers",
+};
+/** Metrics that don't carry over to banks / insurers. */
+export const FINANCIAL_METRICS: readonly MetricKey[] = ["revenueGrowth", "netMargin", "debtToEquity"];
+export const DATA_LOOKS_OFF = "Data looks off";
+
+/** Why a cell is hidden ("Not comparable for banks" / "Data looks off"), or null when it shows. */
+export function notComparable(row: Pick<FundRow, "industry" | "revenueGrowth" | "netMargin">, key: MetricKey): string | null {
+  const fin = row.industry ? FINANCIAL_INDUSTRIES[row.industry.trim()] : undefined;
+  if (fin && FINANCIAL_METRICS.includes(key)) return fin;
+  if (key === "revenueGrowth" && typeof row.revenueGrowth === "number" && Math.abs(row.revenueGrowth) > 100) return DATA_LOOKS_OFF;
+  if (key === "netMargin" && typeof row.netMargin === "number" && (row.netMargin < -100 || row.netMargin > 100)) return DATA_LOOKS_OFF;
+  return null;
+}
+
 export function metricValue(row: FundRow, key: MetricKey): number | null {
+  if (notComparable(row, key)) return null;
   const v = key === "analysts" ? positiveShare(row) : row[key];
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 /** The cell text: "17.9%", "24.14", "62 of 64 positive", or "—". */
 export function metricText(row: FundRow, key: MetricKey): string {
+  if (notComparable(row, key)) return DASH;
   switch (key) {
     case "revenueGrowth":
     case "netMargin":

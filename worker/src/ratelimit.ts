@@ -43,6 +43,15 @@ export async function kvCounter(
   return { ok: true, count: current + 1 };
 }
 
+/** Undo one kvCounter increment (never below 0). Used to give back a question whose answer was not delivered. */
+export async function kvUncount(kv: KVNamespace, key: string, ttlSeconds: number): Promise<number> {
+  const current = Number.parseInt((await kv.get(key)) ?? "0", 10) || 0;
+  if (current <= 0) return 0;
+  const next = current - 1;
+  await kv.put(key, String(next), { expirationTtl: Math.max(60, ttlSeconds) });
+  return next;
+}
+
 export async function ipBucket(ip: string, scope: string, now: number = Date.now()): Promise<string> {
   const day = dayKey(now);
   // Salted with the day so the stored hash can't be linked across days.

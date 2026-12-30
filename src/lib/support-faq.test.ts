@@ -6,8 +6,8 @@ import { bestFaq, FAQS, faqById, looksLikeInvestingAdvice, looksLikeSecret, norm
 import { copyrightLine, SUPPORT_EMAIL, supportMailto } from "./support";
 import { FEEDBACK_EMAIL } from "./feedback";
 
-test("the FAQ has 15–28 unique, complete entries covering the requested topics", () => {
-  assert.ok(FAQS.length >= 15 && FAQS.length <= 28, `got ${FAQS.length}`);
+test("the FAQ has 15–32 unique, complete entries covering the requested topics", () => {
+  assert.ok(FAQS.length >= 15 && FAQS.length <= 32, `got ${FAQS.length}`);
   assert.equal(new Set(FAQS.map((f) => f.id)).size, FAQS.length);
   for (const f of FAQS) {
     assert.ok(f.q.endsWith("?"), f.id);

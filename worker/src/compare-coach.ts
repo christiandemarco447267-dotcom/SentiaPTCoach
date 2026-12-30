@@ -35,6 +35,34 @@ export const COMPARE_METRICS = [
 ] as const;
 export type CompareMetricKey = (typeof COMPARE_METRICS)[number]["key"] | "analysts";
 
+// ---- Sanity (Dec 29, 2026 bug scan): JPM showed "revenue growth 108.98%" ----------------------
+// Banks' and insurers' revenue / margin / debt figures aren't comparable with other companies, and some
+// Finnhub values are simply implausible. Those never reach the model: the data block says
+// "not comparable" instead of the number, and they never lead a metric. Same rules as src/lib/compare.ts.
+export const FINANCIAL_INDUSTRIES: Readonly<Record<string, string>> = {
+  Banking: "Not comparable for banks",
+  "Financial Services": "Not comparable for banks",
+  Insurance: "Not comparable for insurers",
+};
+const FINANCIAL_METRICS: readonly string[] = ["revenueGrowth", "netMargin", "debtToEquity"];
+export const DATA_LOOKS_OFF = "Data looks off";
+
+/** Why a metric is hidden for this company, or null when it can be used. */
+export function notComparable(row: Pick<FundRow, "industry" | "revenueGrowth" | "netMargin">, key: string): string | null {
+  const fin = row.industry ? FINANCIAL_INDUSTRIES[row.industry.trim()] : undefined;
+  if (fin && FINANCIAL_METRICS.includes(key)) return fin;
+  if (key === "revenueGrowth" && typeof row.revenueGrowth === "number" && Math.abs(row.revenueGrowth) > 100) return DATA_LOOKS_OFF;
+  if (key === "netMargin" && typeof row.netMargin === "number" && (row.netMargin < -100 || row.netMargin > 100)) return DATA_LOOKS_OFF;
+  return null;
+}
+
+/** A metric's value for the model and the leader math; null when missing or not comparable. */
+function usable(row: FundRow, key: (typeof COMPARE_METRICS)[number]["key"]): number | null {
+  if (notComparable(row, key)) return null;
+  const v = row[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
 /** Share of analysts with a positive rating (strong buy + buy), or null. */
 export function positiveShare(row: Pick<FundRow, "rec">): number | null {
   const r = row.rec;
@@ -47,7 +75,7 @@ const fmt = (v: number | null, unit: string) => (v === null ? "not available" : 
 /** Which symbol has the highest (or lowest) value of a metric; null when fewer than 2 companies have it. */
 export function leaderOf(rows: FundRow[], key: CompareMetricKey, high: boolean): string | null {
   const vals = rows
-    .map((r) => ({ s: r.symbol, v: key === "analysts" ? positiveShare(r) : (r[key] as number | null) }))
+    .map((r) => ({ s: r.symbol, v: key === "analysts" ? positiveShare(r) : usable(r, key) }))
     .filter((x): x is { s: string; v: number } => typeof x.v === "number");
   if (vals.length < 2) return null;
   vals.sort((a, b) => (high ? b.v - a.v : a.v - b.v));
@@ -61,7 +89,10 @@ export function buildCompareData(rows: FundRow[]): string {
   const lines: string[] = [];
   for (const r of rows) {
     lines.push(`${r.symbol} (${r.name ?? r.symbol}; industry: ${r.industry ?? "not available"}) — source ${r.source}, as of ${r.asOf}${r.fiscalPeriod ? `, fundamentals through quarter ending ${r.fiscalPeriod}` : ""}:`);
-    for (const m of COMPARE_METRICS) lines.push(`  - ${m.label}: ${fmt(r[m.key] as number | null, m.unit)}`);
+    for (const m of COMPARE_METRICS) {
+      const why = notComparable(r, m.key);
+      lines.push(`  - ${m.label}: ${why ? `not available (${why.toLowerCase()})` : fmt(usable(r, m.key), m.unit)}`);
+    }
     const share = positiveShare(r);
     lines.push(
       r.rec && share !== null

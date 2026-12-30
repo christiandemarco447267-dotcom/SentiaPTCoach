@@ -12,13 +12,14 @@ import {
   leaderOf,
   makeQuiz,
   metricText,
+  notComparable,
   pickCompareSet,
   quizReveal,
   quizStatsOf,
   rowAsOf,
   type QuizQuestion,
 } from "@/lib/compare";
-import { asOfLabel, fetchFundamentals, fetchPeers, type FundRow } from "@/lib/fundamentals";
+import { asOfLabel, DASH, fetchFundamentals, fetchPeers, type FundRow } from "@/lib/fundamentals";
 import { universeEntry } from "@/lib/universe";
 import { useApp } from "@/lib/store";
 import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
@@ -177,7 +178,14 @@ export function CompareCoach({ symbol, autoFocus = false }: { symbol: string; au
                         <th scope="row">{m.label}</th>
                         {rows.map((r) => (
                           <td key={r.symbol} data-metric={m.key} data-symbol={r.symbol}>
-                            {metricText(r, m.key)}
+                            {notComparable(r, m.key) ? (
+                              <span className="cmp-na" title={notComparable(r, m.key) ?? undefined} aria-label={`${DASH} ${notComparable(r, m.key)}`}>
+                                {DASH}
+                                <sup aria-hidden="true">*</sup>
+                              </span>
+                            ) : (
+                              metricText(r, m.key)
+                            )}
                             {lead === r.symbol ? <span className="cmp-lead">{m.leaderWord}</span> : null}
                           </td>
                         ))}
@@ -203,6 +211,7 @@ export function CompareCoach({ symbol, autoFocus = false }: { symbol: string; au
             </div>
             <p className="small dim" style={{ margin: 0 }}>
               “—” means the data source has no value (for P/E, also when profit is negative). Badges show the highest value, or the lowest for P/E and debt — a description, not a verdict.
+              {naNotes(rows)}
               {load.missing.length ? ` No company data for: ${load.missing.join(", ")}.` : ""}
               {load.note ? ` ${load.note}` : ""}
             </p>
@@ -308,4 +317,17 @@ export function CompareCoach({ symbol, autoFocus = false }: { symbol: string; au
       </Panel>
     </div>
   );
+}
+
+/** Footnote for hidden cells: "—* Not comparable for banks: …" (each reason once). */
+function naNotes(rows: readonly FundRow[]): string {
+  const reasons = new Set<string>();
+  for (const r of rows) for (const m of COMPARE_METRICS) {
+    const why = notComparable(r, m.key);
+    if (why) reasons.add(why);
+  }
+  const parts: string[] = [];
+  for (const why of reasons)
+    parts.push(why === "Data looks off" ? `${DASH}* Data looks off: the source's value is implausible, so it isn't shown or compared.` : `${DASH}* ${why}: revenue, margin and debt mean something different for lenders and insurers.`);
+  return parts.length ? ` ${parts.join(" ")}` : "";
 }

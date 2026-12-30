@@ -12,7 +12,7 @@
 import { intVar, type Env } from "./env";
 import { dayKey } from "./http";
 import { FREE_COACH_PER_DAY, PAID_COACH_FAIR_USE, type PlanId } from "./plans";
-import { ipBucket, kvCounter } from "./ratelimit";
+import { ipBucket, kvCounter, kvUncount } from "./ratelimit";
 import { reportServerIssue } from "./ops";
 
 /** Whole-site free AI coach chats per day when COACH_DAILY_LIMIT_TOTAL isn't set (Dec 23, 2026: 2,000). */
@@ -70,4 +70,22 @@ export async function takeCoachQuestion(env: Env, kv: KVNamespace, ip: string, u
     }
   }
   return { ok: true, plan, used: mine.count, limit };
+}
+
+/**
+ * Give back a question counted by a successful takeCoachQuestion (Dec 29, 2026 bug scan): Compare Coach
+ * answers that fell back to the built-in explanation (provider failed, stayed empty, or the answer had to be
+ * scrubbed) no longer count against the user's daily allowance or the guest / whole-site free caps.
+ * Undoes exactly the counters takeCoachQuestion incremented for this plan and identity.
+ */
+export async function returnCoachQuestion(kv: KVNamespace, ip: string, uid: string | null, plan: PlanId, now: number): Promise<number> {
+  const used = await kvUncount(kv, await primaryKey(ip, uid, now), 86_400);
+  if (plan === "free") {
+    if (!uid) {
+      await kvUncount(kv, await ipBucket(ip, "coach", now), 86_400);
+      await kvUncount(kv, `rl:coach-guest-total:${dayKey(now)}`, 86_400);
+    }
+    await kvUncount(kv, `rl:coach-total:${dayKey(now)}`, 86_400);
+  }
+  return used;
 }

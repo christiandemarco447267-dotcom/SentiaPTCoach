@@ -89,7 +89,7 @@ export const FAQ_SECTIONS: FaqSection[] = [
       {
         id: "compare-coach",
         q: "How does Compare Coach work?",
-        a: "On Trade, enter a stock and Compare shows it next to 2–3 similar companies: revenue growth, profit margin, P/E, debt/equity, 1-year return and analyst consensus, each with its date (Finnhub). Badges mark the highest value (lowest for P/E and debt), which describes, not judges. Explain with the coach uses only those numbers and counts as one AI coach question; Quiz me asks which company leads on a metric and keeps a streak. Educational comparison, not investment advice.",
+        a: "On Trade, enter a stock and Compare shows it next to 2–3 similar companies: revenue growth, profit margin, P/E, debt/equity, 1-year return and analyst consensus, each with its date (Finnhub). Badges mark the highest value (lowest for P/E and debt), which describes, not judges. Explain with the coach uses only those numbers and counts as one AI coach question; Quiz me asks which company leads on a metric and keeps a streak. For banks and insurers, revenue growth, profit margin and debt/equity show “—” (those figures aren't comparable with other companies), and so does any value that looks off; they're never passed to the coach. If the coach answer falls back to the built-in explanation, it doesn't count as a question. Educational comparison, not investment advice.",
       },
     ],
   },

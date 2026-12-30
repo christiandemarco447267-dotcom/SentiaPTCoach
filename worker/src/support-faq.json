@@ -388,6 +388,22 @@
       ]
     },
     {
+      "id": "markets-page",
+      "q": "What is on the Markets page?",
+      "a": "Markets has three tabs. Prices lists live quotes for well-known stocks and funds (each with its time; prices can be delayed, and Demo means simulated). Find stocks filters a curated list by sector, industry, size, dividend or what they sell. Sectors shows the S&P 500 split by sector, each sector fund's recent returns and your paper mix next to the market. Tap a ticker to open it on Trade. Past performance is not a prediction, and none of it is advice.",
+      "keywords": [
+        "markets",
+        "markets page",
+        "markets tab",
+        "prices tab",
+        "market prices",
+        "quotes",
+        "sectors tab",
+        "find stocks",
+        "market overview"
+      ]
+    },
+    {
       "id": "market-explorer",
       "q": "How do I find stocks by sector, size or dividend?",
       "a": "Open Markets and pick Find stocks to filter a curated list of well-known US stocks and ETFs by sector, industry, size (mega, large, mid or small by market value), dividend, or what they sell (try “chips” or “coffee”). Sectors shows the S&P 500 split by sector (published weights with their date), each sector fund's 1-month, 3-month and year-to-date return, and your paper mix next to the market. Company data comes from Finnhub with its date; “—” means not available. Past performance is not a prediction, and none of it is advice.",
@@ -410,7 +426,7 @@
     {
       "id": "compare-coach",
       "q": "How does Compare Coach work?",
-      "a": "On Trade, enter a stock and Compare shows it next to 2–3 similar companies: revenue growth, profit margin, P/E, debt/equity, 1-year return and analyst consensus, each with its date (Finnhub). Badges mark the highest value (lowest for P/E and debt), which describes, not judges. Explain with the coach uses only those numbers and counts as one AI coach question; Quiz me asks which company leads on a metric and keeps a streak. Educational comparison, not investment advice.",
+      "a": "On Trade, Compare shows a stock next to 2–3 similar companies: revenue growth, profit margin, P/E, debt/equity, 1-year return and analyst consensus, each dated (Finnhub). Badges mark the highest value (lowest for P/E and debt), which describes, not judges. For banks and insurers, revenue, margin and debt show “—” (not comparable), as does data that looks off. Explain with the coach uses only those numbers; a built-in answer doesn't use a question. Quiz me keeps a streak. Educational, not investment advice.",
       "keywords": [
         "compare",
         "comparison",
@@ -423,7 +439,56 @@
         "analyst",
         "quiz",
         "quiz me",
-        "compare coach"
+        "compare coach",
+        "compare stocks",
+        "compare two stocks",
+        "side by side",
+        "bank",
+        "dash",
+        "not comparable"
+      ]
+    },
+    {
+      "id": "basket",
+      "q": "How does the order basket work?",
+      "a": "On Trade, fill in a trade and tap Add to basket instead of Buy or Sell. You can line up to 10 trades, change or remove them, and see the estimated total and the cash you'd have left. Then tap Review basket and Place: sells go first, then buys. Each trade is checked like a single order, so a failed one stays in the basket while the rest go through. Save basket keeps up to 5 named baskets to load later; signed in, they sync across your devices.",
+      "keywords": [
+        "basket",
+        "order basket",
+        "several trades",
+        "multiple trades",
+        "many trades",
+        "at once",
+        "place all",
+        "review basket",
+        "save basket",
+        "saved baskets",
+        "load basket",
+        "bulk",
+        "save a basket",
+        "my basket"
+      ]
+    },
+    {
+      "id": "reset-workspace",
+      "q": "What does Reset workspace do?",
+      "a": "Settings → Reset workspace starts you over with the demo portfolio: about 35% in three sample index funds (VTI, VXUS, BND) and the rest in cash. The current run is cleared, not saved as a past run, and it can't be undone (past runs are kept). To keep your current run, use Settings → Account size → Change account size instead, which saves it under Past runs.",
+      "keywords": [
+        "reset",
+        "reset workspace",
+        "start over",
+        "start fresh",
+        "fresh portfolio",
+        "clear portfolio",
+        "wipe",
+        "restart",
+        "new portfolio",
+        "demo portfolio",
+        "erase trades",
+        "what does reset",
+        "reset button",
+        "reset my portfolio",
+        "reset my account"
       ]
     },
     {

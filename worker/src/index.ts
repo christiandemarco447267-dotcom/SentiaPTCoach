@@ -46,7 +46,7 @@ import { handleRecapRoute, isRecapCron, runRecapBatch } from "./recap";
 import { emailConfigured } from "./mailer";
 import { handleBillingRoute, stripeCaller, stripeConfigured } from "./billing";
 import { handleReferralRoute } from "./referrals";
-import { coachLimitFor, coachSiteCaps, coachUsage, takeCoachQuestion, type CoachQuota } from "./coach-limits";
+import { coachLimitFor, coachSiteCaps, coachUsage, returnCoachQuestion, takeCoachQuestion, type CoachQuota } from "./coach-limits";
 import { authenticate } from "./auth";
 import { effectivePlan, type PlanId } from "./plans";
 import { callSupport, SUPPORT_EMAIL, validateSupportRequest } from "./support-chat";
@@ -327,6 +327,9 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
         }
       }
       const out = await callCompareCoach(env, data.rows, f, aiStat("compare"));
+      // A built-in (rule-based) answer isn't an AI question: give it back so it doesn't count against the
+      // user's daily chats or the guest / whole-site free caps (Dec 29, 2026 bug scan).
+      if (quota && !out.ai && env.SENTIA_KV) quota = { ...quota, used: await returnCoachQuestion(env.SENTIA_KV, ip, who.uid, who.plan, now) };
       return json(
         { answer: out.answer, ai: out.ai, disclaimer: COMPARE_DISCLAIMER, rows: data.rows, errors: data.errors, ...(quota ? { used: quota.used, limit: quota.limit } : {}) },
         200,

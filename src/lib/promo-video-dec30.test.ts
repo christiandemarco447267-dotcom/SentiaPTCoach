@@ -83,3 +83,15 @@ test("hosting: /video/* runs the range Worker; the old screenshots are gone", ()
   assert.ok(!landing.includes("/inside/"));
   assert.ok(landing.includes("<PromoVideo />"));
 });
+
+test("Dec 30 hotfix: video is playable from the HTML and Play runs inside the tap", () => {
+  const tsx = readFileSync(path.join(root, "src/components/promo-video.tsx"), "utf8");
+  assert.match(tsx, /preload="metadata"/);
+  assert.match(tsx, /<source src=\{assetPath\(PROMO\.vertical\.src\)\} type="video\/mp4" media=\{VERTICAL_QUERY\}/);
+  assert.match(tsx, /src=\{assetPath\(PROMO\.wide\.src\)\}/);
+  assert.doesNotMatch(tsx, /setArmed|pendingPlay/, "no deferred play after a state change (iOS drops the gesture)");
+  assert.match(tsx, /p = v\.play\(\);/, "play() called synchronously in the press handler");
+  assert.match(tsx, /setNativeControls\(true\)/, "refused play falls back to native controls");
+  assert.match(tsx, /<noscript>/);
+  assert.match(tsx, /className="promo-cover" onClick=\{onPlayPressed\}/);
+});

@@ -1958,3 +1958,40 @@ html[data-theme="light"] .level-card {
   font: inherit;
   font-size: 11px;
 }
+
+/* Dec 29, 2026: whole ticker in the badge (GOOGL, BRK.B were cut to 4), auto-sized; one-line company names. */
+.sym-badge {
+  overflow: hidden;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+.sym-badge[data-len="5"] {
+  font-size: 11px;
+  letter-spacing: -0.02em;
+}
+.sym-badge[data-len="6"],
+.sym-badge[data-len="7"] {
+  font-size: 9.5px;
+  letter-spacing: -0.03em;
+}
+.sym-name {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sym-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sym-title > strong {
+  flex-shrink: 0;
+}
+.sym-title > .sym-name {
+  flex: 1 1 auto;
+}

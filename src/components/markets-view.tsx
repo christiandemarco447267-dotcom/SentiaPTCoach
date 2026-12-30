@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { formatCurrency, formatPercent } from "@/lib/format";
-import { DEMO_UNIVERSE, nameForSymbol, priceSourceOf } from "@/lib/market";
+import { DEMO_UNIVERSE, priceSourceOf } from "@/lib/market";
 import { quoteMap } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
@@ -14,6 +14,7 @@ import { SymbolSearch } from "./symbol-search";
 import { StockExplorer } from "./stock-explorer";
 import { MarketBreakdown } from "./market-breakdown";
 import { DemoPricesBadge, Loading, Panel, PageHeader, PriceSkeleton, QuoteBadge, Sparkline, StarButton } from "./ui";
+import { SymBadge, SymName } from "./sym-name";
 
 const MARKET_LIST = DEMO_UNIVERSE.map((e) => e.symbol);
 
@@ -171,10 +172,10 @@ export function MarketsView() {
             const change = quote?.changePercent ?? 0;
             return (
               <div key={symbol} className="list-row">
-                <span className="sym-badge">{symbol.slice(0, 4)}</span>
-                <div className="grow stack" style={{ gap: 2 }}>
+                <SymBadge symbol={symbol} />
+                <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
                   <strong>{symbol}</strong>
-                  <span className="small muted">{nameForSymbol(symbol)}</span>
+                  <SymName symbol={symbol} />
                 </div>
                 <Sparkline symbol={symbol} />
                 <div className="stack" style={{ alignItems: "flex-end", gap: 2 }}>

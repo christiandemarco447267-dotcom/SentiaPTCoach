@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Bell, BellPlus, BellRing, Star, Trash2 } from "lucide-react";
 import { alertCrossed } from "@/lib/alerts";
 import { formatCurrency, formatPercent, formatRelativeDay } from "@/lib/format";
-import { nameForSymbol } from "@/lib/market";
 import { quoteMap } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import type { PriceAlert } from "@/lib/types";
@@ -15,6 +14,7 @@ import { AlertsHelpPanel, NotificationToggle } from "./settings-extras";
 import { SymbolSearch } from "./symbol-search";
 import { usePlan } from "@/lib/use-plan";
 import { LockTag, UpgradeCard } from "./plan-gate";
+import { SymBadge, SymName, useCompanyNames } from "./sym-name";
 
 function AlertForm({ symbol, price, onDone }: { symbol: string; price?: number; onDone: () => void }) {
   const { actions } = useApp();
@@ -131,6 +131,7 @@ export function WatchlistView() {
   // Every name on the list (and every alert) is priced while this screen is open, even when a large
   // portfolio fills the background refresh (F14).
   useQuoteWatch(useMemo(() => (state ? [...state.watchlist, ...state.alerts.filter((a) => a.status === "active").map((a) => a.symbol)] : []), [state]));
+  useCompanyNames(state?.watchlist ?? []);
   const [addSymbol, setAddSymbol] = useState("");
   const [addError, setAddError] = useState("");
   const [alertFor, setAlertFor] = useState<string | null>(null);
@@ -229,10 +230,10 @@ export function WatchlistView() {
               return (
                 <div key={symbol} className="stack" style={{ gap: 0 }}>
                   <div className="list-row">
-                    <span className="sym-badge">{symbol.slice(0, 4)}</span>
+                    <SymBadge symbol={symbol} />
                     <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
                       <strong>{symbol}</strong>
-                      <span className="small muted truncate">{nameForSymbol(symbol)}</span>
+                      <SymName symbol={symbol} />
                     </div>
                     <Sparkline symbol={symbol} />
                     <div className="stack" style={{ alignItems: "flex-end", gap: 2, minWidth: 84 }}>

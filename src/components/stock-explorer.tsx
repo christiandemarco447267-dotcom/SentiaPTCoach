@@ -21,6 +21,7 @@ import {
   type UniverseAnswer,
 } from "@/lib/fundamentals";
 import { SECTORS, type Sector } from "@/lib/sectors";
+import { SymBadge } from "./sym-name";
 
 const PAGE = 25;
 const FILTER_SECTORS = SECTORS.filter((s) => s !== "Other");
@@ -174,7 +175,7 @@ function ExplorerItem({ row, onPick, compact }: { row: ExplorerRow; onPick?: (sy
   const detail = [row.sector, row.industry && row.industry !== row.sector ? row.industry : null].filter(Boolean).join(" · ");
   return (
     <li className="list-row mx-row" data-symbol={row.symbol}>
-      <span className="sym-badge">{row.symbol.slice(0, 4)}</span>
+      <SymBadge symbol={row.symbol} />
       <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
         <strong>
           {row.symbol} <span className="small muted">{row.name}</span>

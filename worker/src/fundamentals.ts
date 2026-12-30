@@ -3,7 +3,7 @@
 // never estimated.
 //
 //   GET /fundamentals?symbols=MSFT,GOOGL[&rec=1]  → { rows, errors, partial, source }   (≤ 4 symbols)
-//   GET /peers?symbol=MSFT                        → { symbol, peers (≤ 3), source, asOf }
+//   GET /peers?symbol=MSFT                        → { symbol, peers (≤ 3), more, source, asOf }  (checked: unknown/unpriced/foreign dropped, filled from same-industry curated stocks)
 //   GET /universe                                 → { rows, pending, partial, source }   (Sentia's curated list)
 //   GET /sectors                                  → { funds, benchmark, asOf, sources }  (11 SPDR sector ETFs + SPY)
 //
@@ -155,14 +155,20 @@ export function parseRecommendation(body: unknown): RecTrend | null {
   return out.total > 0 ? out : null;
 }
 
-/** Finnhub /stock/peers → up to `max` other quotable tickers, in Finnhub's order. */
+/** A plain US ticker (MSFT, BRK.B, BF-B): a dot/dash suffix only for a share class (A–C), so foreign
+ *  listings such as SHOP.TO or BMW.DE are left out of peers. */
+export function usListedSymbol(s: string): boolean {
+  return QUOTABLE_SYMBOL_RE.test(s) && /^[A-Z][A-Z0-9]{0,5}([.-][A-C])?$/.test(s);
+}
+
+/** Finnhub /stock/peers → up to `max` other US-listed tickers, in Finnhub's order. */
 export function cleanPeers(symbol: string, body: unknown, max = 3): string[] {
   if (!Array.isArray(body)) return [];
   const out: string[] = [];
   for (const raw of body) {
     if (typeof raw !== "string") continue;
     const s = raw.trim().toUpperCase();
-    if (s === symbol || !QUOTABLE_SYMBOL_RE.test(s) || out.includes(s)) continue;
+    if (s === symbol || !usListedSymbol(s) || out.includes(s)) continue;
     out.push(s);
     if (out.length >= max) break;
   }
@@ -238,7 +244,7 @@ export function clearFundamentalsCache() {
 }
 
 const rowKey = (s: string) => `fund:v1:${s}`;
-const peersKey = (s: string) => `fund:peers:v1:${s}`;
+const peersKey = (s: string) => `fund:peers:v2:${s}`;
 const UNIVERSE_KEY = "fund:universe:v1";
 const SECTORS_KEY = "fund:sectors:v1";
 const KV_TTL = 8 * 86_400;
@@ -303,6 +309,28 @@ export async function getRow(symbol: string, withRec: boolean, env: Env, f: Fetc
   }
 }
 
+/** A peer worth showing: Finnhub knows the company and gives it a market value (a listed, priced stock). */
+export function tradablePeer(row: Pick<FundRow, "name" | "marketCap"> | null | undefined): boolean {
+  return !!row && !!row.name && row.marketCap !== null && row.marketCap > 0;
+}
+
+/** Same-industry stocks from Sentia's curated list, closest in market value first (fills thin peer lists). */
+export function industryFill(base: Pick<FundRow, "symbol" | "industry" | "marketCap">, rows: readonly UniverseRow[], skip: readonly string[], max: number): string[] {
+  if (!base.industry || max <= 0) return [];
+  const cap = base.marketCap ?? 0;
+  const dist = (r: UniverseRow) => (cap > 0 && r.marketCap ? Math.abs(Math.log(r.marketCap / cap)) : Number.POSITIVE_INFINITY);
+  return rows
+    .filter((r) => r.industry === base.industry && r.symbol !== base.symbol && !skip.includes(r.symbol) && UNIVERSE_STOCKS.includes(r.symbol) && tradablePeer(r))
+    .sort((a, b) => dist(a) - dist(b) || a.symbol.localeCompare(b.symbol))
+    .slice(0, max)
+    .map((r) => r.symbol);
+}
+
+/** Peers to offer (≤ PEER_KEEP): Finnhub's list with unknown / unpriced / non-US tickers dropped, then filled
+ *  from same-industry curated stocks so 2–3 real companies show. */
+export const PEER_KEEP = 6;
+const PEER_CHECK = 9;
+
 export async function getPeers(symbol: string, env: Env, f: Fetcher, now: number, budget: CallBudget): Promise<{ peers: string[]; asOf: string } | null> {
   const mem = memPeers.get(symbol);
   if (mem && now - mem.at < FRESH_MS) return { peers: mem.peers, asOf: nyDate(mem.at) };
@@ -311,15 +339,37 @@ export async function getPeers(symbol: string, env: Env, f: Fetcher, now: number
     memPeers.set(symbol, kv);
     return { peers: kv.peers, asOf: nyDate(kv.at) };
   }
+  let raw: string[];
   try {
-    const peers = cleanPeers(symbol, await finnhubGet(`/stock/peers?symbol=${encodeURIComponent(symbol)}`, env, f, now, budget), 6);
-    const entry = { peers, at: now };
-    memPeers.set(symbol, entry);
-    await kvPut(env, peersKey(symbol), entry);
-    return { peers, asOf: nyDate(now) };
+    raw = cleanPeers(symbol, await finnhubGet(`/stock/peers?symbol=${encodeURIComponent(symbol)}`, env, f, now, budget), PEER_CHECK);
   } catch {
     return kv && now - kv.at < STALE_KEEP_MS ? { peers: kv.peers, asOf: nyDate(kv.at) } : null;
   }
+  // Check each candidate (rows are cached, and the app asks for the same rows next).
+  const peers: string[] = [];
+  let complete = true;
+  for (const s of raw) {
+    if (peers.length >= PEER_KEEP) break;
+    if (budget.limited || budget.left < 2) {
+      complete = false;
+      peers.push(s); // unchecked: the app still skips a peer without data
+      continue;
+    }
+    const r = await getRow(s, false, env, f, now, budget);
+    if (tradablePeer(r.row)) peers.push(s);
+    else if (!r.row && r.error && r.error !== "No company data for this ticker.") complete = false;
+  }
+  if (peers.length < 3) {
+    const base = budget.limited || budget.left < 2 ? null : (await getRow(symbol, false, env, f, now, budget)).row;
+    const blob = memUniverse ?? (await kvGet<UniverseBlob>(env, UNIVERSE_KEY));
+    if (base && blob?.rows) peers.push(...industryFill(base, Object.values(blob.rows), peers, 3 - peers.length));
+  }
+  const entry = { peers, at: now };
+  if (complete) {
+    memPeers.set(symbol, entry);
+    await kvPut(env, peersKey(symbol), entry);
+  }
+  return { peers, asOf: nyDate(now) };
 }
 
 // ---- curated list ----------------------------------------------------------------------------

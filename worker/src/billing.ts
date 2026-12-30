@@ -471,7 +471,8 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
     if (!res.ok && /managed payments/i.test(String((res.data.error as { message?: unknown } | undefined)?.message ?? ""))) {
       // Stripe Managed Payments (merchant of record) rejects custom_text and shows its own renewal terms.
       // The same disclosure is on our pricing page next to the button. The discount stays on.
-      const { custom_text: _omit, ...rest } = sessionBody;
+      const rest = { ...sessionBody };
+      delete rest.custom_text;
       res = await stripe(env, f, "POST", "/checkout/sessions", rest);
     }
     if (!res.ok && discount) {

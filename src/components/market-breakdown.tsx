@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { asOfLabel, explorerRows, fetchSectors, momentumLeaders, pctOrDash, type SectorAnswer } from "@/lib/fundamentals";
+import { formatPercent, formatPoints } from "@/lib/format";
 import {
   marketSlices,
   mixGaps,
@@ -88,8 +89,7 @@ export function MarketBreakdown() {
                     <ul className="mx-gaps">
                       {gaps.map((g) => (
                         <li key={g.label}>
-                          {g.label}: you {g.user.toFixed(1)}% of invested money vs market {g.market.toFixed(1)}% ({g.diff > 0 ? "+" : ""}
-                          {g.diff.toFixed(1)} pts)
+                          {g.label}: you {formatPercent(g.user, false, 1)} of invested money vs market {formatPercent(g.market, false, 1)} ({formatPoints(g.diff, 1)})
                         </li>
                       ))}
                     </ul>

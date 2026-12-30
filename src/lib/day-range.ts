@@ -8,7 +8,7 @@ import { normalizeSymbol } from "./validation";
 export async function fetchDayRange(symbol: string, date: string, f: typeof fetch = fetch): Promise<DayRange | null> {
   if (!apiConfigured() || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   try {
-    const res = await f(apiUrl(`/dayrange?symbol=${encodeURIComponent(normalizeSymbol(symbol))}&date=${date}`));
+    const res = await f(apiUrl(`/dayrange?symbol=${encodeURIComponent(normalizeSymbol(symbol))}&date=${date}`), { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
     const body = (await res.json()) as { low?: unknown; high?: unknown };
     const low = Number(body.low);

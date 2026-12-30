@@ -51,6 +51,7 @@ import { formatCurrency, formatNumber, formatPercent } from "./format";
 import { processMarketTick, type TickResult } from "./market-tick";
 import { portfolioSymbols, summarizePortfolio, type PortfolioSummary } from "./portfolio";
 import * as mutations from "./storage";
+import type { NewsCheck } from "./news";
 import type { ScoreDay } from "./discipline-days";
 import { createInitialState, LEGACY_STORAGE_KEYS, parseStoredState, readSavedState, recoverSavedState, serializeState, STORAGE_KEY } from "./storage";
 import {
@@ -980,6 +981,10 @@ export type AppApi = {
     setScoreGoal: (goal: number | null) => void;
     /** Dec 29, 2026: record a Compare Coach quiz answer (streak in achievements.compareQuiz). */
     recordCompareQuiz: (correct: boolean) => void;
+    /** Dec 29, 2026: keep an answer to the "Is this your plan, or the news?" prompt (achievements.newsChecks). */
+    recordNewsCheck: (entry: NewsCheck) => void;
+    /** Dec 29, 2026: turn the news prompt off (true) or back on (false). */
+    setNewsNudgeOff: (off: boolean) => void;
     /** Hide the sample starter portfolio banner (keep the sample). */
     dismissStarter: () => void;
     /** Dec 29, 2026: hide the "VTI is X% … Trim to 20%?" card for good. */
@@ -1371,6 +1376,8 @@ export function AppProvider({ mode: storageMode, children }: { mode: StorageMode
       recordScoreDay: (day) => mutate((s) => mutations.recordScoreDay(s, day)),
       setScoreGoal: (goal) => mutate((s) => mutations.setScoreGoal(s, goal)),
       recordCompareQuiz: (correct) => mutate((s) => mutations.recordCompareQuiz(s, correct)),
+      recordNewsCheck: (entry) => mutate((s) => mutations.recordNewsCheck(s, entry)),
+      setNewsNudgeOff: (off) => mutate((s) => mutations.setNewsNudgeOff(s, off)),
       dismissStarter: () => mutate((s) => mutations.dismissStarterNotice(s)),
       dismissTrimCard: () => mutate((s) => dismissTrimCard(s)),
       startFresh: (cash) => {

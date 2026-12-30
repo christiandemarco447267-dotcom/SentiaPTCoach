@@ -3,6 +3,7 @@
 // Compare Coach (Dec 29, 2026): on Trade, a stock next to 2–3 similar companies (Finnhub peers) with real
 // numbers and their dates, which company shows the highest / lowest value on each metric, an AI
 // explanation grounded only on those numbers, and a "Quiz me" mode. Educational comparison only.
+import { CompareNews } from "./stock-news";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, GraduationCap, Plus, Scale, X } from "lucide-react";
 import {
@@ -254,6 +255,8 @@ export function CompareCoach({ symbol, autoFocus = false }: { symbol: string; au
                 </form>
               ) : null}
             </div>
+
+            <CompareNews symbols={rows.map((r) => r.symbol)} />
 
             <details>
               <summary className="small">What these numbers mean</summary>

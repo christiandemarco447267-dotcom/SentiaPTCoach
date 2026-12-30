@@ -1,4 +1,5 @@
 import { nextQuizStats, quizStatsOf } from "./quiz-stats";
+import { withNewsCheck, type NewsCheck } from "./news";
 import { nameForSymbol } from "./market";
 import { checkInsOf, withCheckIn } from "./check-in";
 import { scoreDaysOf, withScoreDay, type ScoreDay } from "./discipline-days";
@@ -551,6 +552,20 @@ export function setScoreGoal(state: AppState, goal: number | null): AppState {
   const { scoreGoal: _old, ...rest } = state.achievements;
   void _old;
   return commit({ ...state, achievements: goal === null ? rest : { ...rest, scoreGoal: goal } });
+}
+
+/** Dec 29, 2026: keep an answer to the "Is this your plan, or the news?" prompt (achievements.newsChecks, max 60). */
+export function recordNewsCheck(state: AppState, entry: NewsCheck): AppState {
+  const newsChecks = withNewsCheck(state.achievements.newsChecks, entry);
+  return commit({ ...state, achievements: { ...state.achievements, newsChecks } });
+}
+
+/** Dec 29, 2026: turn the news prompt off (true) or back on (false). */
+export function setNewsNudgeOff(state: AppState, off: boolean): AppState {
+  if (Boolean(state.achievements.newsNudgeOff) === off) return state;
+  const { newsNudgeOff: _old, ...rest } = state.achievements;
+  void _old;
+  return commit({ ...state, achievements: off ? { ...rest, newsNudgeOff: true } : rest });
 }
 
 /** Dec 29, 2026: record one Compare Coach quiz answer (achievements.compareQuiz streak). */

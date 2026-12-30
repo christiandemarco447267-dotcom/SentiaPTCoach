@@ -13,6 +13,7 @@ import { DisciplineCard } from "./discipline-card";
 import { DailyCheckIn } from "./daily-check-in";
 import { StarterBanner } from "./starter-banner";
 import { TrimCard } from "./trim-card";
+import { NewsCard } from "./news-card";
 import { ChartSkeleton, EmptyState, Loading, Panel, PriceSkeleton, RowsSkeleton } from "./ui";
 import { LIMITS } from "@/lib/validation";
 
@@ -149,6 +150,8 @@ export function DashboardHome() {
           <BenchmarkCard />
         </div>
       </div>
+
+      <NewsCard />
 
       <div className="grid grid-2">
         <QuickLink

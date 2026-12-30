@@ -91,6 +91,16 @@ export const FAQ_SECTIONS: FaqSection[] = [
         q: "How does Compare Coach work?",
         a: "On Trade, enter a stock and Compare shows it next to 2–3 similar companies: revenue growth, profit margin, P/E, debt/equity, 1-year return and analyst consensus, each with its date (Finnhub). Badges mark the highest value (lowest for P/E and debt), which describes, not judges. Explain with the coach uses only those numbers and counts as one AI coach question; Quiz me asks which company leads on a metric and keeps a streak. For banks and insurers, revenue growth, profit margin and debt/equity show “—” (those figures aren't comparable with other companies), and so does any value that looks off; they're never passed to the coach. If the coach answer falls back to the built-in explanation, it doesn't count as a question. Educational comparison, not investment advice.",
       },
+      {
+        id: "stock-news",
+        q: "Where do the stock headlines come from?",
+        a: "Home shows “Your stocks in the news”: the newest headlines about the stocks you hold or watch (or a short “Market today” list if you have none yet). Trade shows the latest 3 for the stock you pick, and Compare has them for each company. You see the headline, the publisher, when it came out and a short summary; tap to read it on the publisher's site in a new tab. Headlines come from Finnhub and publishers, refresh about every 15 minutes, and are not investment advice.",
+      },
+      {
+        id: "news-check",
+        q: "Why does Sentia ask if a trade is my plan or the news?",
+        a: "If you trade a stock within an hour of news about it (a headline you opened, or one newer than your last trade in it), Sentia asks “Is this your plan, or the news?” first. “It's my plan” carries on in one tap and “Let me think” just closes it, so it never blocks a trade. Your answers show under News-driven trades in Insights. Turn it off with “Don't ask again” or in Settings → News check before trades.",
+      },
     ],
   },
   {

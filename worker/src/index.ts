@@ -12,6 +12,7 @@
 //   /billing/*            Stripe Checkout, Customer Portal and webhook — see billing.ts
 //   GET  /search?q=       ticker autocomplete (Finnhub symbol search; needs FINNHUB_API_KEY)
 //   GET  /fundamentals, /peers, /universe, /sectors  company data, peers, curated list, sector-fund returns (fundamentals.ts)
+//   GET  /news?symbols=MSFT,BP  headlines for the user's stocks (no symbols: "Market today"), cached 15 min (news.ts)
 //   POST /compare/coach   Compare Coach: AI explanation of a company comparison (counts as an AI coach question)
 //   POST /support/chat    Help chat fallback: short answers grounded in the support FAQ (needs an AI key)
 //   POST /push/subscribe  optional background price alerts: save a Web Push subscription + active alerts
@@ -55,6 +56,7 @@ import { handleSplitsRoute } from "./splits";
 import { handleDayRangeRoute } from "./day-range";
 import { deleteReminder, isSlot, runReminderPass, saveReminder } from "./checkin-reminder";
 import { handleUptimeRoute, runUptime, UPTIME_CRON } from "./uptime";
+import { getNews, parseNewsSymbols } from "./news";
 import { getPeers, getRows, getSectors, getUniverse, newBudget, parseCompareSymbols, FUND_SOURCE, nyDate } from "./fundamentals";
 import { callCompareCoach, COMPARE_DISCLAIMER, validateCompareCoach } from "./compare-coach";
 import { recordAiOutcome, summarizeAi, type AiKind, type AiOutcome } from "./ai-call";
@@ -66,6 +68,7 @@ const coachBurst = new MemoryRateLimiter(6, 60_000);
 const eliteCoachBurst = new MemoryRateLimiter(12, 60_000); // Elite: priority (a higher per-minute allowance)
 const searchLimiter = new MemoryRateLimiter(40, 60_000);
 const fundLimiter = new MemoryRateLimiter(30, 60_000);
+const newsLimiter = new MemoryRateLimiter(30, 60_000);
 const pushLimiter = new MemoryRateLimiter(20, 60_000);
 const supportBurst = new MemoryRateLimiter(8, 60_000);
 export const SUPPORT_DAILY_LIMIT_PER_IP = 40;
@@ -77,6 +80,7 @@ export function resetSupportLimiter() {
 
 export function resetFundLimiters() {
   (fundLimiter as unknown as { hits: Map<string, unknown> }).hits.clear();
+  (newsLimiter as unknown as { hits: Map<string, unknown> }).hits.clear();
   (coachBurst as unknown as { hits: Map<string, unknown> }).hits.clear();
 }
 
@@ -124,6 +128,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           analytics: Boolean(env.SENTIA_KV),
           search: Boolean(env.FINNHUB_API_KEY),
           fundamentals: Boolean(env.FINNHUB_API_KEY),
+          news: Boolean(env.FINNHUB_API_KEY),
           push: pushConfigured(env),
           accounts: Boolean(env.SENTIA_KV),
           emailVerification: emailConfigured(env),
@@ -308,6 +313,20 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
         return json({ ...u, source: FUND_SOURCE, asOf: nyDate(now) }, 200, headers);
       }
       return json(await getSectors(env, f, now), 200, headers);
+    }
+
+    // Dec 29, 2026: headlines for the user's own stocks (news.ts). Links only, no article text or images.
+    if (path === "/news" && request.method === "GET") {
+      const limit = newsLimiter.check(ip, now);
+      if (!limit.ok) return errorJson(429, "Too many requests.", { ...cors, "Retry-After": String(limit.retryAfterSeconds) });
+      if (!env.FINNHUB_API_KEY) return errorJson(503, "News needs a market-data key on the server.", cors);
+      const symbols = parseNewsSymbols(url.searchParams.get("symbols"));
+      const num = (k: string) => {
+        const v = Number(url.searchParams.get(k));
+        return Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined;
+      };
+      const answer = await getNews(symbols, env, f, now, { limit: num("limit"), per: num("per") });
+      return json(answer, 200, { ...cors, "Cache-Control": "no-store" });
     }
 
     if (path === "/compare/coach" && request.method === "POST") {

@@ -2,6 +2,7 @@
 // comparisons. Broad funds get their own buckets so "diversified" ETFs aren't
 // mistaken for single-sector bets. Unknown symbols fall into "Other".
 import { normalizeSymbol } from "./validation";
+import { UNIVERSE } from "./universe";
 
 export const SECTORS = [
   "Technology",
@@ -68,6 +69,10 @@ const MAP: Record<string, Sector> = {
   LIN: "Materials", NUE: "Materials", NEE: "Utilities", DUK: "Utilities", SO: "Utilities",
   O: "Real Estate", PLD: "Real Estate", AMT: "Real Estate", VNQ: "Real Estate",
 };
+
+// Dec 29, 2026: the curated Market Explorer list (universe.ts) fills in symbols the map above doesn't
+// name (e.g. the XLY/XLP/XLI/XLB/XLU/XLRE/XLC sector funds, LIN, INTU). The map above still wins.
+for (const e of UNIVERSE) if (!MAP[e.symbol]) MAP[e.symbol] = e.sector;
 
 export function sectorOf(symbol: string): Sector {
   return MAP[normalizeSymbol(symbol)] ?? "Other";

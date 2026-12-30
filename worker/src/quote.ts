@@ -242,6 +242,16 @@ export function finnhubAllowed(now: number): boolean {
   return true;
 }
 
+/** Dec 29, 2026: other Finnhub callers (fundamentals.ts) report a 429 here, so every Finnhub path backs off together. */
+export function noteFinnhubRateLimited(now: number): void {
+  finnhubBackoffUntil = Math.max(finnhubBackoffUntil, now + 60_000);
+}
+
+/** True while Finnhub calls are paused after a 429. */
+export function finnhubCoolingDown(now: number): boolean {
+  return now < finnhubBackoffUntil;
+}
+
 export function clearQuoteCache() {
   quoteCache.clear();
   noData.clear();

@@ -11,6 +11,7 @@
 //   GET  /coach/usage     today's AI coach use for this account / network: { plan, used, limit }
 //   /billing/*            Stripe Checkout, Customer Portal and webhook — see billing.ts
 //   GET  /search?q=       ticker autocomplete (Finnhub symbol search; needs FINNHUB_API_KEY)
+//   GET  /fundamentals, /peers, /universe, /sectors  company data, peers, curated list, sector-fund returns (fundamentals.ts)
 //   POST /support/chat    Help chat fallback: short answers grounded in the support FAQ (needs an AI key)
 //   POST /push/subscribe  optional background price alerts: save a Web Push subscription + active alerts
 //   POST /push/unsubscribe
@@ -53,6 +54,7 @@ import { handleSplitsRoute } from "./splits";
 import { handleDayRangeRoute } from "./day-range";
 import { deleteReminder, isSlot, runReminderPass, saveReminder } from "./checkin-reminder";
 import { handleUptimeRoute, runUptime, UPTIME_CRON } from "./uptime";
+import { getPeers, getRows, getSectors, getUniverse, newBudget, parseCompareSymbols, FUND_SOURCE, nyDate } from "./fundamentals";
 
 const quoteLimiter = new MemoryRateLimiter(60, 60_000);
 const eventLimiter = new MemoryRateLimiter(30, 60_000);
@@ -60,6 +62,7 @@ const feedbackBurst = new MemoryRateLimiter(3, 60_000);
 const coachBurst = new MemoryRateLimiter(6, 60_000);
 const eliteCoachBurst = new MemoryRateLimiter(12, 60_000); // Elite: priority (a higher per-minute allowance)
 const searchLimiter = new MemoryRateLimiter(40, 60_000);
+const fundLimiter = new MemoryRateLimiter(30, 60_000);
 const pushLimiter = new MemoryRateLimiter(20, 60_000);
 const supportBurst = new MemoryRateLimiter(8, 60_000);
 export const SUPPORT_DAILY_LIMIT_PER_IP = 40;
@@ -67,6 +70,11 @@ export const SUPPORT_DAILY_LIMIT_TOTAL = 1000;
 
 export function resetSupportLimiter() {
   (supportBurst as unknown as { hits: Map<string, unknown> }).hits.clear();
+}
+
+export function resetFundLimiters() {
+  (fundLimiter as unknown as { hits: Map<string, unknown> }).hits.clear();
+  (coachBurst as unknown as { hits: Map<string, unknown> }).hits.clear();
 }
 
 type Ctx = Pick<ExecutionContext, "waitUntil">;
@@ -110,6 +118,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           feedback: Boolean(env.SENTIA_KV),
           analytics: Boolean(env.SENTIA_KV),
           search: Boolean(env.FINNHUB_API_KEY),
+          fundamentals: Boolean(env.FINNHUB_API_KEY),
           push: pushConfigured(env),
           accounts: Boolean(env.SENTIA_KV),
           emailVerification: emailConfigured(env),
@@ -267,6 +276,32 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       if (!env.SENTIA_KV) return json({ plan: who.plan, used: 0, limit: coachLimitFor(env, who.plan), siteLimit: site.total, guestSiteLimit: site.guests }, 200, { ...cors, "Cache-Control": "no-store" });
       const usage = await coachUsage(env, env.SENTIA_KV, ip, who.uid, who.plan, now);
       return json({ plan: usage.plan, used: usage.used, limit: usage.limit, siteLimit: site.total, guestSiteLimit: site.guests }, 200, { ...cors, "Cache-Control": "no-store" });
+    }
+
+    // Dec 29, 2026: Market Explorer + Compare Coach data (fundamentals.ts). Cached; "—" for anything missing.
+    if ((path === "/fundamentals" || path === "/peers" || path === "/universe" || path === "/sectors") && request.method === "GET") {
+      const limit = fundLimiter.check(ip, now);
+      if (!limit.ok) return errorJson(429, "Too many requests.", { ...cors, "Retry-After": String(limit.retryAfterSeconds) });
+      if (!env.FINNHUB_API_KEY) return errorJson(503, "Company data needs a market-data key on the server.", cors);
+      const headers = { ...cors, "Cache-Control": "no-store" };
+      if (path === "/fundamentals") {
+        const parsed = parseCompareSymbols(url.searchParams.get("symbols"));
+        if ("error" in parsed) return errorJson(400, parsed.error, cors);
+        return json(await getRows(parsed.symbols, url.searchParams.get("rec") === "1", env, f, now), 200, headers);
+      }
+      if (path === "/peers") {
+        const parsed = parseCompareSymbols(url.searchParams.get("symbol"));
+        if ("error" in parsed || parsed.symbols.length !== 1) return errorJson(400, "Pass ?symbol=MSFT", cors);
+        const symbol = parsed.symbols[0] as string;
+        const peers = await getPeers(symbol, env, f, now, newBudget());
+        if (!peers) return errorJson(502, "Peers are unavailable right now.", cors);
+        return json({ symbol, peers: peers.peers.slice(0, 3), more: peers.peers.slice(3), asOf: peers.asOf, source: FUND_SOURCE }, 200, headers);
+      }
+      if (path === "/universe") {
+        const u = await getUniverse(env, f, now);
+        return json({ ...u, source: FUND_SOURCE, asOf: nyDate(now) }, 200, headers);
+      }
+      return json(await getSectors(env, f, now), 200, headers);
     }
 
     if (path === "/coach" && request.method === "POST") {

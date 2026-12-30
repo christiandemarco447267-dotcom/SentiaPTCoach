@@ -2220,3 +2220,12 @@ html[data-theme="light"] .basket-dock strong {
   align-self: flex-start;
   margin-top: 6px;
 }
+/* Daily check-in card: "Remind me" row (Dec 29, 2026) */
+.check-in-remind {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.check-in-remind-change {
+  padding: 6px 2px;
+  margin: -6px -2px;
+}

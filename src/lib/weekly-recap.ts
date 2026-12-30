@@ -34,12 +34,30 @@ function token(): string {
   return t;
 }
 
+/** Settings requests give up after this long, so a switch never stays on "Saving…" (Dec 29, 2026). */
+export const RECAP_TIMEOUT_MS = 12_000;
+
+/** `signal` aborted by the caller OR after `ms`, whichever comes first. */
+export function timeoutSignal(ms: number, signal?: AbortSignal): AbortSignal {
+  const ctrl = new AbortController();
+  const id = setTimeout(() => ctrl.abort(), ms);
+  const stop = () => {
+    clearTimeout(id);
+    ctrl.abort();
+  };
+  if (signal) {
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  }
+  return ctrl.signal;
+}
+
 export async function getRecapStatus(signal?: AbortSignal): Promise<RecapStatus> {
-  return parseStatus(await accountApi("/account/recap", { token: token(), signal }));
+  return parseStatus(await accountApi("/account/recap", { token: token(), signal: timeoutSignal(RECAP_TIMEOUT_MS, signal) }));
 }
 
 export async function setRecapEnabled(enabled: boolean): Promise<RecapStatus> {
-  return parseStatus(await accountApi("/account/recap", { token: token(), body: { enabled } }));
+  return parseStatus(await accountApi("/account/recap", { token: token(), body: { enabled }, signal: timeoutSignal(RECAP_TIMEOUT_MS) }));
 }
 
 // ---- daily Discipline Score history -----------------------------------------------------

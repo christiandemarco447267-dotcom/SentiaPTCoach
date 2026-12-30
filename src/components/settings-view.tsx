@@ -173,11 +173,20 @@ export function SettingsView() {
       <ReferralPanel />
       <ThemeSettings />
       <HabitSettings />
-      <PlanGate feature="priceAlerts" fallback={<UpgradeCard feature="priceAlerts" title="Price alerts & phone notifications" compact />}>
-        <NotificationSettings />
-      </PlanGate>
-      <RecapEmailSettings />
-      <CheckInReminderSettings />
+      {/* Every notification and email Sentia can send, in one place (Dec 29, 2026). */}
+      <section className="stack gap-md" id="notifications" aria-labelledby="notifications-title" data-testid="settings-notifications" style={{ scrollMarginTop: 80 }}>
+        <div className="stack" style={{ gap: 2 }}>
+          <h2 id="notifications-title" style={{ fontSize: "1.25rem", margin: 0 }}>
+            Notifications
+          </h2>
+          <span className="small muted">All off unless you turn them on. Phone reminders are per device; the email follows your account.</span>
+        </div>
+        <CheckInReminderSettings />
+        <PlanGate feature="priceAlerts" fallback={<UpgradeCard feature="priceAlerts" title="Price alerts & phone notifications" compact />}>
+          <NotificationSettings />
+        </PlanGate>
+        <RecapEmailSettings />
+      </section>
       <CelebrationSettings />
       <RealisticSettings />
       <AnalyticsSettings />

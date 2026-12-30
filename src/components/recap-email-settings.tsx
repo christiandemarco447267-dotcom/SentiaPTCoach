@@ -52,6 +52,11 @@ export function RecapEmailSettings() {
         <span className="stack" style={{ gap: 2, minWidth: 0 }}>
           <span className="row gap-sm">
             <Mail size={18} /> <strong>Weekly recap email</strong>
+            {busy ? (
+              <span className="small dim" role="status">
+                Saving…
+              </span>
+            ) : null}
           </span>
           <span className="small muted">
             A short email every Saturday morning: your trades, portfolio value, your week vs the S&amp;P 500, your Discipline Score change and one coaching tip. Off unless you turn it on; unsubscribe in one click from any recap.

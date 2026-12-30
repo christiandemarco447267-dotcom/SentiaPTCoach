@@ -178,7 +178,12 @@ export function NotificationSettings() {
   return (
     <Panel className="stack gap-md">
       <span className="row gap-sm">
-        <Smartphone size={18} /> <strong>Phone notifications</strong>
+        <Smartphone size={18} /> <strong>Price alerts &amp; order fills</strong>
+        {busy ? (
+          <span className="small dim" role="status">
+            Saving…
+          </span>
+        ) : null}
       </span>
       <div className="switch-row">
         <span className="stack" style={{ gap: 2 }}>

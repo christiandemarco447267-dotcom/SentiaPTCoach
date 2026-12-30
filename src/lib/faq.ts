@@ -12,7 +12,7 @@ export type FaqSection = { id: string; title: string; items: FaqEntry[] };
 /** Where people write to us. support@ is an alias that reaches the same inbox. */
 export const FAQ_CONTACT_EMAIL = "christian@sentiacoach.com";
 export const FAQ_ALIAS_EMAIL = "support@sentiacoach.com";
-export const FAQ_UPDATED = "December 28, 2026";
+export const FAQ_UPDATED = "December 29, 2026";
 /** Longest search the FAQ box takes. */
 export const FAQ_QUERY_MAX = 120;
 
@@ -192,7 +192,12 @@ export const FAQ_SECTIONS: FaqSection[] = [
       {
         id: "reminder",
         q: "Can Sentia remind me to check in?",
-        a: "Yes. In Settings → Daily check-in reminder, turn it on and pick a time (4:30 PM Eastern by default, up to 9 PM). It's off by default, works on each device separately, sends only on market days and needs you to be signed in and to allow notifications. On iPhone and iPad, add Sentia to your Home Screen (Share → Add to Home Screen) and open it from there first.",
+        a: "Yes. On Home, the Daily check-in card has a Remind me switch: turn it on and you get a notification on weekdays at 4:30 PM Eastern (tap Change to pick a time up to 9 PM). The same switch is in Settings → Notifications → Daily check-in reminder. It's off by default, works on each device separately, skips weekends and market holidays and needs you to be signed in and to allow notifications. On iPhone and iPad, add Sentia to your Home Screen (Share → Add to Home Screen) and open it from there first; until then the card says so instead of showing the switch. If you blocked notifications, allow them again in your browser or phone settings (on iPhone: Settings → Notifications → Sentia).",
+      },
+      {
+        id: "notifications",
+        q: "What notifications and emails can Sentia send me?",
+        a: "Everything is in Settings → Notifications, and all of it is off until you turn it on: the Daily check-in reminder (a phone or browser notification after the close on market days, any signed-in plan), Price alerts & order fills (notifications on this device when an alert triggers or an order fills; Background alerts lets the server send them while the app is closed) and the Weekly recap email (Saturday mornings, needs a confirmed email). Reminders and alerts are set per device; the email follows your account. Sign-in codes and account emails are sent when needed and aren't optional.",
       },
     ],
   },

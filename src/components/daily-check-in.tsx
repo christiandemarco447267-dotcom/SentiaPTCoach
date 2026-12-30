@@ -14,6 +14,7 @@ import {
   planStreak,
 } from "@/lib/check-in";
 import { refreshReminderIfDue } from "@/lib/check-in-reminder";
+import { CheckInReminderToggle } from "./check-in-reminder-toggle";
 
 // A clock that changes once a minute (so the card rolls over at midnight ET without impure renders).
 const MINUTE = 60_000;
@@ -167,6 +168,7 @@ export function DailyCheckIn() {
           </button>
         </div>
       )}
+      <CheckInReminderToggle />
     </div>
   );
 }

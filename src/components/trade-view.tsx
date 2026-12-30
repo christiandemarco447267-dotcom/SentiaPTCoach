@@ -82,8 +82,9 @@ const SizeIt = dynamic(() => import("./position-sizer").then((m) => m.SizeIt), {
 const TradeReviewDialog = dynamic(() => import("./trade-journal-dialogs").then((m) => m.TradeReviewDialog), { ssr: false });
 const TradeEditDialog = dynamic(() => import("./trade-edit-dialog").then((m) => m.TradeEditDialog), { ssr: false });
 const EditOrderDialog = dynamic(() => import("./order-edit-dialog").then((m) => m.EditOrderDialog), { ssr: false });
-// Dec 29, 2026: the stock filters load on demand (not part of the first Trade paint).
+// Dec 29, 2026: stock filters + Compare Coach load on demand (not part of the first Trade paint).
 const BrowseStocksDialog = dynamic(() => import("./browse-stocks-dialog").then((m) => m.BrowseStocksDialog), { ssr: false });
+const CompareCoach = dynamic(() => import("./compare-coach").then((m) => m.CompareCoach), { ssr: false });
 
 type Mode = "buy" | "sell";
 /** Quantity entry (Dec 28, 2026): a share count, or a dollar amount turned into whole shares. */
@@ -197,6 +198,7 @@ export function TradeView() {
   const { lines: basket, setLines: setBasket } = basketStore;
   const [basketReview, setBasketReview] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
+  const compareParam = searchParams.get("compare") === "1";
   const [basketResults, setBasketResults] = useState<LineResult[] | null>(null);
   useQuoteWatch(basket.map((l) => l.symbol));
 
@@ -1000,6 +1002,7 @@ export function TradeView() {
             }}
           />
         ) : null}
+        {isValidSymbol(normalized) ? <CompareCoach symbol={normalized} autoFocus={compareParam} /> : null}
         </div>
         </div>
 

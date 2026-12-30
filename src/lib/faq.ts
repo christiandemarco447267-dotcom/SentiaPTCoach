@@ -86,6 +86,11 @@ export const FAQ_SECTIONS: FaqSection[] = [
         q: "How do I find stocks by sector, size or dividend?",
         a: "Open Markets and pick Find stocks to filter a curated list of well-known US stocks and ETFs by sector, industry, size (mega, large, mid or small by market value), dividend, or what they sell (try “chips” or “coffee”). Sectors shows the S&P 500 split by sector (published weights with their date), each sector fund's 1-month, 3-month and year-to-date return, and your paper mix next to the market. Company data comes from Finnhub with its date; “—” means not available. Past performance is not a prediction, and none of it is advice.",
       },
+      {
+        id: "compare-coach",
+        q: "How does Compare Coach work?",
+        a: "On Trade, enter a stock and Compare shows it next to 2–3 similar companies: revenue growth, profit margin, P/E, debt/equity, 1-year return and analyst consensus, each with its date (Finnhub). Badges mark the highest value (lowest for P/E and debt), which describes, not judges. Explain with the coach uses only those numbers and counts as one AI coach question; Quiz me asks which company leads on a metric and keeps a streak. Educational comparison, not investment advice.",
+      },
     ],
   },
   {

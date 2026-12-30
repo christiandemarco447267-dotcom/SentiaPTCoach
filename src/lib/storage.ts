@@ -1,3 +1,4 @@
+import { nextQuizStats, quizStatsOf } from "./quiz-stats";
 import { nameForSymbol } from "./market";
 import { checkInsOf, withCheckIn } from "./check-in";
 import { scoreDaysOf, withScoreDay, type ScoreDay } from "./discipline-days";
@@ -550,6 +551,12 @@ export function setScoreGoal(state: AppState, goal: number | null): AppState {
   const { scoreGoal: _old, ...rest } = state.achievements;
   void _old;
   return commit({ ...state, achievements: goal === null ? rest : { ...rest, scoreGoal: goal } });
+}
+
+/** Dec 29, 2026: record one Compare Coach quiz answer (achievements.compareQuiz streak). */
+export function recordCompareQuiz(state: AppState, correct: boolean): AppState {
+  const compareQuiz = nextQuizStats(quizStatsOf(state.achievements), correct);
+  return commit({ ...state, achievements: { ...state.achievements, compareQuiz } });
 }
 
 export function dismissStarterNotice(state: AppState): AppState {

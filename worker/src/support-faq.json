@@ -392,6 +392,25 @@
       ]
     },
     {
+      "id": "compare-coach",
+      "q": "How does Compare Coach work?",
+      "a": "On Trade, enter a stock and Compare shows it next to 2–3 similar companies: revenue growth, profit margin, P/E, debt/equity, 1-year return and analyst consensus, each with its date (Finnhub). Badges mark the highest value (lowest for P/E and debt), which describes, not judges. Explain with the coach uses only those numbers and counts as one AI coach question; Quiz me asks which company leads on a metric and keeps a streak. Educational comparison, not investment advice.",
+      "keywords": [
+        "compare",
+        "comparison",
+        "peers",
+        "similar companies",
+        "p/e",
+        "profit margin",
+        "revenue growth",
+        "debt",
+        "analyst",
+        "quiz",
+        "quiz me",
+        "compare coach"
+      ]
+    },
+    {
       "id": "discipline-score",
       "q": "How is the Discipline Score worked out?",
       "a": "It grades your process, not profit: five parts of 20 points. Thesis coverage and Alerts & stops are the share of your invested $ covered, so bigger positions count more. Position sizing costs points for each position over 20% of your portfolio (cash included). Diversification is how evenly your money is spread by value. Biases avoided covers your last 30 days. It uses live prices, so it moves with the market when position weights change; gains and losses never count. On Insights, tap the score or By stock for each holding's points and a one-tap fix.",

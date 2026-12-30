@@ -25,6 +25,7 @@ import { useApp } from "@/lib/store";
 import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
 import { Panel } from "./ui";
 import { SymbolSearch } from "./symbol-search";
+import { shortName } from "@/lib/company-names";
 
 const MAX = 4;
 
@@ -166,7 +167,7 @@ export function CompareCoach({ symbol, autoFocus = false }: { symbol: string; au
                     {rows.map((r) => (
                       <th scope="col" key={r.symbol}>
                         {r.symbol}
-                        <span className="cmp-asof">{r.name ?? ""}</span>
+                        <span className="cmp-asof">{r.name ?? shortName(r.symbol) ?? ""}</span>
                       </th>
                     ))}
                   </tr>

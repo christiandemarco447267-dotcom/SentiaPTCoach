@@ -5,7 +5,6 @@ import { track } from "@/lib/analytics";
 import { useEffect, useMemo, useState } from "react";
 import { FlaskConical, Lightbulb, Pencil, Trash2 } from "lucide-react";
 import { formatCurrency, formatDate, formatNumber, formatPercent, formatSignedCurrency } from "@/lib/format";
-import { nameForSymbol } from "@/lib/market";
 import { quoteMap, type HoldingValue } from "@/lib/portfolio";
 import { useApp, useQuoteWatch } from "@/lib/store";
 import { isValidSymbol, LIMITS, normalizeSymbol } from "@/lib/validation";
@@ -13,6 +12,8 @@ import { StressTestForm, StressTestSummary } from "./stress-test-form";
 import type { Thesis } from "@/lib/types";
 import { SymbolSearch } from "./symbol-search";
 import { EmptyState, Loading, Panel, PageHeader, Sparkline } from "./ui";
+import { SymBadge } from "./sym-name";
+import { shortName } from "@/lib/company-names";
 
 export function ThesisView() {
   const { ready, state, summary, quotes, actions } = useApp();
@@ -87,11 +88,12 @@ export function ThesisView() {
               <Panel key={thesis.id} className="stack gap-sm">
                 <div className="row between wrap gap-sm">
                   <div className="row gap-sm">
-                    <span className="sym-badge">{thesis.symbol.slice(0, 4)}</span>
+                    <SymBadge symbol={thesis.symbol} />
                     <div className="stack" style={{ gap: 2 }}>
                       <strong>{thesis.title}</strong>
                       <span className="small dim">
-                        {thesis.symbol} · {nameForSymbol(symbol)} · conviction {thesis.conviction}/5 · {formatDate(thesis.createdAt)}
+                        {thesis.symbol}
+                        {shortName(thesis.symbol) ? ` · ${shortName(thesis.symbol)}` : ""} · conviction {thesis.conviction}/5 · {formatDate(thesis.createdAt)}
                         {position ? " · linked" : ""}
                       </span>
                     </div>

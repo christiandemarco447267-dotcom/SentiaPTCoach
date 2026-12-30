@@ -11,6 +11,7 @@ import { StarterBanner } from "./starter-banner";
 import { PlanGate, UpgradeCard } from "./plan-gate";
 import { RiskDeepDivePanel } from "./risk-deep-dive";
 import { ChartSkeleton, EmptyState, PageLoading, Panel, PageHeader, Sparkline, Stat } from "./ui";
+import { SymBadge, SymTitle, useCompanyNames } from "./sym-name";
 
 const BenchmarkPanel = dynamic(() => import("./benchmark-chart").then((m) => m.BenchmarkPanel), {
   ssr: false,
@@ -26,6 +27,7 @@ const PORTFOLIO_SUBTITLE = "Your simulated positions, valued with the latest quo
 
 export function PortfolioView() {
   const { ready, state, summary, actions } = useApp();
+  useCompanyNames(summary ? summary.holdings.map((h) => h.symbol) : []);
   if (!ready || !state || !summary) return <PageLoading title="Portfolio" subtitle={PORTFOLIO_SUBTITLE} variant="portfolio" actionWidths={[188, 104]} />;
 
   const realized = realizedPnl(state);
@@ -77,10 +79,10 @@ export function PortfolioView() {
               const linkedThesis = state.theses.find((t) => t.id === holding.thesisId);
               return (
                 <div key={holding.id} className="list-row">
-                  <span className="sym-badge">{holding.symbol.slice(0, 4)}</span>
-                  <div className="grow stack" style={{ gap: 2 }}>
-                    <div className="row between wrap gap-sm">
-                      <strong>{holding.symbol}</strong>
+                  <SymBadge symbol={holding.symbol} />
+                  <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
+                    <div className="row between gap-sm" style={{ minWidth: 0 }}>
+                      <SymTitle symbol={holding.symbol} />
                       <span className="value-lg">{formatCurrency(holding.marketValue)}</span>
                     </div>
                     <div className="row between wrap gap-sm">

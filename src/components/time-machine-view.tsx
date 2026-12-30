@@ -26,6 +26,7 @@ import { parseAmount } from "@/lib/validation";
 import { BenchmarkChart } from "./benchmark-chart";
 import { Gauge } from "./discipline-card";
 import { EmptyState, Loading, Panel, PageHeader } from "./ui";
+import { SymBadge } from "./sym-name";
 
 /** "2026-10-27" → "Oct 27, 2026" (calendar date, no time-zone shift). */
 function formatDataDate(day: string): string {
@@ -254,7 +255,7 @@ export function TimeMachineView() {
                 const gain = (px - p.avgCost) * p.shares;
                 return (
                   <div key={p.symbol} className="list-row">
-                    <span className="sym-badge">{p.symbol.slice(0, 4)}</span>
+                    <SymBadge symbol={p.symbol} />
                     <div className="grow stack" style={{ gap: 2 }}>
                       <strong>
                         {formatNumber(p.shares)} @ {formatCurrency(p.avgCost)}

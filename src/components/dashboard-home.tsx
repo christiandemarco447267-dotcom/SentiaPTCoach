@@ -15,6 +15,7 @@ import { StarterBanner } from "./starter-banner";
 import { TrimCard } from "./trim-card";
 import { ChartSkeleton, EmptyState, Loading, Panel, PriceSkeleton, RowsSkeleton } from "./ui";
 import { LIMITS } from "@/lib/validation";
+import { SymBadge, SymName, useCompanyNames } from "./sym-name";
 
 // The chart code loads after the page is interactive; a same-height shimmer holds its place.
 const BenchmarkCard = dynamic(() => import("./benchmark-chart").then((m) => m.BenchmarkCard), {
@@ -211,6 +212,7 @@ function HoldingsCard({ className }: { className?: string }) {
   const { summary, market } = useApp();
   const loading = market.status === "loading";
   const rows = summary ? [...summary.holdings].sort((a, b) => b.marketValue - a.marketValue).slice(0, 5) : [];
+  const names = useCompanyNames(rows.map((r) => r.symbol));
   return (
     <Panel className={`stack gap-sm ${className ?? ""}`}>
       <div className="row between wrap gap-sm">
@@ -233,13 +235,13 @@ function HoldingsCard({ className }: { className?: string }) {
           action={{ label: "Make your first trade", href: "/app/trade" }}
         />
       ) : (
-        <div className="list">
+        <div className="list" data-names={names}>
           {rows.map((h) => (
             <Link key={h.symbol} href={`/app/trade?symbol=${encodeURIComponent(h.symbol)}`} className="list-row">
-              <span className="sym-badge" aria-hidden="true">{h.symbol.slice(0, 4)}</span>
+              <SymBadge symbol={h.symbol} />
               <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
                 <strong>{h.symbol}</strong>
-                <span className="small muted">{formatShareCount(h.shares)}</span>
+                <SymName symbol={h.symbol} detail={formatShareCount(h.shares)} />
               </div>
               <div className="stack" style={{ alignItems: "flex-end", gap: 2 }}>
                 <strong>{formatCurrency(h.marketValue)}</strong>

@@ -141,6 +141,13 @@ const settle = async (page) => {
   await page.waitForTimeout(1500);
 };
 async function closeDialogs(page) {
+  // Dec 29, 2026: the bottom "Help improve Sentia?" usage-stats card is fixed over the lower screen and can sit on
+  // top of the Buy button once the Trade page is long enough; answer it like a user would.
+  const pilot = page.locator('.pilot-card[aria-label="Usage statistics"]').getByRole("button", { name: /No thanks/i });
+  if (await pilot.count()) {
+    await pilot.first().click().catch(() => {});
+    await page.waitForTimeout(400);
+  }
   for (let i = 0; i < 5; i += 1) {
     const dialog = page.locator(".modal-overlay");
     if (!(await dialog.count()) || !(await dialog.first().isVisible().catch(() => false))) return;

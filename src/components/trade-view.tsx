@@ -38,6 +38,8 @@ import { BasketDock, BasketPanel, BasketReviewDialog } from "./order-basket";
 import { addAnotherHint, addedNotice, canAddToBasket, ticketCta } from "@/lib/ticket-cta";
 import { DisciplinePreviewLine } from "./discipline-preview-line";
 import { fillPrice, maxShares, sharesForDollars, sizerFill } from "@/lib/order-size";
+import { SymTitle } from "./sym-name";
+import { companyName } from "@/lib/company-names";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
 // sizer (collapsed until opened), the share-card button on closed trades, and the checklist /
@@ -656,7 +658,7 @@ export function TradeView() {
               </div>
               {normalized ? (
                 <span id="symbol-name" className="small dim row wrap gap-sm">
-                  {nameForSymbol(normalized)}
+                  {companyName(normalized) ?? (nameForSymbol(normalized) !== normalized ? nameForSymbol(normalized) : "")}
                   {isValidSymbol(normalized) && !(liveFeed && !liveQuote) ? <QuoteBadge quote={quote} showTime /> : null}
                   {liveFeed && isValidSymbol(normalized) && !liveQuote ? (
                     <span className="loss">{market.missing?.includes(normalized) ? "No live price (delisted or OTC?)" : "No real price yet"}</span>
@@ -1029,10 +1031,10 @@ export function TradeView() {
                   </span>
                   <div className="grow stack" style={{ gap: 2 }}>
                     <div className="row between">
-                      <strong>
-                        {tx.symbol ?? "Cash"}
-                        {tx.type !== "order" && tx.type !== "split" && tx.shares && tx.price ? ` · ${formatNumber(tx.shares)} @ ${formatCurrency(tx.price)}` : ""}
-                      </strong>
+                      <SymTitle
+                        symbol={tx.symbol ?? "Cash"}
+                        detail={tx.type !== "order" && tx.type !== "split" && tx.shares && tx.price ? ` · ${formatNumber(tx.shares)} @ ${formatCurrency(tx.price)}` : ""}
+                      />
                       {isOrderEditNote(tx) ? (
                         <span className="small muted">Edited</span>
                       ) : tx.type === "order" ? (

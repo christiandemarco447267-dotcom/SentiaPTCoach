@@ -20,6 +20,7 @@ import {
 } from "@/lib/basket";
 import { Dialog } from "./dialog";
 import { Panel } from "./ui";
+import { SymTitle } from "./sym-name";
 
 function lineTitle(line: BasketLine): string {
   const label = line.kind === "market" ? (line.side === "buy" ? "Buy" : "Sell") : orderLabel({ side: line.side, type: line.kind });
@@ -356,7 +357,7 @@ function BasketRow({
       </span>
       <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
         <div className="row between gap-sm">
-          <strong>{line.symbol}</strong>
+          <SymTitle symbol={line.symbol} />
           <span>
             {estimate?.amount != null ? (
               <>

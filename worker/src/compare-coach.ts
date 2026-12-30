@@ -16,7 +16,12 @@ import { hasAdvice } from "./no-advice";
 export { ADVICE_PATTERNS, hasAdvice } from "./no-advice";
 
 export const COMPARE_DISCLAIMER = "Educational comparison, not investment advice.";
-export const COMPARE_MAX_TOKENS = 450;
+/** Output cap incl. any reasoning tokens. 450 was too tight for the default reasoning model (gpt-6-luna):
+ *  some calls spent all 450 on reasoning and returned no text, so users got the built-in explanation
+ *  (found in the first live test, Dec 29, 2026). The answer itself stays ≤ ~170 words (prompt rule 7). */
+export const COMPARE_MAX_TOKENS = 1200;
+/** OpenAI reasoning models (gpt-5+, o-series) take reasoning_effort; "low" keeps the answer quick. */
+export const isOpenAIReasoningModel = (model: string) => /^(gpt-([5-9]|\d{2,})|o\d)/i.test(model.trim());
 
 /** Metrics in the order the app shows them; `high` = which end the "leader" label names. */
 export const COMPARE_METRICS = [
@@ -106,7 +111,7 @@ export function plainExplanation(rows: FundRow[]): string {
 
 /** Drop any sentence or bullet with advice wording; fall back to the plain explanation when little is left. */
 export function scrubAdvice(text: string, rows: FundRow[]): { text: string; scrubbed: number; fallback: boolean } {
-  const cleaned = text.replace(new RegExp(COMPARE_DISCLAIMER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), "").trim();
+  const cleaned = text.replace(new RegExp(COMPARE_DISCLAIMER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), "").replace(/\*\*|__/g, "").trim();
   const pieces = cleaned.split(/(?<=[.!?])\s+|\n+/).map((p) => p.trim()).filter(Boolean);
   const kept = pieces.filter((p) => !hasAdvice(p));
   const scrubbed = pieces.length - kept.length;
@@ -136,6 +141,7 @@ export function buildCompareRequest(provider: Provider, model: string, key: stri
       body: JSON.stringify({
         model,
         max_completion_tokens: COMPARE_MAX_TOKENS,
+        ...(isOpenAIReasoningModel(model) ? { reasoning_effort: "low" } : {}),
         messages: [
           { role: "system", content: COMPARE_SYSTEM_PROMPT },
           { role: "user", content: user },

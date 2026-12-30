@@ -159,6 +159,13 @@ export default function PrivacyPage() {
             we store only the passkey’s public key, a name for it (like “iPhone”) and when it was created and last used.
           </li>
           <li>
+            <strong>Signed-in devices, sign-in alerts and 2-step sign-in.</strong> For each sign-in we keep a hash of a random device ID stored in your browser, a
+            coarse device label from your browser’s user agent (like “Safari on iPhone”), an approximate place from Cloudflare’s network data (city and country
+            only; never your IP address or precise location) and when it signed in and was last active. We use this to list your signed-in devices, to email you
+            when a new device signs in (you can turn this off in Settings → Security) and to remember devices you trust for 2-step sign-in. Sessions leave the
+            list when they end; trusted devices after 30 days; it is all deleted with your account. 2-step codes and recovery codes are stored only as hashes.
+          </li>
+          <li>
             <strong>Continue with Google or Apple.</strong> We receive a signed token from Google or Apple with an ID for you, your email (Apple may give a private
             relay address), whether they verified it, and sometimes your name. We use it only to sign you in. If the provider hasn’t verified the email, we don’t
             use it as your account email.

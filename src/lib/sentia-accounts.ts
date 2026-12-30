@@ -220,8 +220,21 @@ export function isNetworkError(error: unknown): boolean {
 
 export async function accountApi<T = Record<string, unknown>>(
   path: string,
-  init: { method?: "GET" | "POST"; body?: unknown; rawBody?: Uint8Array; contentType?: string; token?: string | null; keepalive?: boolean; signal?: AbortSignal } = {},
+  init: { method?: "GET" | "POST"; body?: unknown; rawBody?: Uint8Array; contentType?: string; token?: string | null; keepalive?: boolean; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<T> {
+  if (init.timeoutMs && !init.signal) {
+    // Give up after timeoutMs with a plain message (a hung request never leaves a button stuck on "…").
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), init.timeoutMs);
+    try {
+      return await accountApi<T>(path, { ...init, timeoutMs: undefined, signal: controller.signal });
+    } catch (e) {
+      if (controller.signal.aborted) throw new AccountError("That took too long. Check your connection and try again.", 0);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   const headers: Record<string, string> = {};
   const hasBody = init.body !== undefined || init.rawBody !== undefined;
   if (hasBody) headers["Content-Type"] = init.rawBody !== undefined ? (init.contentType ?? "application/octet-stream") : "application/json";
@@ -323,7 +336,40 @@ export function startSentiaSession(): void {
   });
 }
 
-type SessionResponse = { token: string; expiresAt: number; remember: boolean; account: PublicAccount };
+type SessionResponse = { token: string; expiresAt: number; remember: boolean; account: PublicAccount; recoveryLeft?: number };
+
+/** Sign-ins wait at most this long before saying so (Dec 30, 2026). */
+export const SIGN_IN_TIMEOUT_MS = 12_000;
+export const DEVICE_ID_KEY = "sentia.device-id";
+
+/**
+ * A random id for this browser (kept in localStorage). The server stores only a per-account hash of
+ * it, to tell a device you've used before from a new one (sign-in alerts, trusted devices).
+ */
+export function deviceId(store: Pick<Storage, "getItem" | "setItem"> | null = deviceLocal()): string | undefined {
+  try {
+    if (!store) return undefined;
+    const have = store.getItem(DEVICE_ID_KEY);
+    if (have && /^[A-Za-z0-9_-]{16,64}$/.test(have)) return have;
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    let bin = "";
+    for (const b of bytes) bin += String.fromCharCode(b);
+    const id = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    store.setItem(DEVICE_ID_KEY, id);
+    return id;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Password was right and 2-step sign-in is on: enter the emailed code (or a recovery code). */
+export type TwoStepNeeded = { needsTwoStep: true; ticket: string; email: string; emailSent: boolean; resendAfter: number; recoveryAvailable: boolean; sendError?: string; remember: boolean };
+
+export function isTwoStepNeeded(body: unknown): body is TwoStepNeeded {
+  const b = body as Partial<TwoStepNeeded> | null;
+  return Boolean(b && b.needsTwoStep === true && typeof b.ticket === "string");
+}
 
 /**
  * Set once this device has signed in to a Sentia account. While signed out, such a device is asked
@@ -408,9 +454,11 @@ export async function signUpWithPassword(input: { email: string; password: strin
 }
 
 /** Sign in, or (for an unconfirmed email) get the "check your email" state instead of a session. */
-export async function signInWithPassword(input: { email: string; password: string; remember: boolean }): Promise<PublicAccount | VerificationNeeded> {
+export async function signInWithPassword(input: { email: string; password: string; remember: boolean }): Promise<PublicAccount | VerificationNeeded | TwoStepNeeded> {
   try {
-    return adopt(await accountApi<SessionResponse>("/auth/signin", { body: { ...input, linkBase: linkBase() } }));
+    const res = await accountApi<SessionResponse | TwoStepNeeded>("/auth/signin", { body: { ...input, linkBase: linkBase(), device: deviceId() }, timeoutMs: SIGN_IN_TIMEOUT_MS });
+    if (isTwoStepNeeded(res)) return { ...res, remember: input.remember };
+    return adopt(res as SessionResponse);
   } catch (error) {
     if (error instanceof AccountError && error.status === 403 && isVerificationNeeded(error.body)) return rememberPending(error.body, input.remember);
     throw error;
@@ -419,7 +467,7 @@ export async function signInWithPassword(input: { email: string; password: strin
 
 /** Confirm the email with the 6-digit code or the link token; signs in on success. */
 export async function verifyEmail(input: { email: string; code: string; remember: boolean } | { token: string; remember: boolean }): Promise<PublicAccount> {
-  const account = adopt(await accountApi<SessionResponse>("/auth/verify", { body: input }));
+  const account = adopt(await accountApi<SessionResponse>("/auth/verify", { body: { ...input, device: deviceId() }, timeoutMs: SIGN_IN_TIMEOUT_MS }));
   forgetPendingVerification();
   return account;
 }
@@ -510,7 +558,7 @@ export async function signInWithPasskey(remember: boolean): Promise<PublicAccoun
   const { startAuthentication } = await import("@simplewebauthn/browser");
   const { challengeId, options } = await accountApi<{ challengeId: string; options: Parameters<typeof startAuthentication>[0]["optionsJSON"] }>("/auth/passkey/login/options", { body: {} });
   const response = await startAuthentication({ optionsJSON: options });
-  return adopt(await accountApi<SessionResponse>("/auth/passkey/login/verify", { body: { challengeId, response, remember } }));
+  return adopt(await accountApi<SessionResponse>("/auth/passkey/login/verify", { body: { challengeId, response, remember, device: deviceId() }, timeoutMs: SIGN_IN_TIMEOUT_MS }));
 }
 
 export async function registerPasskey(name: string): Promise<PublicAccount> {
@@ -569,11 +617,25 @@ export async function oauthNonce(): Promise<{ nonceId: string; nonce: string }> 
 }
 
 export async function signInWithIdToken(input: { provider: "google" | "apple"; idToken: string; nonceId: string; remember: boolean; name?: string }): Promise<PublicAccount> {
-  return adopt(await accountApi<SessionResponse>("/auth/oauth/verify", { body: input }));
+  return adopt(await accountApi<SessionResponse>("/auth/oauth/verify", { body: { ...input, device: deviceId() }, timeoutMs: SIGN_IN_TIMEOUT_MS }));
 }
 
 /** An account created in the last 2 minutes by this Google/Apple sign-in counts as a new sign-up (usage stats). */
 export function isNewAccount(account: Pick<PublicAccount, "createdAt">, now: number = Date.now()): boolean {
   const created = Date.parse(account.createdAt);
   return Number.isFinite(created) && now - created < 120_000;
+}
+
+// ---- 2-step sign-in + signed-in devices (Dec 30, 2026) ---------------------------------------
+
+/** Finish a 2-step sign-in with the emailed code or a recovery code. */
+export async function verifyTwoStep(input: { ticket: string; code?: string; recovery?: string; trust: boolean }): Promise<{ account: PublicAccount; recoveryLeft?: number }> {
+  const res = await accountApi<SessionResponse>("/auth/2fa/verify", { body: { ...input, device: deviceId() }, timeoutMs: SIGN_IN_TIMEOUT_MS });
+  return { account: adopt(res), ...(typeof res.recoveryLeft === "number" ? { recoveryLeft: res.recoveryLeft } : {}) };
+}
+
+/** Sign out every other device: the server ends all sessions and gives this device a fresh one. */
+export async function signOutOtherDevices(): Promise<void> {
+  const res = await accountApi<SessionResponse>("/auth/sessions/revoke-others", { body: { device: deviceId() }, token: currentToken(), timeoutMs: SIGN_IN_TIMEOUT_MS });
+  adopt(res);
 }

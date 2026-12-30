@@ -8,10 +8,11 @@ import { safeNextPath } from "@/lib/auth-helpers";
 import {
   AccountError,
   currentBiometricLabel,
+  devicePasskeyId,
   isPasskeyCancel,
+  isTwoStepNeeded,
   looksLikeEmail,
   markPasskeyOffered,
-  passkeyOffered,
   passwordError,
   passwordStrength,
   platformPasskeyAvailable,
@@ -20,8 +21,11 @@ import {
   signInWithPassword,
   signUpWithPassword,
   type PublicAccount,
+  type TwoStepNeeded,
   type VerificationNeeded,
 } from "@/lib/sentia-accounts";
+import { passkeyNudgeDue, snoozePasskeyNudge } from "@/lib/account-security";
+import { TwoStepStep } from "./two-step";
 import { AuthCard, FormMessage } from "./auth-card";
 import { OrDivider, SocialSignIn } from "./social-sign-in";
 import { VerifyEmailStep } from "./sentia-verify";
@@ -121,12 +125,18 @@ export function RememberMe({ checked, onChange, id }: { checked: boolean; onChan
   );
 }
 
-// ---- "Turn on Face ID / Touch ID?" after sign-up or first password sign-in ---------------------
+// ---- "Sign in faster next time — add a passkey" after a non-passkey sign-in (Dec 30, 2026) ----------
+// Shown when this device can make a passkey and the account has none here. "Not now" snoozes it for
+// 30 days on this device.
 
 export function PasskeyOffer({ account, onDone }: { account: PublicAccount; onDone: () => void }) {
   const label = currentBiometricLabel();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    addRef.current?.focus();
+  }, []);
   const turnOn = async () => {
     setBusy(true);
     setError(null);
@@ -135,32 +145,41 @@ export function PasskeyOffer({ account, onDone }: { account: PublicAccount; onDo
       markPasskeyOffered(account.id);
       onDone();
     } catch (e) {
-      if (!isPasskeyCancel(e)) setError(messageOf(e, `Couldn't turn on ${label.name}. You can try again later in Settings.`));
+      // Already a passkey for this account on this device (e.g. synced from another Apple device): nothing to add.
+      if ((e as { name?: string } | null)?.name === "InvalidStateError") {
+        snoozePasskeyNudge(account.id, Date.now(), 365);
+        onDone();
+        return;
+      }
+      if (!isPasskeyCancel(e)) setError(messageOf(e, `Couldn't add a passkey. You can try again later in Settings → Security.`));
       setBusy(false);
     }
   };
   return (
-    <AuthCard title={`${label.turnOn}?`} subtitle={`Next time, sign in with ${label.name} instead of typing your password.`}>
-      <p className="small muted" style={{ margin: 0 }}>
-        Your fingerprint or face never leaves this device. Sentia only stores a passkey&apos;s public key. You can turn this off anytime in Settings.
-      </p>
-      <div className="stack gap-sm">
-        <button type="button" className="btn btn-primary" onClick={() => void turnOn()} disabled={busy}>
-          <BiometricIcon apple={label.apple} /> {busy ? "Waiting for your device…" : label.turnOn}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            markPasskeyOffered(account.id);
-            onDone();
-          }}
-          disabled={busy}
-        >
-          Not now
-        </button>
+    <AuthCard title="Sign in faster next time — add a passkey" subtitle={`Next time, just use ${label.name}. No password to type.`}>
+      <div className="passkey-nudge" data-testid="passkey-nudge" role="group" aria-label="Add a passkey">
+        <p className="small muted" style={{ margin: 0 }}>
+          Your fingerprint or face never leaves this device. Sentia only stores a passkey&apos;s public key. Manage passkeys anytime in Settings → Security.
+        </p>
+        <div className="stack gap-sm">
+          <button ref={addRef} type="button" className="btn btn-primary" onClick={() => void turnOn()} disabled={busy}>
+            <BiometricIcon apple={label.apple} /> {busy ? "Waiting for your device…" : "Add a passkey"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              markPasskeyOffered(account.id);
+              snoozePasskeyNudge(account.id);
+              onDone();
+            }}
+            disabled={busy}
+          >
+            Not now
+          </button>
+        </div>
+        {error ? <FormMessage tone="error">{error}</FormMessage> : null}
       </div>
-      {error ? <FormMessage tone="error">{error}</FormMessage> : null}
     </AuthCard>
   );
 }
@@ -176,13 +195,13 @@ export function deviceName(): string {
   return "This device";
 }
 
-/** After signing in: offer Face ID / Touch ID once per account, then go on to the app. */
+/** After a non-passkey sign-in: offer a passkey (unless snoozed on this device), then go on to the app. */
 export function useAfterSignIn(passkeyReady: boolean) {
   const router = useRouter();
   const [offerFor, setOfferFor] = useState<PublicAccount | null>(null);
   const go = () => router.replace(nextFromLocation());
   const finish = (account: PublicAccount) => {
-    if (passkeyReady && account.passkeys.length === 0 && !passkeyOffered(account.id)) setOfferFor(account);
+    if (passkeyNudgeDue(account, { supported: passkeyReady, devicePasskeyId: devicePasskeyId(account.id) })) setOfferFor(account);
     else go();
   };
   return { offerFor, finish, go };
@@ -206,9 +225,32 @@ export function SentiaSignInForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verify, setVerify] = useState<VerificationNeeded | null>(null);
+  const [twoStep, setTwoStep] = useState<TwoStepNeeded | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
 
   if (offerFor) return <PasskeyOffer account={offerFor} onDone={go} />;
+  if (twoStep) {
+    return (
+      <TwoStepStep
+        challenge={twoStep}
+        onSignedIn={(account, recoveryLeft) => {
+          if (typeof recoveryLeft === "number") {
+            try {
+              sessionStorage.setItem("sentia.recovery-left", String(recoveryLeft));
+            } catch {
+              // ignore
+            }
+          }
+          finish(account);
+        }}
+        onStartOver={() => {
+          setTwoStep(null);
+          setBusy(false);
+          setPassword("");
+        }}
+      />
+    );
+  }
   if (verify) {
     return (
       <VerifyEmailStep
@@ -239,7 +281,8 @@ export function SentiaSignInForm() {
     setError(null);
     try {
       const result = await signInWithPassword({ email: email.trim(), password, remember });
-      if ("needsVerification" in result) setVerify(result);
+      if (isTwoStepNeeded(result)) setTwoStep(result);
+      else if ("needsVerification" in result) setVerify(result);
       else finish(result);
     } catch (e) {
       setError(messageOf(e));

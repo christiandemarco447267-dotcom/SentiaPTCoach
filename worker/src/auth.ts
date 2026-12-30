@@ -283,6 +283,17 @@ export async function deleteUserRecords(kv: KVNamespace, user: UserRecord, token
   // Pending email codes (their link tokens expire within 30 minutes and then point nowhere).
   await kv.delete(`acct:chal:verify:${user.id}`);
   await kv.delete(`acct:chal:reset:${user.id}`);
+  await kv.delete(`acct:chal:signin:${user.id}`);
+  // Security record (device list, 2-step, recovery hashes) and every listed session.
+  const secRaw = await kv.get(`acct:sec:${user.id}`);
+  if (secRaw) {
+    try {
+      for (const s of (JSON.parse(secRaw) as { sessions?: { kh?: string }[] }).sessions ?? []) if (typeof s.kh === "string") await kv.delete(`acct:sess:${s.kh}`);
+    } catch {
+      // unreadable record: just delete it
+    }
+    await kv.delete(`acct:sec:${user.id}`);
+  }
   if (token) await kv.delete(await sessKey(token));
 }
 

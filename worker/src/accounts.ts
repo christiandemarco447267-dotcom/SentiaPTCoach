@@ -15,7 +15,8 @@
 //   POST /auth/passkey/register/verify   (Bearer) { challengeId, response, name? }
 //   POST /auth/passkey/login/options                                           → { challengeId, options }
 //   POST /auth/passkey/login/verify      { challengeId, response, remember? }  → session like /auth/signin
-//   POST /auth/passkey/remove            (Bearer) { id }
+//   POST /auth/passkey/remove            (Bearer) { id }   (409 lastMethod: can't remove the only way to sign in)
+//   (security: 2-step, signed-in devices, alerts, passkey rename → security-routes.ts)
 //   GET  /auth/providers                                                       → { google, apple } (which "Continue with" buttons work)
 //   POST /auth/oauth/nonce                                                     → { nonceId, nonce } (one-time, 10 min)
 //   POST /auth/oauth/verify              { provider, idToken, nonceId, remember?, name? } → session like /auth/signin
@@ -36,7 +37,6 @@ import {
   burnPasswordCheck,
   cleanName,
   clearFailedSignIns,
-  createSession,
   createUser,
   failedSignIns,
   findUserByEmail,
@@ -84,6 +84,8 @@ import { authenticationOptions, registrationOptions, relyingPartyFor, removePass
 import { ipBucket, kvCounter, MemoryRateLimiter } from "./ratelimit";
 import { audiencesFor, emailVerified, issueNonce, providerEnabled, takeNonce, verifyIdToken, type OidcProvider } from "./oidc";
 import type { Env } from "./env";
+import { canRemovePasskey, handlePublicSecurityRoute, handleSignedInSecurityRoute, issueSession, twoStepGate, type SecArgs } from "./security-routes";
+import { forgetSession, touchSession } from "./security";
 
 const authBurst = new MemoryRateLimiter(10, 60_000); // sign-in / sign-up / passkey sign-in, per IP
 const accountBurst = new MemoryRateLimiter(60, 60_000); // signed-in housekeeping, per IP
@@ -125,9 +127,6 @@ export const RECENT_SIGNIN_MS = 15 * 60 * 1000;
 
 const noStore = (cors: Record<string, string>) => ({ ...cors, "Cache-Control": "no-store" });
 
-function sessionResponse(user: UserRecord, session: { token: string; expiresAt: number }, remember: boolean, cors: Record<string, string>, status = 200) {
-  return json({ token: session.token, expiresAt: session.expiresAt, remember, account: publicAccount(user) }, status, noStore(cors));
-}
 
 const rememberFlag = (body: Record<string, unknown> | null) => body?.remember === true;
 
@@ -141,6 +140,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
   const kv = env.SENTIA_KV;
   if (!kv) return errorJson(503, "Accounts are not set up on this server.", cors);
   const method = request.method;
+  const sec: SecArgs = { request, env, kv, cors, now, f };
   const tooMany = (retry = 60) => errorJson(429, "Too many requests. Please wait a minute and try again.", { ...cors, "Retry-After": String(retry) });
 
   /** Issue a new verification challenge and email it. True when Resend accepted the email. */
@@ -219,7 +219,10 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
       return verificationPending(user, body?.linkBase, 403, !live);
     }
     const remember = rememberFlag(body);
-    return sessionResponse(user, await createSession(kv, user.id, remember, now), remember, cors);
+    // Optional 2-step: an emailed code unless this device is trusted (password sign-ins only).
+    const gate = await twoStepGate(sec, user, remember, body?.device);
+    if (gate) return gate;
+    return issueSession(sec, user, remember, "password", body?.device);
   }
 
   if (path === "/auth/verify" && method === "POST") {
@@ -241,7 +244,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
       if (!result.ok) return codeError(result, cors);
     }
     if (!isVerified(user)) await markVerified(kv, user);
-    return sessionResponse(user, await createSession(kv, user.id, remember, now), remember, cors);
+    return issueSession(sec, user, remember, "email-code", body?.device);
   }
 
   if (path === "/auth/verify/resend" && method === "POST") {
@@ -347,7 +350,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     const remember = rememberFlag(body);
     const linkedId = await kv.get(providerKey(provider, claims.sub));
     const linked = linkedId ? await getUser(kv, linkedId) : null;
-    if (linked) return sessionResponse(linked, await createSession(kv, linked.id, remember, now), remember, cors);
+    if (linked) return issueSession(sec, linked, remember, provider, body?.device);
 
     // Only an address the provider has verified is used as the account email; otherwise the
     // account gets a private placeholder address (the provider sign-in itself is the proof of identity).
@@ -371,7 +374,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
       await putUser(kv, existing);
       await putEmailPointer(kv, existing);
       await kv.put(providerKey(provider, claims.sub), existing.id);
-      return sessionResponse(existing, await createSession(kv, existing.id, remember, now), remember, cors);
+      return issueSession(sec, existing, remember, provider, body?.device);
     }
     const daily = await kvCounter(kv, await ipBucket(ip, "signup", now), SIGNUPS_PER_IP_PER_DAY, 86_400);
     if (!daily.ok) return errorJson(429, "Too many new accounts from this network today. Try again tomorrow.", cors);
@@ -379,7 +382,7 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     const name = cleanName(claims.name) || cleanName(body?.name);
     const user = await createUser(kv, { email, name, provider: { name: provider, sub: claims.sub } }, now);
     if (!user) return failed;
-    return sessionResponse(user, await createSession(kv, user.id, remember, now), remember, cors, 201);
+    return issueSession(sec, user, remember, provider, body?.device, 201);
   }
 
   if (path === "/auth/passkey/login/options" && method === "POST") {
@@ -398,7 +401,14 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
     const user = found && isVerified(found) ? found : null;
     if (!user) return errorJson(401, "That didn't work. Try again, or sign in with your password.", cors);
     const remember = rememberFlag(body);
-    return sessionResponse(user, await createSession(kv, user.id, remember, now), remember, cors);
+    // A passkey is already two factors (the device + Face ID / fingerprint / PIN): no 2-step code.
+    return issueSession(sec, user, remember, "passkey", body?.device);
+  }
+
+  if (path === "/auth/2fa/verify" || path === "/auth/2fa/resend" || path === "/auth/secure") {
+    if (!codeBurst.check(ip, now).ok) return tooMany();
+    const pub = await handlePublicSecurityRoute(sec, path);
+    if (pub) return pub;
   }
 
   // ---- everything below needs a session ---------------------------------------------
@@ -414,11 +424,13 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
   }
 
   if (path === "/auth/me" && method === "GET") {
+    await touchSession(kv, user, token, session, request, now).catch(() => undefined);
     return json({ account: publicAccount(user), session: { expiresAt: session.exp, remember: session.remember } }, 200, noStore(cors));
   }
 
   if (path === "/auth/signout" && method === "POST") {
     await endSession(kv, token);
+    await forgetSession(kv, user.id, token).catch(() => undefined);
     return json({ ok: true }, 200, cors);
   }
 
@@ -453,9 +465,15 @@ export async function handleAccountRoute(args: RouteArgs): Promise<Response | nu
 
   if (path === "/auth/passkey/remove" && method === "POST") {
     const body = (await readJson(request, 2000)) as Record<string, unknown> | null;
+    if (user.passkeys.some((p) => p.id === body?.id) && !canRemovePasskey(user, body?.id)) {
+      return json({ error: "This passkey is your only way to sign in. Add another passkey or set a password (Forgot password? on the sign-in page) before removing it.", lastMethod: true }, 409, noStore(cors));
+    }
     if (!(await removePasskey(kv, user, body?.id))) return errorJson(404, "That passkey wasn't found.", cors);
     return json({ ok: true, account: publicAccount(user) }, 200, noStore(cors));
   }
+
+  const security = await handleSignedInSecurityRoute(sec, path, { user, token, session });
+  if (security) return security;
 
   if (path === "/account/state" && method === "GET") {
     const known = Number.parseInt(url.searchParams.get("known") ?? "", 10);

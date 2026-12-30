@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-29",
+  "updated": "2026-12-30",
   "supportEmail": "support@sentiacoach.com",
   "faqs": [
     {
@@ -108,7 +108,7 @@
     {
       "id": "face-id",
       "q": "How do I turn on Face ID or Touch ID?",
-      "a": "After you sign in, Sentia offers to turn on Face ID / Touch ID (or your device's fingerprint or Windows Hello). You can also do it anytime in Settings → Account. It uses a passkey: your face or fingerprint never leaves your device, and Sentia only stores a public key.",
+      "a": "After a password, Google, Apple or email-code sign-in, Sentia offers \"Sign in faster next time — add a passkey\" (Face ID, Touch ID, fingerprint or Windows Hello). Not now asks again in 30 days on that device. Add, rename or remove passkeys in Settings → Security. Your face or fingerprint never leaves your device; Sentia stores only a public key. Your only way to sign in can't be removed.",
       "keywords": [
         "face id",
         "touch id",
@@ -117,7 +117,10 @@
         "biometric",
         "windows hello",
         "faceid",
-        "touchid"
+        "touchid",
+        "rename passkey",
+        "remove passkey",
+        "add a passkey"
       ]
     },
     {
@@ -169,6 +172,46 @@
         "logged out",
         "session",
         "keep me logged in"
+      ]
+    },
+    {
+      "id": "two-step",
+      "q": "How do I turn on 2-step sign-in, and what are recovery codes?",
+      "a": "In Settings → Security, turn on 2-step sign-in (confirm your password). Then a password sign-in also needs a 6-digit code we email you (10 minutes, 5 tries). Tick \"Trust this device for 30 days\" to skip it on that browser. Passkey sign-ins skip it. You also get 10 one-time recovery codes, shown once: save them and use one if the email doesn't come. New codes or turning it off need your password.",
+      "keywords": [
+        "2-step",
+        "two-step",
+        "2fa",
+        "two factor",
+        "two-factor",
+        "mfa",
+        "verification code at sign in",
+        "sign-in code",
+        "recovery code",
+        "backup code",
+        "trust this device",
+        "trusted device"
+      ]
+    },
+    {
+      "id": "sign-in-alerts",
+      "q": "I got a \"New sign-in to Sentia\" email. What should I do? Where can I see my devices?",
+      "a": "We email you when a device or browser your account hasn't used before signs in: the device type, an approximate place (city and country, often off on VPNs or mobile data) and the time. If it wasn't you, tap \"Wasn't you? Secure your account\" to sign out everywhere and get a reset link. Settings → Security lists signed-in devices (Sign out, or Sign out everywhere else) and has the switch for these emails (on by default).",
+      "keywords": [
+        "new sign-in",
+        "sign in alert",
+        "login alert",
+        "wasn't me",
+        "wasnt me",
+        "hacked",
+        "someone signed in",
+        "suspicious",
+        "signed-in devices",
+        "sessions",
+        "sign out everywhere",
+        "sign out other devices",
+        "log out everywhere",
+        "security checkup"
       ]
     },
     {

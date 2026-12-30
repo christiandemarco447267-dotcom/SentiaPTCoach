@@ -38,3 +38,11 @@ export function ResetPasswordEntry() {
   if (ACCOUNT_PROVIDER === "sentia") return <SentiaReset />;
   return <NotConfigured />;
 }
+
+const SentiaSecure = dynamic(() => import("./secure-account").then((m) => m.SecureAccountPage));
+
+/** /secure-account — the "Wasn't you? Secure your account" button in a new-sign-in email. */
+export function SecureAccountEntry() {
+  if (ACCOUNT_PROVIDER === "sentia") return <SentiaSecure />;
+  return <NotConfigured />;
+}

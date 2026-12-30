@@ -32,7 +32,7 @@ import { messageOf, PasskeyOffer, PasswordField, RememberMe, useAfterSignIn, use
 import { LIMITS } from "@/lib/validation";
 
 /** Ticks once a second until `at`, returning the seconds left (0 = ready). */
-function useCountdown(at: number): number {
+export function useCountdown(at: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (secondsUntil(at, now) <= 0) return;
@@ -43,7 +43,7 @@ function useCountdown(at: number): number {
 }
 
 /** One paste-friendly input for a 6-digit code (iOS / Android offer the code from Mail or Messages). */
-function CodeField({ id, value, onChange, error, disabled, autoFocus }: { id: string; value: string; onChange: (v: string) => void; error?: string | null; disabled?: boolean; autoFocus?: boolean }) {
+export function CodeField({ id, value, onChange, error, disabled, autoFocus, hint }: { id: string; value: string; onChange: (v: string) => void; error?: string | null; disabled?: boolean; autoFocus?: boolean; hint?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
@@ -75,14 +75,14 @@ function CodeField({ id, value, onChange, error, disabled, autoFocus }: { id: st
         </span>
       ) : (
         <span id={`${id}-hint`} className="small muted">
-          Didn&apos;t get it? Check spam or Junk, then Resend. The code expires 30 minutes after it was sent.
+          {hint ?? <>Didn&apos;t get it? Check spam or Junk, then Resend. The code expires 30 minutes after it was sent.</>}
         </span>
       )}
     </div>
   );
 }
 
-function ResendButton({ readyAt, onResend, disabled }: { readyAt: number; onResend: () => void; disabled?: boolean }) {
+export function ResendButton({ readyAt, onResend, disabled }: { readyAt: number; onResend: () => void; disabled?: boolean }) {
   const left = useCountdown(readyAt);
   return (
     <button type="button" className="btn btn-sm" onClick={onResend} disabled={disabled || left > 0} aria-live="polite">

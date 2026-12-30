@@ -35,7 +35,7 @@ async function askServer(question: string, history: Msg[]): Promise<{ answered: 
       body: JSON.stringify({ question, history: turns }),
       cache: "no-store",
       credentials: "omit",
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(30_000), // the server may retry once (Dec 29, 2026)
     });
     if (!res.ok) return { answered: false };
     const body = (await res.json()) as { answered?: boolean; answer?: string };

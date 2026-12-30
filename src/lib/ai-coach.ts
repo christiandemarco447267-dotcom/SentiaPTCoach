@@ -5,8 +5,10 @@ import { apiConfigured, apiUrl } from "./api-config";
 import { currentToken } from "./sentia-accounts";
 import { LIMITS } from "./validation";
 
-export const FIRST_BYTE_TIMEOUT_MS = 15_000;
-export const TOTAL_TIMEOUT_MS = 40_000;
+// The server may retry once inside the same answer when the model spends its whole budget reasoning
+// (Dec 29, 2026), so the first byte can take a little longer than one model call.
+export const FIRST_BYTE_TIMEOUT_MS = 25_000;
+export const TOTAL_TIMEOUT_MS = 45_000;
 export const AI_QUESTION_MAX = LIMITS.coachQuestionMax;
 
 export class CoachFallback extends Error {

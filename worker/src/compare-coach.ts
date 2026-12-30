@@ -12,6 +12,7 @@ import type { Env } from "./env";
 import { resolveProvider, type Provider } from "./coach";
 import type { FundRow } from "./fundamentals";
 import { hasAdvice } from "./no-advice";
+import { buildAiRequest, cleanAiText, completeWithRetry, isOpenAIReasoningModel, REASONING_HEADROOM, tokenBudget, type AiOutcome } from "./ai-call";
 
 export { ADVICE_PATTERNS, hasAdvice } from "./no-advice";
 
@@ -19,9 +20,10 @@ export const COMPARE_DISCLAIMER = "Educational comparison, not investment advice
 /** Output cap incl. any reasoning tokens. 450 was too tight for the default reasoning model (gpt-6-luna):
  *  some calls spent all 450 on reasoning and returned no text, so users got the built-in explanation
  *  (found in the first live test, Dec 29, 2026). The answer itself stays ≤ ~170 words (prompt rule 7). */
-export const COMPARE_MAX_TOKENS = 1200;
-/** OpenAI reasoning models (gpt-5+, o-series) take reasoning_effort; "low" keeps the answer quick. */
-export const isOpenAIReasoningModel = (model: string) => /^(gpt-([5-9]|\d{2,})|o\d)/i.test(model.trim());
+export const COMPARE_ANSWER_TOKENS = 500;
+/** What a reasoning model gets in total (answer + REASONING_HEADROOM, see ai-call.ts): 1200. */
+export const COMPARE_MAX_TOKENS = COMPARE_ANSWER_TOKENS + REASONING_HEADROOM;
+export { isOpenAIReasoningModel };
 
 /** Metrics in the order the app shows them; `high` = which end the "leader" label names. */
 export const COMPARE_METRICS = [
@@ -111,8 +113,9 @@ export function plainExplanation(rows: FundRow[]): string {
 
 /** Drop any sentence or bullet with advice wording; fall back to the plain explanation when little is left. */
 export function scrubAdvice(text: string, rows: FundRow[]): { text: string; scrubbed: number; fallback: boolean } {
-  const cleaned = text.replace(new RegExp(COMPARE_DISCLAIMER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), "").replace(/\*\*|__/g, "").trim();
-  const pieces = cleaned.split(/(?<=[.!?])\s+|\n+/).map((p) => p.trim()).filter(Boolean);
+  const cleaned = text.replace(new RegExp(COMPARE_DISCLAIMER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), "").trim();
+  const plain = cleanAiText(cleaned, "plain");
+  const pieces = plain.split(/(?<=[.!?])\s+|\n+/).map((p) => p.trim()).filter(Boolean);
   const kept = pieces.filter((p) => !hasAdvice(p));
   const scrubbed = pieces.length - kept.length;
   if (kept.length < 3 || scrubbed > pieces.length / 3) return { text: `${plainExplanation(rows)}\n\n${COMPARE_DISCLAIMER}`, scrubbed, fallback: true };
@@ -121,45 +124,13 @@ export function scrubAdvice(text: string, rows: FundRow[]): { text: string; scru
   return { text: `${out}\n\n${COMPARE_DISCLAIMER}`, scrubbed, fallback: false };
 }
 
-export function buildCompareRequest(provider: Provider, model: string, key: string, rows: FundRow[]): { url: string; init: RequestInit } {
-  const user = `COMPANY DATA (quote numbers exactly):\n<<<\n${buildCompareData(rows)}\n>>>\n\nExplain this comparison for a learner.`;
-  if (provider === "anthropic") {
-    return {
-      url: "https://api.anthropic.com/v1/messages",
-      init: {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: COMPARE_MAX_TOKENS, system: COMPARE_SYSTEM_PROMPT, messages: [{ role: "user", content: user }] }),
-      },
-    };
-  }
-  return {
-    url: "https://api.openai.com/v1/chat/completions",
-    init: {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        max_completion_tokens: COMPARE_MAX_TOKENS,
-        ...(isOpenAIReasoningModel(model) ? { reasoning_effort: "low" } : {}),
-        messages: [
-          { role: "system", content: COMPARE_SYSTEM_PROMPT },
-          { role: "user", content: user },
-        ],
-      }),
-    },
-  };
+export function compareUserMessage(rows: FundRow[]): string {
+  return `COMPANY DATA (quote numbers exactly):\n<<<\n${buildCompareData(rows)}\n>>>\n\nExplain this comparison for a learner.`;
 }
 
-function extractText(provider: Provider, body: unknown): string {
-  if (!body || typeof body !== "object") return "";
-  const b = body as Record<string, unknown>;
-  if (provider === "anthropic") {
-    const content = b.content as { type?: string; text?: string }[] | undefined;
-    return (content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
-  }
-  const choices = b.choices as { message?: { content?: string | null } }[] | undefined;
-  return (choices?.[0]?.message?.content ?? "").trim();
+/** The first request (the retry in completeWithRetry doubles the budget). */
+export function buildCompareRequest(provider: Provider, model: string, key: string, rows: FundRow[]): { url: string; init: RequestInit } {
+  return buildAiRequest(provider, model, key, { system: COMPARE_SYSTEM_PROMPT, user: compareUserMessage(rows) }, tokenBudget(provider, model, COMPARE_ANSWER_TOKENS));
 }
 
 export function validateCompareCoach(body: unknown): { ok: true; symbols: string[] } | { ok: false; error: string } {
@@ -176,19 +147,28 @@ export function validateCompareCoach(body: unknown): { ok: true; symbols: string
   return { ok: true, symbols: out };
 }
 
-/** Ask the model; returns the scrubbed answer (or the plain explanation when the provider fails). */
-export async function callCompareCoach(env: Env, rows: FundRow[], f: typeof fetch = fetch): Promise<{ answer: string; ai: boolean; scrubbed: number }> {
+/** Ask the model; returns the scrubbed answer (or the plain explanation when the provider fails or stays empty). */
+export async function callCompareCoach(
+  env: Env,
+  rows: FundRow[],
+  f: typeof fetch = fetch,
+  onDone?: (r: { outcome: AiOutcome; attempts: number }) => void,
+): Promise<{ answer: string; ai: boolean; scrubbed: number }> {
+  const plainAnswer = { answer: `${plainExplanation(rows)}\n\n${COMPARE_DISCLAIMER}`, ai: false, scrubbed: 0 };
   const resolved = resolveProvider(env);
-  if (!resolved) return { answer: `${plainExplanation(rows)}\n\n${COMPARE_DISCLAIMER}`, ai: false, scrubbed: 0 };
-  try {
-    const { url, init } = buildCompareRequest(resolved.provider, resolved.model, resolved.key, rows);
-    const res = await f(url, { ...init, signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) throw new Error(`provider ${res.status}`);
-    const text = extractText(resolved.provider, await res.json());
-    if (!text) throw new Error("empty");
-    const s = scrubAdvice(text, rows);
-    return { answer: s.text, ai: !s.fallback, scrubbed: s.scrubbed };
-  } catch {
-    return { answer: `${plainExplanation(rows)}\n\n${COMPARE_DISCLAIMER}`, ai: false, scrubbed: 0 };
-  }
+  if (!resolved) return plainAnswer;
+  const r = await completeWithRetry({
+    provider: resolved.provider,
+    model: resolved.model,
+    key: resolved.key,
+    prompt: { system: COMPARE_SYSTEM_PROMPT, user: compareUserMessage(rows) },
+    answerTokens: COMPARE_ANSWER_TOKENS,
+    f,
+    timeoutMs: 15_000,
+    deadlineMs: 22_000, // the app waits 30 s (company data is fetched first)
+  });
+  onDone?.(r);
+  if (!r.text) return plainAnswer;
+  const s = scrubAdvice(r.text, rows);
+  return { answer: s.text, ai: !s.fallback, scrubbed: s.scrubbed };
 }

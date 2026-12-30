@@ -57,6 +57,7 @@ import { deleteReminder, isSlot, runReminderPass, saveReminder } from "./checkin
 import { handleUptimeRoute, runUptime, UPTIME_CRON } from "./uptime";
 import { getPeers, getRows, getSectors, getUniverse, newBudget, parseCompareSymbols, FUND_SOURCE, nyDate } from "./fundamentals";
 import { callCompareCoach, COMPARE_DISCLAIMER, validateCompareCoach } from "./compare-coach";
+import { recordAiOutcome, summarizeAi, type AiKind, type AiOutcome } from "./ai-call";
 
 const quoteLimiter = new MemoryRateLimiter(60, 60_000);
 const eventLimiter = new MemoryRateLimiter(30, 60_000);
@@ -109,6 +110,8 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
   if (origin && !isAllowedOrigin(origin, env)) return errorJson(403, "Origin not allowed.", cors);
 
   const ip = clientIp(request);
+  // Count each AI call's outcome (ok / retried / fallback and why) in the private stats, after the response.
+  const aiStat = (kind: AiKind) => (r: { outcome: AiOutcome; attempts: number }) => ctx.waitUntil(recordAiOutcome(env, kind, r.outcome, r.attempts, now));
 
   try {
     if (path === "/" || path === "/health") {
@@ -268,7 +271,8 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       if (!isAdmin(request, env)) return errorJson(401, "Unauthorized.", cors);
       const days = intVar(url.searchParams.get("days") ?? undefined, 7, 1, 60);
       const list = await readStats(env, days, now);
-      return json({ days: list, summary: summarize(list) }, 200, { ...cors, "Cache-Control": "no-store" });
+      const summary = summarize(list);
+      return json({ days: list, summary: { ...summary, ai: summarizeAi(aiEvents(list)) } }, 200, { ...cors, "Cache-Control": "no-store" });
     }
 
     if (path === "/coach/usage" && request.method === "GET") {
@@ -322,7 +326,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           return json({ error: quota.error, limitReached: true, plan: quota.plan, limit: quota.limit, upgrade: quota.upgrade === true }, 429, cors);
         }
       }
-      const out = await callCompareCoach(env, data.rows, f);
+      const out = await callCompareCoach(env, data.rows, f, aiStat("compare"));
       return json(
         { answer: out.answer, ai: out.ai, disclaimer: COMPARE_DISCLAIMER, rows: data.rows, errors: data.errors, ...(quota ? { used: quota.used, limit: quota.limit } : {}) },
         200,
@@ -344,7 +348,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
           return json({ error: quota.error, limitReached: true, plan: quota.plan, limit: quota.limit, upgrade: quota.upgrade === true }, 429, cors);
         }
       }
-      const { stream, provider, model, maxTokens } = await callCoach(env, parsed.value, f, who.plan);
+      const { stream, provider, model, maxTokens } = await callCoach(env, parsed.value, f, who.plan, aiStat("coach"));
       return new Response(stream, {
         status: 200,
         headers: {
@@ -375,7 +379,7 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
       }
       let answer;
       try {
-        answer = await callSupport(env, parsed.value, f);
+        answer = await callSupport(env, parsed.value, f, aiStat("support"));
       } catch {
         return json({ ...fallback, reason: "provider-error" }, 200, { ...cors, "Cache-Control": "no-store" });
       }
@@ -470,3 +474,10 @@ export default {
     ctx.waitUntil(scheduled(env).then(() => undefined));
   },
 } satisfies ExportedHandler<Env>;
+
+/** All ai_* event counts over the days read for /stats. */
+function aiEvents(days: { events?: Record<string, number> }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const d of days) for (const [k, v] of Object.entries(d.events ?? {})) if (k.startsWith("ai_")) out[k] = (out[k] ?? 0) + v;
+  return out;
+}

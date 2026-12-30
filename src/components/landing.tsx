@@ -5,6 +5,8 @@ import { SiteFooter } from "./site-footer";
 import { LandingHeader } from "./landing-header";
 import { LandingBeacon } from "./landing-beacon";
 import { HelpChatLauncher } from "./help-chat";
+import { PromoVideo } from "./promo-video";
+import { APP_TARGET } from "@/lib/platform";
 
 import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
 
@@ -29,16 +31,16 @@ const TRUST = [
   },
 ];
 
-// "What's inside": real screenshots of the app (public/inside/*.webp, 800x600, regenerated from a
-// local build with demo data).
+// "What's inside": the promo video (components/promo-video.tsx, replaced the screenshots Dec 30, 2026)
+// and the feature list below it.
 const INSIDE = [
-  { img: "guided-session", icon: Compass, title: "Guided first session", body: "A 60-second walkthrough: pick a goal, make your first practice trade, meet the coach." },
-  { img: "journal", icon: NotebookPen, title: "Journal & trade reviews", body: "Every buy keeps its plan. After you sell, rate the trade and write down one lesson." },
-  { img: "challenges", icon: Award, title: "Challenges & badges", body: "Small goals that build habits, like planning every trade or holding through a dip." },
-  { img: "report-card", icon: ClipboardCheck, title: "Weekly report card", body: "A letter grade each Monday: your return vs. the S&P 500, best and worst trade, and one tip." },
-  { img: "coach", icon: MessageCircle, title: "Ask Sentia, your AI coach", body: "Ask about your own portfolio in plain English: concentration, cash, biases, winners." },
-  { img: "alerts", icon: BellRing, title: "Watchlist & price alerts", body: "Star tickers, set a price, and get a heads-up when a stock gets there." },
-  { img: "themes", icon: Palette, title: "Light, dark or system", body: "A calm glass look in dark or light. It can follow your device automatically." },
+  { id: "guided-session", icon: Compass, title: "Guided first session", body: "A 60-second walkthrough: pick a goal, make your first practice trade, meet the coach." },
+  { id: "journal", icon: NotebookPen, title: "Journal & trade reviews", body: "Every buy keeps its plan. After you sell, rate the trade and write down one lesson." },
+  { id: "challenges", icon: Award, title: "Challenges & badges", body: "Small goals that build habits, like planning every trade or holding through a dip." },
+  { id: "report-card", icon: ClipboardCheck, title: "Weekly report card", body: "A letter grade each Monday: your return vs. the S&P 500, best and worst trade, and one tip." },
+  { id: "coach", icon: MessageCircle, title: "Ask Sentia, your AI coach", body: "Ask about your own portfolio in plain English: concentration, cash, biases, winners." },
+  { id: "alerts", icon: BellRing, title: "Watchlist & price alerts", body: "Star tickers, set a price, and get a heads-up when a stock gets there." },
+  { id: "themes", icon: Palette, title: "Light, dark or system", body: "A calm glass look in dark or light. It can follow your device automatically." },
 ] as const;
 
 export function Landing() {
@@ -89,31 +91,22 @@ export function Landing() {
               Everything you need to practice like a pro
             </h2>
             <p className="muted" style={{ margin: 0 }}>
-              Real screens from the app. Everything runs on play money, so mistakes cost nothing and teach a lot.
+              {APP_TARGET === "web" ? "Take the 90-second tour with sound on. " : ""}Everything runs on play money, so
+              mistakes cost nothing and teach a lot.
             </p>
           </div>
-          <div className="inside-grid">
-            {INSIDE.map(({ img, icon: Icon, title, body }) => (
-              <article key={img} className="panel inside-card">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  className="inside-shot"
-                  src={assetPath(`/inside/${img}.webp`)}
-                  srcSet={`${assetPath(`/inside/${img}-400.webp`)} 400w, ${assetPath(`/inside/${img}-600.webp`)} 600w, ${assetPath(`/inside/${img}.webp`)} 800w`}
-                  sizes="(max-width: 700px) calc(100vw - 48px), 360px"
-                  alt={`Sentia screen: ${title}`}
-                  width={800}
-                  height={600}
-                  loading="lazy"
-                  decoding="async"
-                />
+          {/* The store apps leave the ~9 MB video out of their bundle (scripts/build-static.mjs). */}
+          {APP_TARGET === "web" && <PromoVideo />}
+          <ul className="inside-grid" aria-label="Features">
+            {INSIDE.map(({ id, icon: Icon, title, body }) => (
+              <li key={id} className="panel inside-card">
                 <h3>
                   <Icon size={18} aria-hidden="true" /> {title}
                 </h3>
                 <p>{body}</p>
-              </article>
+              </li>
             ))}
-          </div>
+          </ul>
           <div className="row wrap gap-md">
             <Link href="/app" className="btn btn-primary">
               Try it now, free <ArrowRight size={16} />

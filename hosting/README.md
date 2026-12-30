@@ -6,7 +6,7 @@ GitHub Pages (whose terms don't fit a paid commercial service).
 | What | Where |
 | --- | --- |
 | Site files | `npm run build:pages` → `out/` (static export, unchanged) |
-| Worker `sentia-site` | `hosting/wrangler.toml` – static assets only, no script (asset requests are free and unlimited) |
+| Worker `sentia-site` | `hosting/wrangler.toml` – static assets (free and unlimited). Only `/video/*` runs the small script `hosting/site-worker.ts` (`run_worker_first`), which answers byte-range requests with 206 so Safari/iPhone can play the landing promo video; the asset store alone ignores `Range` and always sends the whole file. Video files carry a version in their name (`…-v1.mp4`) and are cached for a year: a new cut needs a new name. |
 | Live address | zone Worker route `sentiacoach.com/*` → `sentia-site` |
 | Preview address | https://sentia-site.sentiacoach.workers.dev |
 | `www` | zone Worker route `www.sentiacoach.com/*` → `sentia-www` (`hosting/www-redirect/`), 301 to the apex, path + query kept |

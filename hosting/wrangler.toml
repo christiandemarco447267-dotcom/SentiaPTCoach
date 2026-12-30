@@ -1,13 +1,19 @@
-# sentiacoach.com website: a Cloudflare Worker with static assets only (no script, so requests are
-# served straight from Cloudflare's asset store and don't count toward the Workers request limit).
+# sentiacoach.com website: a Cloudflare Worker with static assets. Requests are served straight from
+# Cloudflare's asset store and don't count toward the Workers request limit, except /video/*: those run
+# the tiny script hosting/site-worker.ts, which answers byte-range requests (206) so Safari can play
+# the promo videos (the asset store alone ignores Range and always sends the whole file).
 # Deployed by .github/workflows/deploy-site.yml after CI passes on main. See hosting/README.md.
 name = "sentia-site"
 compatibility_date = "2025-09-01"
 # Preview/fallback address: https://sentia-site.sentiacoach.workers.dev
 workers_dev = true
 preview_urls = false
+main = "site-worker.ts"
 
 [assets]
+binding = "ASSETS"
+# Only the promo videos go through the script (see above); everything else never runs it.
+run_worker_first = ["/video/*"]
 # The static export (npm run build:pages → ./out). hosting/prepare.sh copies _headers and
 # .assetsignore in before deploy.
 directory = "../out"

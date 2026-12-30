@@ -61,3 +61,4 @@ GoogleService-Info.plist
 android/app/release/
 .eslintcache
 /e2e-shots/
+hosting/.wrangler/

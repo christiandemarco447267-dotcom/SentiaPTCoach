@@ -36,6 +36,7 @@ async function post(path: string, body: unknown, auth: boolean): Promise<void> {
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     credentials: "omit",
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000), // Dec 29, 2026: never leave the reminder switch waiting forever
   });
   if (!res.ok) {
     let msg = `The reminder server answered ${res.status}.`;

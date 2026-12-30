@@ -89,7 +89,7 @@ export async function fetchSplits(symbols: string[], f: typeof fetch = fetch): P
     const batch = symbols.slice(i, i + 25).map(normalizeSymbol).filter((s) => /^[A-Z][A-Z.-]{0,11}$/.test(s));
     if (!batch.length) continue;
     try {
-      const res = await f(apiUrl(`/splits?symbols=${encodeURIComponent(batch.join(","))}`));
+      const res = await f(apiUrl(`/splits?symbols=${encodeURIComponent(batch.join(","))}`), { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) return null;
       const body = (await res.json()) as { splits?: unknown };
       if (Array.isArray(body.splits)) {

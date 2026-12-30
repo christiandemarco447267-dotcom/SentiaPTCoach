@@ -20,7 +20,7 @@ import {
 } from "../src/fundamentals";
 import { finnhubAllowed } from "../src/quote";
 import { ctx, FakeKV, makeEnv, PAGES } from "./helpers";
-import { finnhubMock, KEY, metricBody, MSFT_METRIC, MSFT_PROFILE, NOW, resetAll, yahooBars } from "./fundamentals-fixtures";
+import { finnhubMock, KEY, MSFT_METRIC, MSFT_PROFILE, NOW, resetAll, yahooBars } from "./fundamentals-fixtures";
 
 beforeEach(resetAll);
 

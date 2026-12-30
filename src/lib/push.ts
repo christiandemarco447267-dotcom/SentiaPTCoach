@@ -63,6 +63,8 @@ async function post(path: string, body: unknown) {
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     credentials: "omit",
     body: JSON.stringify(body),
+    // Dec 29, 2026: a hung request left the Settings switch on "Saving…" forever.
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {
     let msg = `Background alerts server responded ${res.status}.`;

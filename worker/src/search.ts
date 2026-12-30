@@ -4,7 +4,7 @@
 // With a price check, a suggestion is only offered when Sentia can price it (delisted and
 // OTC-only tickers have no data from Finnhub or Yahoo, so they are dropped).
 import type { Env } from "./env";
-import { finnhubAllowed, isKnownUnpriceable } from "./quote";
+import { finnhubAllowed, isKnownUnpriceable, noteFinnhubRateLimited } from "./quote";
 import { SEARCH_QUERY_RE } from "./limits";
 
 /** Checks which symbols have a real price right now (uses the shared quote cache). */
@@ -64,12 +64,21 @@ export async function searchSymbols(
   const hit = cache.get(key);
   if (hit && hit.expires > now) return hit.results;
   if (!finnhubAllowed(now)) return [];
-  const res = await f(`https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&exchange=US`, {
-    headers: { "X-Finnhub-Token": env.FINNHUB_API_KEY },
-    signal: AbortSignal.timeout(4000),
-  });
-  if (!res.ok) return [];
-  let results = cleanResults(await res.json()).filter((r) => !isKnownUnpriceable(r.symbol, now));
+  // Dec 29, 2026 scan: a 429 here now pauses every Finnhub caller for a minute (like quotes and company data),
+  // and a timeout or bad body answers "no results" instead of a 500.
+  let raw: unknown;
+  try {
+    const res = await f(`https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&exchange=US`, {
+      headers: { "X-Finnhub-Token": env.FINNHUB_API_KEY },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.status === 429) noteFinnhubRateLimited(now);
+    if (!res.ok) return [];
+    raw = await res.json();
+  } catch {
+    return [];
+  }
+  let results = cleanResults(raw).filter((r) => !isKnownUnpriceable(r.symbol, now));
   if (priceCheck && results.length) {
     const candidates = results.slice(0, MAX_VERIFIED_RESULTS);
     let priced: Set<string> | null = null;

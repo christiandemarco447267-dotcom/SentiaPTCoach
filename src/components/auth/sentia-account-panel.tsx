@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CloudCog, Fingerprint, History, KeyRound, LogOut, ScanFace, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { CloudCog, Fingerprint, History, LogOut, ScanFace, ShieldCheck, UserRound } from "lucide-react";
 import { fetchBackup, type BackupInfo } from "@/lib/account-sync";
 import { useAuth } from "@/lib/auth";
 import {
@@ -140,26 +140,9 @@ export function SentiaAccountPanel() {
         </div>
       ) : null}
 
-      {account.passkeys.length ? (
-        <div className="stack gap-sm">
-          <span className="row gap-sm small">
-            <KeyRound size={15} aria-hidden="true" /> <strong>Passkeys on your account</strong>
-          </span>
-          <ul className="passkey-list">
-            {account.passkeys.map((p) => (
-              <li key={p.id} className="row between wrap gap-sm">
-                <span className="small">
-                  {p.name}
-                  {p.id === mine ? " (this device)" : ""} <span className="muted">· added {when(p.createdAt)}</span>
-                </span>
-                <button type="button" className="btn btn-sm" onClick={() => void run(async () => (await removePasskey(p.id), "Passkey removed."))} disabled={busy} aria-label={`Remove passkey ${p.name}`}>
-                  <Trash2 size={14} aria-hidden="true" /> Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <a className="small" href="#security">
+        Passkeys, 2-step sign-in and signed-in devices are under Security.
+      </a>
 
       {backup?.exists && backup.state ? (
         <div className="row between wrap gap-sm">

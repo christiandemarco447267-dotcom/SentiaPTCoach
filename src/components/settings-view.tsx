@@ -18,6 +18,7 @@ import { LevelSummary } from "./level-summary";
 import { AccountSizePanel } from "./account-size-panel";
 import { RealisticSettings } from "./realistic-settings";
 import { SentiaAccountPanel } from "./auth/sentia-account-panel";
+import { SecuritySection } from "./auth/security-section";
 import { AboutPanel, DeleteDataPanel } from "./delete-data";
 import { AppLegalFooter } from "./site-footer";
 import { HelpChatLauncher } from "./help-chat";
@@ -194,6 +195,7 @@ export function SettingsView() {
       <AnalyticsSettings />
 
       {cloud && provider === "sentia" ? <SentiaAccountPanel /> : null}
+      {cloud && provider === "sentia" ? <SecuritySection /> : null}
 
       {configured && !cloud ? (
         <Panel className="row between wrap gap-sm">

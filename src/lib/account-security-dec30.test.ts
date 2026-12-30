@@ -76,7 +76,7 @@ test("accountApi gives up after timeoutMs with a plain message", async () => {
   }
 });
 
-test("UI guards: code field autofocus + one-time-code; 2-step trust option; nudge copy", () => {
+test("UI guards: code field autofocus + one-time-code; 2-step trust option; nudge copy; security section ids", () => {
   const verify = readFileSync("src/components/auth/sentia-verify.tsx", "utf8");
   assert.match(verify, /autoComplete="one-time-code"/);
   const two = readFileSync("src/components/auth/two-step.tsx", "utf8");
@@ -86,6 +86,8 @@ test("UI guards: code field autofocus + one-time-code; 2-step trust option; nudg
   const forms = readFileSync("src/components/auth/sentia-auth-forms.tsx", "utf8");
   assert.match(forms, /Sign in faster next time — add a passkey/);
   assert.match(forms, /Not now/);
+  const sec = readFileSync("src/components/auth/security-section.tsx", "utf8");
+  for (const s of ['id="security"', "Security checkup", "Signed-in devices", "Sign out everywhere else", "New sign-in alerts", "2-step sign-in", 'role="switch"']) assert.ok(sec.includes(s), s);
   const privacy = readFileSync("src/app/privacy/page.tsx", "utf8");
   assert.match(privacy, /city and country\s+only; never your IP address/);
 });

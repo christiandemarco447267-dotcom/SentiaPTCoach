@@ -15,8 +15,10 @@ import {
   UNIVERSE_ETFS,
   UNIVERSE_STOCKS,
   universeToFill,
+  FILL_RESERVE,
   type FundRow,
 } from "../src/fundamentals";
+import { finnhubAllowed } from "../src/quote";
 import { ctx, FakeKV, makeEnv, PAGES } from "./helpers";
 import { finnhubMock, KEY, metricBody, MSFT_METRIC, MSFT_PROFILE, NOW, resetAll, yahooBars } from "./fundamentals-fixtures";
 
@@ -115,6 +117,19 @@ describe("cache and rate limits", () => {
     expect(r.partial).toBe(true);
   });
 
+  it("company data leaves room in Finnhub's minute for live quotes; the list fill leaves half", async () => {
+    const env = makeEnv(KEY);
+    const m = finnhubMock();
+    // The list fill stops at 25 of the 50 per-minute calls…
+    for (let i = 0; i < 4; i += 1) await getUniverse(env, m.f, NOW + i);
+    expect(m.calls.length).toBe(25);
+    // …company data can use up to 40…
+    await getRows(["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "ORCL"], false, env, m.f, NOW + 10, newBudget(30));
+    expect(m.calls.length).toBe(40);
+    // …and live quotes still have the last 10.
+    expect(finnhubAllowed(NOW + 20)).toBe(true);
+  });
+
   it("universe fills a few symbols per request and keeps one KV blob", async () => {
     const kv = new FakeKV();
     const env = makeEnv(KEY, kv);
@@ -124,9 +139,10 @@ describe("cache and rate limits", () => {
     expect(first.pending).toBe(UNIVERSE_STOCKS.length + UNIVERSE_ETFS.length - 10);
     expect(m.calls.length).toBeLessThanOrEqual(24);
     expect([...kv.store.keys()].filter((k) => k.startsWith("fund:v1:"))).toEqual([]); // no per-symbol writes
-    const second = await getUniverse(env, m.f, NOW + 1000);
+    const second = await getUniverse(env, m.f, NOW + 61_000); // next minute (the fill uses at most half a minute's calls)
     expect(second.rows.length).toBe(20);
     expect(universeToFill({ rows: {} }, NOW, 3)).toEqual(UNIVERSE_STOCKS.slice(0, 3));
+    expect(FILL_RESERVE).toBe(25);
   });
 
   it("sector funds: 11 + SPY, 1M from closes, 3M/YTD/1Y from Finnhub, cached 15 min", async () => {

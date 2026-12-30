@@ -372,6 +372,26 @@
       ]
     },
     {
+      "id": "market-explorer",
+      "q": "How do I find stocks by sector, size or dividend?",
+      "a": "Open Markets and pick Find stocks to filter a curated list of well-known US stocks and ETFs by sector, industry, size (mega, large, mid or small by market value), dividend, or what they sell (try “chips” or “coffee”). Sectors shows the S&P 500 split by sector (published weights with their date), each sector fund's 1-month, 3-month and year-to-date return, and your paper mix next to the market. Company data comes from Finnhub with its date; “—” means not available. Past performance is not a prediction, and none of it is advice.",
+      "keywords": [
+        "find stocks",
+        "filter",
+        "screener",
+        "sector",
+        "industry",
+        "market cap",
+        "size",
+        "dividend",
+        "what they sell",
+        "sectors",
+        "market breakdown",
+        "momentum",
+        "pie chart"
+      ]
+    },
+    {
       "id": "discipline-score",
       "q": "How is the Discipline Score worked out?",
       "a": "It grades your process, not profit: five parts of 20 points. Thesis coverage and Alerts & stops are the share of your invested $ covered, so bigger positions count more. Position sizing costs points for each position over 20% of your portfolio (cash included). Diversification is how evenly your money is spread by value. Biases avoided covers your last 30 days. It uses live prices, so it moves with the market when position weights change; gains and losses never count. On Insights, tap the score or By stock for each holding's points and a one-tap fix.",

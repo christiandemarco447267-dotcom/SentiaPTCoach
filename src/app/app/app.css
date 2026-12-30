@@ -1975,3 +1975,200 @@ html[data-theme="light"] .basket-dock {
 html[data-theme="light"] .basket-dock strong {
   color: #6d28d9;
 }
+
+/* ---- Markets: Find stocks, Sectors, Compare Coach (Dec 29, 2026) ---- */
+.mx-tabs {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.mx-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+.mx-filters .field {
+  min-width: 0;
+}
+.mx-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-row {
+  flex-wrap: wrap;
+}
+.mx-sells {
+  overflow-wrap: anywhere;
+}
+.mx-facts {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  text-align: right;
+}
+.mx-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 64px;
+}
+.mx-facts dt {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.mx-facts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mx-chart-title {
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.mx-donut,
+.mx-bars {
+  margin: 0;
+}
+.mx-donut-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+.mx-donut-svg {
+  flex: none;
+  transform: rotate(0deg);
+}
+.mx-donut-svg circle {
+  transition: stroke-dasharray 0.5s var(--ease);
+}
+.mx-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 0.86rem;
+}
+.mx-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mx-legend strong {
+  font-variant-numeric: tabular-nums;
+}
+.mx-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.mx-caption {
+  margin-top: 10px;
+}
+.mx-caption a {
+  color: var(--primary-strong);
+}
+.mx-gaps {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.mx-bar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.mx-bar-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) 2fr 64px;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.88rem;
+}
+.mx-bar-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-bar-track {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--border);
+  overflow: hidden;
+}
+.mx-bar-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-strong);
+}
+.mx-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 6px;
+  transition: width 0.5s var(--ease);
+}
+.mx-bar-gain {
+  background: var(--gain);
+}
+.mx-bar-loss {
+  background: var(--loss);
+}
+.mx-bar-value {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mx-note {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.mx-rank {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.mx-rank li > * {
+  vertical-align: middle;
+}
+.mx-rank li {
+  font-size: 0.9rem;
+}
+.mx-rank li strong {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 640px) {
+  .mx-bar-row {
+    grid-template-columns: minmax(96px, 1fr) 1.4fr 58px;
+    font-size: 0.82rem;
+  }
+  .mx-facts {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-donut-svg circle,
+  .mx-bar {
+    transition: none;
+  }
+}
+.modal.mx-modal {
+  max-width: 720px;
+}
+.browse-btn {
+  align-self: flex-start;
+  margin-top: 6px;
+}

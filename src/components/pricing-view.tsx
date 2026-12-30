@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, Minus, Sparkles } from "lucide-react";
-import { COMPARISON, PLANS, PRICING_FAQ, type CompareCell, type PlanId } from "@/lib/plans";
+import { COMPARISON, PLANS, planAtLeast, PRICING_FAQ, type CompareCell, type PlanId } from "@/lib/plans";
 import { fetchReferral, pendingReferral } from "@/lib/referrals";
 import { BillingError, fetchBillingAvailability, isStripeUrl, LAUNCHING_SOON, openBillingPortal, startCheckout, type BillingAvailability } from "@/lib/billing-client";
 import { usePlan } from "@/lib/use-plan";
+import { isComplimentary } from "@/lib/plan-summary";
 import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
 
 const ORDER: PlanId[] = ["free", "base", "elite"];
@@ -20,8 +21,16 @@ function Cell({ value }: { value: CompareCell }) {
 
 /** The buy button for one card, honest about every state (signed out, launching soon, current plan, store app). */
 function PlanAction({ id, availability, busy, onBuy, onManage }: { id: PlanId; availability: BillingAvailability; busy: PlanId | "portal" | null; onBuy: (p: Exclude<PlanId, "free">) => void; onManage: () => void }) {
-  const { plan, signedIn, purchasable, loading } = usePlan();
+  const { plan, signedIn, purchasable, loading, billing } = usePlan();
   const primary = id === "elite" ? "btn btn-primary" : "btn";
+  // Complimentary access: nothing to buy or switch for plans it already covers.
+  if (isComplimentary(plan, billing) && planAtLeast(plan, id)) {
+    return (
+      <span className={plan === id ? primary : "btn"} aria-disabled="true" data-comp="true">
+        {plan === id ? "Your plan · Complimentary" : `Included with ${PLANS[plan].name}`}
+      </span>
+    );
+  }
   if (id === "free") {
     return plan === "free" ? (
       <Link href="/app" className="btn">

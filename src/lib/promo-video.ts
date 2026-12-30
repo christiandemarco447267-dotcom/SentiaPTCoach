@@ -3,10 +3,10 @@
 
 /** Videos live in /video/ (served through hosting/site-worker.ts for byte ranges); posters in /promo/. */
 export const PROMO = {
-  wide: { src: "/video/sentia-promo-wide-v1.mp4", poster: "/promo/sentia-promo-wide-poster.webp", width: 1280, height: 720 },
-  vertical: { src: "/video/sentia-promo-vertical-v1.mp4", poster: "/promo/sentia-promo-vertical-poster.webp", width: 720, height: 1280 },
-  captions: "/video/sentia-promo-v1.en.vtt",
-  durationSeconds: 86,
+  wide: { src: "/video/sentia-promo-wide-v3.mp4", poster: "/promo/sentia-promo-wide-poster-v3.webp", width: 1280, height: 720 },
+  vertical: { src: "/video/sentia-promo-vertical-v3.mp4", poster: "/promo/sentia-promo-vertical-poster-v3.webp", width: 720, height: 1280 },
+  captions: "/video/sentia-promo-v3.en.vtt",
+  durationSeconds: 85,
 } as const;
 
 export type PromoOrientation = "wide" | "vertical";

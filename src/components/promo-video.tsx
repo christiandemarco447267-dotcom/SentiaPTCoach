@@ -15,6 +15,8 @@
 //   reason, the cover goes away and the browser's own controls show, so there is never a dead poster.
 //   Autoplay on scroll is only an extra; when even muted autoplay is off (Low Power Mode) the big Play stays.
 // - A fixed aspect-ratio box: nothing shifts while it loads.
+// - Dec 30 v3 (cut v3: picture + sound from frame 1, crossfades between scenes): the poster IS frame 1 of
+//   each cut, so the cover → video swap is seamless; preload switches to "auto" once the video is near.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Play, Volume2, VolumeX } from "lucide-react";
 import { assetPath } from "@/lib/asset";
@@ -153,6 +155,26 @@ export function PromoVideo() {
     resume.current = { time: v.currentTime, play: !v.paused };
     v.load();
   }, [orientation]);
+
+  // Dec 30 v3: start buffering the opening seconds once the video is near the screen (within ~1.5
+  // screens), so Play / autoplay shows the first frame at once instead of waiting on the network after
+  // the tap. The HTML keeps preload="metadata" so the landing page itself stays light; this only runs
+  // for visitors who scroll toward the video.
+  useEffect(() => {
+    const el = frameRef.current;
+    const v = videoRef.current;
+    if (!el || !v || typeof IntersectionObserver === "undefined") return;
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        if (v.preload !== "auto") v.preload = "auto";
+        near.disconnect();
+      },
+      { rootMargin: "150% 0px" },
+    );
+    near.observe(el);
+    return () => near.disconnect();
+  }, []);
 
   // Play in view, pause out of view.
   useEffect(() => {

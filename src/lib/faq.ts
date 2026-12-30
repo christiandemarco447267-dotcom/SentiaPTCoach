@@ -81,6 +81,11 @@ export const FAQ_SECTIONS: FaqSection[] = [
         q: "When can my orders fill? What about weekends and holidays?",
         a: "Sentia follows the US regular session: 9:30 AM to 4:00 PM Eastern, Monday to Friday, closed on NYSE holidays and closing at 1:00 PM on early-close days. A market order fills right away at the latest real price, shown with its time, so outside market hours that's the last price (on Demo prices, it fills at the price you type). Limit and stop orders fill only during the regular session, on a current real price.",
       },
+      {
+        id: "market-explorer",
+        q: "How do I find stocks by sector, size or dividend?",
+        a: "Open Markets and pick Find stocks to filter a curated list of well-known US stocks and ETFs by sector, industry, size (mega, large, mid or small by market value), dividend, or what they sell (try “chips” or “coffee”). Sectors shows the S&P 500 split by sector (published weights with their date), each sector fund's 1-month, 3-month and year-to-date return, and your paper mix next to the market. Company data comes from Finnhub with its date; “—” means not available. Past performance is not a prediction, and none of it is advice.",
+      },
     ],
   },
   {

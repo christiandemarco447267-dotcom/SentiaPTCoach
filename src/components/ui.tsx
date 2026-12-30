@@ -238,12 +238,20 @@ export function Panel({
   children,
   className,
   strong,
+  testId,
+  id,
 }: {
   children: ReactNode;
   className?: string;
   strong?: boolean;
+  testId?: string;
+  id?: string;
 }) {
-  return <div className={clsx("panel", strong && "panel-strong", className)}>{children}</div>;
+  return (
+    <div id={id} className={clsx("panel", strong && "panel-strong", className)} data-testid={testId}>
+      {children}
+    </div>
+  );
 }
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {

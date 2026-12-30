@@ -82,6 +82,8 @@ const SizeIt = dynamic(() => import("./position-sizer").then((m) => m.SizeIt), {
 const TradeReviewDialog = dynamic(() => import("./trade-journal-dialogs").then((m) => m.TradeReviewDialog), { ssr: false });
 const TradeEditDialog = dynamic(() => import("./trade-edit-dialog").then((m) => m.TradeEditDialog), { ssr: false });
 const EditOrderDialog = dynamic(() => import("./order-edit-dialog").then((m) => m.EditOrderDialog), { ssr: false });
+// Dec 29, 2026: the stock filters load on demand (not part of the first Trade paint).
+const BrowseStocksDialog = dynamic(() => import("./browse-stocks-dialog").then((m) => m.BrowseStocksDialog), { ssr: false });
 
 type Mode = "buy" | "sell";
 /** Quantity entry (Dec 28, 2026): a share count, or a dollar amount turned into whole shares. */
@@ -194,6 +196,7 @@ export function TradeView() {
   const basketStore = useBasket(storageScope);
   const { lines: basket, setLines: setBasket } = basketStore;
   const [basketReview, setBasketReview] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
   const [basketResults, setBasketResults] = useState<LineResult[] | null>(null);
   useQuoteWatch(basket.map((l) => l.symbol));
 
@@ -658,6 +661,9 @@ export function TradeView() {
                   ) : null}
                 </span>
               ) : null}
+              <button type="button" className="btn btn-sm browse-btn" onClick={() => setBrowseOpen(true)} data-testid="browse-stocks">
+                Browse by sector, size or dividend
+              </button>
             </div>
 
             <div className="row between wrap gap-sm qty-mode-row">
@@ -1171,6 +1177,17 @@ export function TradeView() {
 
       <BasketDock count={basket.length} hidden={basketReview} onReview={openBasketReview} />
 
+      {browseOpen ? (
+        <BrowseStocksDialog
+          open={browseOpen}
+          onClose={() => setBrowseOpen(false)}
+          onPick={(s) => {
+            setSymbol(s);
+            setNotice("");
+            setError("");
+          }}
+        />
+      ) : null}
       <BasketReviewDialog
         open={basketReview}
         lines={basket}

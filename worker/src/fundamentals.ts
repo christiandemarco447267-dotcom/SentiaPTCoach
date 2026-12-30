@@ -194,16 +194,22 @@ export function oneMonthReturn(body: unknown): { value: number; from: string; to
 
 type Fetcher = typeof fetch;
 
-/** Shared per-request state: how many Finnhub calls are left and whether we were rate limited. */
-export type CallBudget = { left: number; limited: boolean };
-export const newBudget = (left = CALL_BUDGET): CallBudget => ({ left, limited: false });
+/**
+ * Shared per-request state: how many Finnhub calls are left, whether we were rate limited, and how many
+ * of the instance's per-minute Finnhub calls to leave free for live quotes (`reserve`).
+ */
+export type CallBudget = { left: number; limited: boolean; reserve: number };
+/** Calls per minute left for live quotes by company-data requests, and by the curated-list background fill. */
+export const QUOTE_RESERVE = 10;
+export const FILL_RESERVE = 25;
+export const newBudget = (left = CALL_BUDGET, reserve = QUOTE_RESERVE): CallBudget => ({ left, limited: false, reserve });
 
 class RateLimited extends Error {}
 
 async function finnhubGet(path: string, env: Env, f: Fetcher, now: number, budget: CallBudget): Promise<unknown> {
   const key = env.FINNHUB_API_KEY;
   if (!key) throw new Error("no key");
-  if (budget.limited || budget.left <= 0 || finnhubCoolingDown(now) || !finnhubAllowed(now)) {
+  if (budget.limited || budget.left <= 0 || finnhubCoolingDown(now) || !finnhubAllowed(now, budget.reserve)) {
     budget.limited = true;
     throw new RateLimited("budget");
   }
@@ -345,7 +351,7 @@ export function universeToFill(blob: UniverseBlob, now: number, max = UNIVERSE_F
   return [...missing, ...old].slice(0, max);
 }
 
-export async function getUniverse(env: Env, f: Fetcher, now: number, budget: CallBudget = newBudget()): Promise<{ rows: UniverseRow[]; pending: number; partial: boolean }> {
+export async function getUniverse(env: Env, f: Fetcher, now: number, budget: CallBudget = newBudget(CALL_BUDGET, FILL_RESERVE)): Promise<{ rows: UniverseRow[]; pending: number; partial: boolean }> {
   let blob = memUniverse ?? (await kvGet<UniverseBlob>(env, UNIVERSE_KEY)) ?? { rows: {} };
   if (!blob.rows || typeof blob.rows !== "object") blob = { rows: {} };
   let changed = false;

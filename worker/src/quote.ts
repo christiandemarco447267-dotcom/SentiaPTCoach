@@ -234,10 +234,15 @@ export const FINNHUB_PER_MINUTE = 50;
 let finnhubWindow = { start: 0, count: 0 };
 let finnhubBackoffUntil = 0;
 
-export function finnhubAllowed(now: number): boolean {
+/**
+ * `reserve` keeps that many of the minute's calls free for others (Dec 29, 2026): live quotes use 0;
+ * company data and sector returns leave room for quotes, and the background fill of the curated list
+ * leaves half the minute to everything else.
+ */
+export function finnhubAllowed(now: number, reserve = 0): boolean {
   if (now < finnhubBackoffUntil) return false;
   if (now - finnhubWindow.start >= 60_000) finnhubWindow = { start: now, count: 0 };
-  if (finnhubWindow.count >= FINNHUB_PER_MINUTE) return false;
+  if (finnhubWindow.count >= FINNHUB_PER_MINUTE - reserve) return false;
   finnhubWindow.count += 1;
   return true;
 }

@@ -11,14 +11,38 @@ import { useApp, useQuoteWatch } from "@/lib/store";
 import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
 import { feedHealth, formatAsOfET } from "@/lib/live-quotes";
 import { SymbolSearch } from "./symbol-search";
+import { StockExplorer } from "./stock-explorer";
+import { MarketBreakdown } from "./market-breakdown";
 import { DemoPricesBadge, Loading, Panel, PageHeader, PriceSkeleton, QuoteBadge, Sparkline, StarButton } from "./ui";
 
 const MARKET_LIST = DEMO_UNIVERSE.map((e) => e.symbol);
+
+/** Dec 29, 2026: the Markets page has three views; ?view=explore / ?view=sectors opens one directly. */
+export type MarketsTab = "prices" | "explore" | "sectors";
+const TABS: { key: MarketsTab; label: string }[] = [
+  { key: "prices", label: "Prices" },
+  { key: "explore", label: "Find stocks" },
+  { key: "sectors", label: "Sectors" },
+];
+export function tabFromSearch(search: string): MarketsTab {
+  const v = new URLSearchParams(search).get("view");
+  return v === "explore" || v === "sectors" ? v : "prices";
+}
 
 export function MarketsView() {
   const { ready, state, quotes, market, refreshMarket } = useApp();
   const router = useRouter();
   const [search, setSearch] = useState("");
+  // The page shows its loading state until the saved account is read (after hydration), so reading the
+  // URL here can't cause a hydration mismatch.
+  const [tab, setTab] = useState<MarketsTab>(() => (typeof window === "undefined" ? "prices" : tabFromSearch(window.location.search)));
+  const pickTab = (t: MarketsTab) => {
+    setTab(t);
+    const url = new URL(window.location.href);
+    if (t === "prices") url.searchParams.delete("view");
+    else url.searchParams.set("view", t);
+    window.history.replaceState(window.history.state, "", url.toString());
+  };
   const prices = useMemo(() => quoteMap(quotes), [quotes]);
 
   const symbols = useMemo(() => {
@@ -48,7 +72,7 @@ export function MarketsView() {
     <div className="stack gap-lg animate-in">
       <PageHeader
         title="Markets"
-        subtitle="Prices for the demo universe plus anything you hold. Star a ticker to add it to your Watchlist."
+        subtitle="Prices, a stock finder by sector, size and dividend, and how the market splits by sector. For learning, not advice."
         action={
           <button className="btn btn-sm" onClick={refreshMarket}>
             <RefreshCw size={15} /> Refresh
@@ -85,6 +109,36 @@ export function MarketsView() {
         </form>
       </Panel>
 
+      <div className="segmented mx-tabs" role="tablist" aria-label="Markets view">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            id={`mx-tab-${t.key}`}
+            aria-selected={tab === t.key}
+            aria-controls="mx-tabpanel"
+            className={tab === t.key ? "active" : ""}
+            onClick={() => pickTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div id="mx-tabpanel" role="tabpanel" aria-labelledby={`mx-tab-${tab}`} className="stack gap-lg">
+      {tab === "explore" ? (
+        <Panel className="stack gap-md">
+          <div className="stack" style={{ gap: 4 }}>
+            <strong>Find stocks</strong>
+            <span className="small muted">Filter Sentia’s list of well-known US stocks and ETFs by sector, industry, size, dividend or what they sell.</span>
+          </div>
+          <StockExplorer />
+        </Panel>
+      ) : null}
+      {tab === "sectors" ? <MarketBreakdown /> : null}
+      {tab === "prices" ? (
+      <>
       <Panel className="row between wrap gap-sm">
         <span className="row wrap gap-sm">
           <span className={`pill ${market.status === "error" || health.level === "backup" || health.level === "saved" ? "" : "pill-primary"}`} title={health.detail}>
@@ -143,6 +197,9 @@ export function MarketsView() {
           })}
         </div>
       </Panel>
+      </>
+      ) : null}
+      </div>
     </div>
   );
 }

@@ -23,7 +23,7 @@ function asset(withLength = true): Response {
   return new Response(chunked(bytes, 64), { status: 200, headers });
 }
 const req = (range?: string, method = "GET") =>
-  new Request("https://sentiacoach.com/video/sentia-promo-wide-v1.mp4", { method, headers: range ? { Range: range } : {} });
+  new Request("https://sentiacoach.com/video/sentia-promo-wide-v3.mp4", { method, headers: range ? { Range: range } : {} });
 
 test("parseRange: single ranges, suffix, open end, clamping", () => {
   assert.deepEqual(parseRange("bytes=0-1", SIZE), { start: 0, end: 1 });

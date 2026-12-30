@@ -95,3 +95,15 @@ test("Dec 30 hotfix: video is playable from the HTML and Play runs inside the ta
   assert.match(tsx, /<noscript>/);
   assert.match(tsx, /className="promo-cover" onClick=\{onPlayPressed\}/);
 });
+
+test("Dec 30 v3: posters are versioned with the cut and the player buffers ahead once the video is near", () => {
+  for (const cut of [PROMO.wide, PROMO.vertical]) {
+    const v = cut.src.match(/-v(\d+)\.mp4$/)?.[1];
+    assert.ok(v, cut.src);
+    assert.ok(cut.poster.endsWith(`-poster-v${v}.webp`), `${cut.poster} must carry the cut's version (frame 1 of ${cut.src})`);
+  }
+  assert.ok(PROMO.captions.endsWith(`-v${PROMO.wide.src.match(/-v(\d+)\.mp4$/)?.[1]}.en.vtt`), "captions match the cut");
+  const tsx = readFileSync(path.join(root, "src/components/promo-video.tsx"), "utf8");
+  assert.match(tsx, /v\.preload = "auto"/);
+  assert.match(tsx, /rootMargin: "150% 0px"/);
+});

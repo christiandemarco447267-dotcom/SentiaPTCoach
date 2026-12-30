@@ -29,6 +29,9 @@ const status = withStash(root, () => {
 if (status === 0 && native) {
   // iOS "Add to Home Screen" launch images are for the website only (~2 MB); the apps use native splash screens.
   rmSync(path.join(root, "out", "splash"), { recursive: true, force: true });
+  // The landing-page promo video (~9 MB) is for the website only; the apps open straight into the workspace.
+  rmSync(path.join(root, "out", "video"), { recursive: true, force: true });
+  rmSync(path.join(root, "out", "promo"), { recursive: true, force: true });
   console.log("Mobile web bundle ready in ./out (base path: none). Next: npx cap sync");
 }
 process.exit(status);

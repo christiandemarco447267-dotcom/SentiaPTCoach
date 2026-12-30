@@ -44,6 +44,11 @@ if [ -n "$asset" ]; then
   case "$cc" in *max-age=31536000*immutable*) echo "ok $asset cache: $cc";; *) bad "$asset cache-control '$cc'";; esac
 else bad "no /_next/static asset found on /"; fi
 
+# Promo video: Safari needs byte ranges (hosting/site-worker.ts answers /video/* with 206).
+vid="$BASE/video/sentia-promo-wide-v1.mp4"
+vr=$(curl -s -o /dev/null -D - -H 'Range: bytes=0-1' "$vid" | tr -d '\r')
+if echo "$vr" | grep -q '^HTTP/[0-9.]* 206' && echo "$vr" | grep -qi '^content-range: bytes 0-1/[0-9]*$'; then echo "ok video range 206"; else bad "video $vid: Range bytes=0-1 did not answer 206 + Content-Range"; fi
+
 if [ "$BASE" = "https://sentiacoach.com" ]; then
   c=$(code "https://www.sentiacoach.com/app/?x=1"); loc=$(hdr "https://www.sentiacoach.com/app/?x=1" location)
   [ "$c" = "301" ] && [ "$loc" = "https://sentiacoach.com/app/?x=1" ] && echo "ok www -> apex 301" || bad "www -> $c $loc"

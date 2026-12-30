@@ -13,9 +13,10 @@ describe("search: Finnhub 429 + timeouts", () => {
     clearQuoteCache();
   });
 
+  // Dec 29 (#search): "apple" is now a common-name alias (AAPL is offered even during a 429), so use a non-alias word.
   it("a 429 from search pauses every Finnhub caller for a minute and answers no results", async () => {
     const f = (async () => new Response("", { status: 429 })) as unknown as typeof fetch;
-    expect(await searchSymbols("apple", env, f, NOW)).toEqual([]);
+    expect(await searchSymbols("zebrafish", env, f, NOW)).toEqual([]);
     expect(finnhubCoolingDown(NOW + 1000)).toBe(true);
     expect(finnhubCoolingDown(NOW + 61_000)).toBe(false);
   });
@@ -24,7 +25,7 @@ describe("search: Finnhub 429 + timeouts", () => {
     const slow = (async () => {
       throw Object.assign(new Error("t"), { name: "TimeoutError" });
     }) as unknown as typeof fetch;
-    expect(await searchSymbols("apple", env, slow, NOW)).toEqual([]);
+    expect(await searchSymbols("zebrafish", env, slow, NOW)).toEqual([]);
     const junk = (async () => new Response("<html>", { status: 200 })) as unknown as typeof fetch;
     expect(await searchSymbols("micro", env, junk, NOW)).toEqual([]);
   });

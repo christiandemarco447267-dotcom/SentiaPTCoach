@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CalendarClock, CheckCircle2, FastForward, History, Info, RotateCcw, SkipForward, StepForward, TriangleAlert, Trophy } from "lucide-react";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 import { nameForSymbol } from "@/lib/market";
+import { shortCompanyName } from "@/lib/symbol-aliases";
 import { useApp } from "@/lib/store";
 import {
   bookValue,
@@ -205,7 +206,8 @@ export function TimeMachineView() {
               <select id="tm-symbol" className="select" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
                 {symbols.map((s) => (
                   <option key={s} value={s}>
-                    {s} — {formatCurrency(closeOn(scenario, s, day) ?? 0)}
+                    {s}
+                    {nameForSymbol(s) !== s ? ` · ${shortCompanyName(nameForSymbol(s))}` : ""} — {formatCurrency(closeOn(scenario, s, day) ?? 0)}
                   </option>
                 ))}
               </select>

@@ -24,6 +24,7 @@ import { universeEntry } from "@/lib/universe";
 import { useApp } from "@/lib/store";
 import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
 import { Panel } from "./ui";
+import { SymbolSearch } from "./symbol-search";
 
 const MAX = 4;
 
@@ -100,8 +101,8 @@ export function CompareCoach({ symbol, autoFocus = false }: { symbol: string; au
     setSet(next.filter((s) => s === base || added.some((a) => a.symbol === s) || load.rows.some((r) => r.symbol === s)));
   };
 
-  const addTicker = () => {
-    const s = normalizeSymbol(adding);
+  const addTicker = (picked?: string) => {
+    const s = normalizeSymbol(picked ?? adding);
     if (!isValidSymbol(s) || set.includes(s) || set.length >= MAX) return;
     setAdding("");
     void changeSet([...set, s]);
@@ -239,7 +240,14 @@ export function CompareCoach({ symbol, autoFocus = false }: { symbol: string; au
                   <label htmlFor="cmp-add" className="sr-only">
                     Add a ticker to compare
                   </label>
-                  <input id="cmp-add" className="input" style={{ width: 110 }} placeholder="Add ticker" value={adding} onChange={(e) => setAdding(e.target.value.toUpperCase())} autoComplete="off" />
+                  <SymbolSearch
+                    id="cmp-add"
+                    style={{ width: 190 }}
+                    placeholder="Ticker or company"
+                    value={adding}
+                    onChange={setAdding}
+                    onPick={(e) => addTicker(e.symbol)}
+                  />
                   <button type="submit" className="btn btn-sm" disabled={!isValidSymbol(normalizeSymbol(adding))}>
                     <Plus size={14} /> Add
                   </button>

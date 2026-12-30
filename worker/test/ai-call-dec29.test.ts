@@ -216,3 +216,26 @@ describe("summarizeAi", () => {
     expect(s.support.fallbackRate).toBe(0);
   });
 });
+
+// Hotfix (Dec 29, 2026, found by the live check minutes after #127): the Workers runtime's fetch throws
+// "Illegal invocation" when called as a method (opts.f(...)), so every AI call came back provider_error.
+describe("fetch is called as a plain function (Workers 'Illegal invocation')", () => {
+  /** A fetch that, like the Workers runtime, refuses to run with a `this` other than undefined/globalThis. */
+  function strictFetch(answer: () => Response): typeof fetch {
+    return function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      return Promise.resolve(answer());
+    } as unknown as typeof fetch;
+  }
+
+  it("completeWithRetry", async () => {
+    const r = await completeWithRetry({ provider: "openai", model: "gpt-6-luna", key: "k", prompt: { system: "S", user: "U" }, answerTokens: 300, f: strictFetch(chat("Hi there.")) });
+    expect(r).toMatchObject({ text: "Hi there.", outcome: "ok" });
+  });
+
+  it("/coach streaming", async () => {
+    const res = await handle(coachReq("hello coach", "198.51.100.79"), makeEnv({ OPENAI_API_KEY: "sk" }), ctx, strictFetch(sse(["Hello."])), NOW);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("Hello.");
+  });
+});

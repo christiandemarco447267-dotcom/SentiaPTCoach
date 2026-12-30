@@ -159,6 +159,8 @@ export async function completeWithRetry(opts: {
   deadlineMs?: number;
 }): Promise<AiCallResult> {
   const deadline = Date.now() + (opts.deadlineMs ?? 24_000);
+  // Call fetch as a plain function: the Workers runtime throws "Illegal invocation" for opts.f(...) (this = opts).
+  const doFetch = opts.f;
   const first = tokenBudget(opts.provider, opts.model, opts.answerTokens);
   const budgets = [first, retryBudget(first)];
   for (let i = 0; i < budgets.length; i += 1) {
@@ -167,7 +169,7 @@ export async function completeWithRetry(opts: {
     const { url, init } = buildAiRequest(opts.provider, opts.model, opts.key, opts.prompt, budgets[i] as number);
     let res: Response;
     try {
-      res = await opts.f(url, { ...init, signal: AbortSignal.timeout(Math.max(1000, Math.min(opts.timeoutMs ?? 15_000, left))) });
+      res = await doFetch(url, { ...init, signal: AbortSignal.timeout(Math.max(1000, Math.min(opts.timeoutMs ?? 15_000, left))) });
     } catch (error) {
       return { text: "", outcome: isTimeout(error) ? "timeout" : "provider_error", attempts: i + 1 };
     }
@@ -215,9 +217,11 @@ export async function streamWithRetry(opts: {
   const timeoutMs = opts.timeoutMs ?? 20_000;
   const deadline = started + (opts.deadlineMs ?? 35_000);
   const budget = tokenBudget(opts.provider, opts.model, opts.answerTokens);
+  // Plain function call (opts.f(...) would run fetch with this = opts: "Illegal invocation" on Workers).
+  const doFetch = opts.f;
   const open = async (maxTokens: number, ms: number) => {
     const { url, init } = buildAiRequest(opts.provider, opts.model, opts.key, opts.prompt, maxTokens, true);
-    const res = await opts.f(url, { ...init, signal: AbortSignal.timeout(Math.max(1000, ms)) });
+    const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(Math.max(1000, ms)) });
     if (!res.ok || !res.body) throw new AiHttpError(res.status);
     return res.body;
   };

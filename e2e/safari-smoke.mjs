@@ -115,16 +115,29 @@ async function newPage() {
   await context.route(`${API}/**`, serveApi);
   const page = await context.newPage();
   const errors = [];
-  // WebKit reports a Next.js RSC prefetch that our own reload/goto cancels mid-flight as an uncaught
-  // "… _rsc=… due to access control checks" error (Next 16.5; seen intermittently in CI on the trade
-  // flow). Those are dropped only while the test itself is navigating; any other error still fails.
+  // WebKit reports a Next.js prefetch that our own reload/goto cancels mid-flight as an uncaught
+  // "… due to access control checks" error (Next 16.5; seen intermittently in CI on the trade flow).
+  // Two kinds of prefetch request: the segment fetches (URL carries _rsc=) and, in output: "export"
+  // mode, the route probe Next sends first as a plain `HEAD /signin/?next=…` (no _rsc=; this is what
+  // failed PR #141's run on Dec 30, 2026, reproduced by holding that HEAD and reloading). Next catches
+  // both itself; nothing breaks for users. They are dropped only while the test itself is navigating
+  // and only for a URL the page really requested as a prefetch; any other error still fails.
+  const prefetchPaths = new Set();
+  context.on("request", (r) => {
+    if (r.resourceType() !== "fetch") return;
+    const { origin, host, pathname } = new URL(r.url());
+    if (origin !== ORIGIN) return;
+    // WebKit's message names the URL without the scheme or the query string.
+    if (r.method() === "HEAD" || r.headers()["next-router-prefetch"]) prefetchPaths.add(`${host}${pathname}`);
+  });
+  const isPrefetchUrl = (msg) => /_rsc=/.test(msg) || [...prefetchPaths].some((p) => msg.includes(`${p} due to access control checks`));
   let navigating = false;
   page.navigate = async (fn) => {
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
     navigating = true;
     try { return await fn(); } finally { await page.waitForTimeout(300); navigating = false; }
   };
-  const cancelledPrefetch = (msg) => navigating && /_rsc=/.test(msg) && /access control checks/.test(msg);
+  const cancelledPrefetch = (msg) => navigating && /access control checks/.test(msg) && isPrefetchUrl(msg);
   page.on("console", (m) => {
     if (m.type() === "error" && !cancelledPrefetch(m.text())) errors.push(`console: ${m.text().slice(0, 300)}`);
   });

@@ -368,6 +368,24 @@ function buildSchemas() {
       .optional(),
     /** Dec 29, 2026: Discipline Score goal (50–100; none = off). Optional, no version bump. */
     scoreGoal: z.number().int().min(50).max(100).optional(),
+    /**
+     * Dec 29, 2026: answers to the "Is this your plan, or the news?" prompt before a trade or basket add
+     * (stock, time, plan|think, basket?, minutes after the headline); optional, no version bump, max 60.
+     */
+    newsChecks: z
+      .array(
+        z.object({
+          s: symbolField,
+          at: isoDate,
+          c: z.enum(["plan", "think"]),
+          k: z.literal("basket").optional(),
+          m: z.number().int().min(0).max(1440).optional(),
+        }),
+      )
+      .max(60)
+      .optional(),
+    /** Dec 29, 2026: the user turned the news prompt off ("Don't ask again" / Settings). */
+    newsNudgeOff: z.boolean().optional(),
     /** Dec 29, 2026: Compare Coach "Quiz me" streak (optional, no version bump). */
     compareQuiz: z
       .object({

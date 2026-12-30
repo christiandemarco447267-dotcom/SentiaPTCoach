@@ -1,5 +1,6 @@
 "use client";
 
+import { NewsDrivenPanel } from "./news-settings";
 import { useMemo } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, CheckCircle2, Info, NotebookPen, TriangleAlert } from "lucide-react";
@@ -39,6 +40,7 @@ export function InsightsView() {
       <DisciplineCard />
       <BiasRadarPanel />
       <MoodPanel />
+      <NewsDrivenPanel />
 
       <div className="grid grid-2">
         {insights.map((insight) => (

@@ -492,6 +492,38 @@
       ]
     },
     {
+      "id": "stock-news",
+      "q": "Where do the stock headlines come from?",
+      "a": "Home shows “Your stocks in the news”: the newest headlines about the stocks you hold or watch (or a short “Market today” list if you have none yet). Trade shows the latest 3 for the stock you pick, and Compare has them for each company. You see the headline, the publisher, when it came out and a short summary; tap to read it on the publisher's site in a new tab. Headlines come from Finnhub and publishers, refresh about every 15 minutes, and are not investment advice.",
+      "keywords": [
+        "news",
+        "headlines",
+        "headline",
+        "stock news",
+        "in the news",
+        "market today",
+        "articles",
+        "finnhub",
+        "publisher",
+        "why is my stock moving"
+      ]
+    },
+    {
+      "id": "news-check",
+      "q": "Why does Sentia ask if a trade is my plan or the news?",
+      "a": "If you trade a stock within an hour of news about it (a headline you opened, or one newer than your last trade in it), Sentia asks “Is this your plan, or the news?” first. “It's my plan” carries on in one tap and “Let me think” just closes it, so it never blocks a trade. Your answers show under News-driven trades in Insights. Turn it off with “Don't ask again” or in Settings → News check before trades.",
+      "keywords": [
+        "plan or the news",
+        "is this your plan",
+        "news check",
+        "news prompt",
+        "news-driven",
+        "news driven trades",
+        "don't ask again",
+        "turn off news"
+      ]
+    },
+    {
       "id": "discipline-score",
       "q": "How is the Discipline Score worked out?",
       "a": "It grades your process, not profit: five parts of 20 points. Thesis coverage and Alerts & stops are the share of your invested $ covered, so bigger positions count more. Position sizing costs points for each position over 20% of your portfolio (cash included). Diversification is how evenly your money is spread by value. Biases avoided covers your last 30 days. It uses live prices, so it moves with the market when position weights change; gains and losses never count. On Insights, tap the score or By stock for each holding's points and a one-tap fix.",

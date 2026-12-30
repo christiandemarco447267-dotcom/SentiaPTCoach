@@ -37,6 +37,8 @@ import { useBasket } from "@/lib/use-basket";
 import { BasketDock, BasketPanel, BasketReviewDialog } from "./order-basket";
 import { addAnotherHint, addedNotice, canAddToBasket, ticketCta } from "@/lib/ticket-cta";
 import { DisciplinePreviewLine } from "./discipline-preview-line";
+import { knownNews, lastTradeAt, markNudgeAnswered, newsNudgeFor, nudgeAnswered, viewedNews, type NudgeHit } from "@/lib/news";
+import { NewsNudgeDialog, type NewsNudgeChoice } from "./news-nudge";
 import { fillPrice, maxShares, sharesForDollars, sizerFill } from "@/lib/order-size";
 
 // Parts of the trade screen nobody needs for its first paint load right after it: the position
@@ -85,6 +87,7 @@ const EditOrderDialog = dynamic(() => import("./order-edit-dialog").then((m) => 
 // Dec 29, 2026: stock filters + Compare Coach load on demand (not part of the first Trade paint).
 const BrowseStocksDialog = dynamic(() => import("./browse-stocks-dialog").then((m) => m.BrowseStocksDialog), { ssr: false });
 const CompareCoach = dynamic(() => import("./compare-coach").then((m) => m.CompareCoach), { ssr: false });
+const TradeNews = dynamic(() => import("./stock-news").then((m) => m.TradeNews), { ssr: false });
 
 type Mode = "buy" | "sell";
 /** Quantity entry (Dec 28, 2026): a share count, or a dollar amount turned into whole shares. */
@@ -207,6 +210,10 @@ export function TradeView() {
   // Keep the Add to basket button where it was on screen: measure it before the change, scroll by the
   // difference right after the re-render (before paint).
   const keepAddButtonAt = useRef<number | null>(null);
+  // Dec 29, 2026: "Is this your plan, or the news?" before a trade / basket add right after news (never blocks).
+  const [newsAsk, setNewsAsk] = useState<{ hit: NudgeHit; symbol: string; via: "trade" | "basket" } | null>(null);
+  const newsPass = useRef(false);
+  const tradeFormRef = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
     const before = keepAddButtonAt.current;
     if (before === null) return;
@@ -335,6 +342,38 @@ export function TradeView() {
     return null;
   };
 
+  /** True when the news prompt opened (the trade waits for its answer); false to carry on now. */
+  const newsGate = (via: "trade" | "basket"): boolean => {
+    if (newsPass.current) {
+      newsPass.current = false;
+      return false;
+    }
+    const hit = newsNudgeFor({
+      symbol: normalized,
+      items: knownNews(normalized),
+      viewed: viewedNews(normalized),
+      lastTradeAt: lastTradeAt(state.transactions, normalized),
+      off: Boolean(state.achievements.newsNudgeOff),
+      answered: nudgeAnswered(),
+    });
+    if (!hit) return false;
+    setNewsAsk({ hit, symbol: normalized, via });
+    return true;
+  };
+
+  const answerNews = (choice: NewsNudgeChoice) => {
+    const ask = newsAsk;
+    if (!ask) return;
+    setNewsAsk(null);
+    markNudgeAnswered(ask.hit.id);
+    if (choice === "never") actions.setNewsNudgeOff(true);
+    else actions.recordNewsCheck({ s: ask.symbol, at: new Date().toISOString(), c: choice, ...(ask.via === "basket" ? { k: "basket" as const } : {}), m: Math.min(1440, ask.hit.minutes) });
+    if (choice === "think") return;
+    newsPass.current = true;
+    if (ask.via === "basket") addToBasket();
+    else tradeFormRef.current?.requestSubmit();
+  };
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
@@ -349,6 +388,7 @@ export function TradeView() {
       setError(ticketProblem ?? "Enter a positive number of shares.");
       return;
     }
+    if (newsGate("trade")) return;
 
     if (kind !== "market" && priceNum !== null) {
       if (mode === "buy" && checklistOn) {
@@ -469,6 +509,7 @@ export function TradeView() {
       setError(`No live price for ${normalized} right now, so a market order can't be estimated. Try again shortly or use a limit order.`);
       return;
     }
+    if (newsGate("basket")) return;
     const line: BasketLine = {
       ...basketLineStamp(),
       symbol: normalized,
@@ -641,7 +682,7 @@ export function TradeView() {
             </span>
           ))}
 
-          <form className="stack gap-md" onSubmit={submit}>
+          <form ref={tradeFormRef} className="stack gap-md" onSubmit={submit}>
             <div className="field">
               <label htmlFor="symbol">Symbol</label>
               <div className="row gap-sm">
@@ -1003,6 +1044,7 @@ export function TradeView() {
           />
         ) : null}
         {isValidSymbol(normalized) ? <CompareCoach symbol={normalized} autoFocus={compareParam} /> : null}
+        {isValidSymbol(normalized) ? <TradeNews symbol={normalized} /> : null}
         </div>
         </div>
 
@@ -1191,6 +1233,7 @@ export function TradeView() {
           }}
         />
       ) : null}
+      <NewsNudgeDialog open={newsAsk !== null} symbol={newsAsk?.symbol ?? ""} hit={newsAsk?.hit ?? null} via={newsAsk?.via ?? "trade"} onChoose={answerNews} />
       <BasketReviewDialog
         open={basketReview}
         lines={basket}

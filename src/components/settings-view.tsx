@@ -1,5 +1,6 @@
 "use client";
 
+import { NewsNudgeSettings } from "./news-settings";
 import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { BarChart3, Cloud, Compass, Download, PartyPopper, RotateCcw, ShieldCheck, Upload, UserRound } from "lucide-react";
@@ -189,6 +190,7 @@ export function SettingsView() {
       </section>
       <CelebrationSettings />
       <RealisticSettings />
+      <NewsNudgeSettings />
       <AnalyticsSettings />
 
       {cloud && provider === "sentia" ? <SentiaAccountPanel /> : null}

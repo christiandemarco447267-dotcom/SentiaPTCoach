@@ -55,17 +55,28 @@ async function registration(): Promise<ServiceWorkerRegistration> {
   return reg;
 }
 
+const PUSH_TIMEOUT_MS = 12_000;
+
 async function post(path: string, body: unknown) {
   // Background alerts are an Elite feature, so the server checks who's asking.
   const token = currentToken();
-  const res = await fetch(apiUrl(path), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    credentials: "omit",
-    body: JSON.stringify(body),
-    // Dec 29, 2026: a hung request left the Settings switch on "Saving…" forever.
-    signal: AbortSignal.timeout(15_000),
-  });
+  // Never leave a switch waiting forever (Dec 29, 2026): give up after 12 s with a plain message.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), PUSH_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      credentials: "omit",
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+  } catch {
+    throw new Error(ctrl.signal.aborted ? "That took too long. Check your connection and try again." : "Can't reach Sentia right now. Check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     let msg = `Background alerts server responded ${res.status}.`;
     try {
@@ -106,10 +117,12 @@ export async function pushSubscribed(): Promise<boolean> {
 export async function ensurePushSubscription(): Promise<PushSubscription> {
   if (!backgroundPushConfigured()) throw new Error("Notifications from the Sentia server aren't available in this browser.");
   const reg = await registration();
-  return (
-    (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(VAPID_PUBLIC_KEY) }))
-  );
+  const existing = await reg.pushManager.getSubscription();
+  if (existing) return existing;
+  return await Promise.race([
+    reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(VAPID_PUBLIC_KEY) }),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("The push service didn't answer. Check your connection and try again.")), PUSH_TIMEOUT_MS)),
+  ]);
 }
 
 export async function enableBackgroundPush(alerts: PriceAlert[]): Promise<void> {

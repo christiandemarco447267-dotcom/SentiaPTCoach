@@ -270,6 +270,22 @@
       ]
     },
     {
+      "id": "notifications",
+      "q": "How do I turn on reminders or notifications?",
+      "a": "Settings → Notifications has everything, all off until you turn it on: the Daily check-in reminder (also the Remind me switch on Home's Daily check-in card; weekdays 4:30 PM ET by default, any signed-in plan), Price alerts & order fills, and the Weekly recap email. On iPhone, add Sentia to your Home Screen (Share → Add to Home Screen) and open it from there first. If notifications are blocked, allow them in your browser or phone settings, then try again.",
+      "keywords": [
+        "notification",
+        "notifications",
+        "reminder",
+        "remind me",
+        "push",
+        "alerts",
+        "check-in reminder",
+        "turn on notifications",
+        "bell"
+      ]
+    },
+    {
       "id": "apps",
       "q": "Is there an iPhone or Android app?",
       "a": "Sentia works in any modern browser on phones and computers, and you can add it to your home screen. Native iPhone and Android apps use the same code; Google and Apple sign-in and Face ID in the apps are coming later, so use email and password there for now.",

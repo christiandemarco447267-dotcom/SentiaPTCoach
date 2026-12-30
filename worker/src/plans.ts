@@ -1,8 +1,8 @@
 // Subscription plans on the server side: which plan an account is on, and the limits that
 // follow from it. Keep the ids and the coach limits in sync with src/lib/plans.ts in the app.
 //
-// The plan lives on the user record (`billing`), written only by the Stripe webhook
-// (billing.ts). Guests and accounts without a live subscription are on "free".
+// The plan lives on the user record (`billing`), written by the Stripe webhook / sync (billing.ts),
+// or as complimentary access (`comp`) by the owner's admin script only. Guests and accounts without a live subscription are on "free".
 
 export type PlanId = "free" | "base" | "elite";
 export const PLAN_IDS: PlanId[] = ["free", "base", "elite"];
@@ -17,6 +17,14 @@ export type BillingRecord = {
   /** End of the paid period (ms). */
   currentPeriodEnd?: number;
   cancelAtPeriodEnd?: boolean;
+  /**
+   * Complimentary access (set by the owner with work/qa-tools/sentia-comp.py, never by Stripe or the app).
+   * A comp record is status "active" with no period end, so effectivePlan honors it like any live plan;
+   * billing.ts never lets a canceled / deleted / incomplete subscription downgrade it.
+   */
+  comp?: boolean;
+  /** The comp plan itself, kept only while a paid subscription raises `plan` above it (Base comp + paid Elite). */
+  compPlan?: Exclude<PlanId, "free">;
   /** Stripe event time (ms) of the last update, so an older event never overwrites a newer one. */
   updatedAt: number;
 };
@@ -37,10 +45,46 @@ export function effectivePlan(billing: BillingRecord | undefined | null, now: nu
   return billing.plan === "elite" || billing.plan === "base" ? billing.plan : "free";
 }
 
+const PLAN_RANK: Record<PlanId, number> = { free: 0, base: 1, elite: 2 };
+/** The higher of two plans. */
+export function higherPlan<A extends PlanId, B extends PlanId>(a: A, b: B): A | B {
+  return PLAN_RANK[b] > PLAN_RANK[a] ? b : a;
+}
+
+/**
+ * What a Stripe update leaves on an account that has complimentary access (prev.comp):
+ * - a live paid subscription (active / trialing / past_due) may update the Stripe ids, but the plan is
+ *   the higher of the comp plan and the paid plan and comp stays on (no period end, so it never lapses);
+ * - anything else (canceled, deleted, incomplete, unpaid, …) never takes it below the comp plan.
+ * Without comp the Stripe record is used as is.
+ */
+export function mergeCompBilling(prev: BillingRecord | undefined | null, next: BillingRecord): BillingRecord {
+  if (!prev?.comp) return next;
+  const compPlan = prev.compPlan ?? prev.plan;
+  const customerId = next.customerId ?? prev.customerId;
+  const subscriptionId = next.subscriptionId ?? prev.subscriptionId;
+  if (!PAID_STATUSES.has(next.status)) {
+    // The paid subscription ended (or never started): back to exactly the comp plan, nothing lower.
+    if (prev.plan === compPlan && !prev.compPlan) return prev;
+    return { plan: compPlan, status: "active", comp: true, ...(customerId ? { customerId } : {}), ...(subscriptionId ? { subscriptionId } : {}), updatedAt: Math.max(prev.updatedAt, next.updatedAt) };
+  }
+  const plan = higherPlan(compPlan, next.plan);
+  return {
+    plan,
+    status: "active",
+    comp: true,
+    ...(plan !== compPlan ? { compPlan } : {}),
+    ...(customerId ? { customerId } : {}),
+    ...(subscriptionId ? { subscriptionId } : {}),
+    updatedAt: Math.max(prev.updatedAt, next.updatedAt),
+  };
+}
+
 /** Public view of the billing record (no Stripe ids). */
 export function publicBilling(billing: BillingRecord | undefined | null, now: number = Date.now()) {
   const plan = effectivePlan(billing, now);
   if (!billing) return { plan, status: "none" as string, hasBilling: false };
+  if (billing.comp && plan !== "free") return { plan, status: billing.status, hasBilling: Boolean(billing.customerId), comp: true as const };
   return {
     plan,
     status: billing.status,

@@ -5,20 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { CreditCard, Sparkles } from "lucide-react";
 import { BillingError, isStripeUrl, openBillingPortal, planLooksStale, refreshAccountPlan, syncAccountPlan } from "@/lib/billing-client";
 import { PLANS } from "@/lib/plans";
+import { planSummary } from "@/lib/plan-summary";
 import { usePlan } from "@/lib/use-plan";
 import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
 import { Panel } from "./ui";
 import { PlanPill } from "./plan-gate";
 
-function formatDate(iso: string | undefined): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
-}
-
 /** Settings → Plan & billing: the current plan, upgrade, and Stripe's billing portal. */
 export function PlanBillingPanel() {
-  const { plan, info, signedIn, purchasable, billing } = usePlan();
+  const { plan, signedIn, purchasable, billing } = usePlan();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const handled = useRef(false);
@@ -89,7 +84,7 @@ export function PlanBillingPanel() {
     }
   };
 
-  const renews = formatDate(billing?.renewsAt);
+  const summary = planSummary(plan, billing);
   return (
     <Panel className="stack gap-md">
       <span id="plan" className="row gap-sm" style={{ scrollMarginTop: 80 }}>
@@ -98,19 +93,9 @@ export function PlanBillingPanel() {
       <div className="plan-summary">
         <div className="stack" style={{ gap: 4 }}>
           <span className="row gap-sm wrap">
-            <strong>{info.name}</strong> <PlanPill plan={plan} /> <span className="small muted">{plan === "free" ? "$0" : `${info.priceLabel} / month + tax`}</span>
+            <strong data-testid="plan-title">{summary.title}</strong> <PlanPill plan={plan} /> <span className="small muted">{summary.price}</span>
           </span>
-          <span className="small muted">
-            {plan === "free"
-              ? "Free includes the core practice app, 5 AI coach chats a day and your latest 10 journal entries."
-              : billing?.cancelAtPeriodEnd && renews
-                ? `Cancelled. You keep ${info.name} until ${renews}, then move to Free.`
-                : billing?.status === "past_due"
-                  ? "Your last payment didn't go through. Update your card in Manage billing to keep your plan."
-                  : renews
-                    ? `Renews on ${renews}. Cancel anytime.`
-                    : "Renews monthly. Cancel anytime."}
-          </span>
+          <span className="small muted">{summary.detail}</span>
         </div>
         <span className="row gap-sm wrap">
           {plan !== "elite" && purchasable ? (

@@ -18,7 +18,7 @@ export type PlanApi = {
   /** False in the App Store / Google Play builds (no buy buttons there). */
   purchasable: boolean;
   can: (feature: FeatureId) => boolean;
-  billing: { status?: string; renewsAt?: string; cancelAtPeriodEnd?: boolean; hasBilling?: boolean } | null;
+  billing: { status?: string; renewsAt?: string; cancelAtPeriodEnd?: boolean; hasBilling?: boolean; comp?: boolean } | null;
 };
 
 export function usePlan(): PlanApi {

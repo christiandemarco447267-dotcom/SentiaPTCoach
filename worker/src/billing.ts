@@ -28,7 +28,7 @@ import { authenticate, getUser, publicAccount, putUser, type UserRecord } from "
 import type { Env } from "./env";
 import { errorJson, json, readJson } from "./http";
 import { MemoryRateLimiter } from "./ratelimit";
-import { effectivePlan, PAID_STATUSES, type BillingRecord, type PlanId } from "./plans";
+import { effectivePlan, higherPlan, mergeCompBilling, PAID_STATUSES, type BillingRecord, type PlanId } from "./plans";
 import { reportServerIssue } from "./ops";
 import { sendRenewalReminder } from "./renewal";
 import { friendDiscountFor, handleReferralEvent, type StripeCall } from "./referrals";
@@ -193,9 +193,12 @@ async function userForEvent(kv: KVNamespace, uid: unknown, customerId: unknown):
   return null;
 }
 
-async function saveBilling(kv: KVNamespace, user: UserRecord, next: BillingRecord): Promise<boolean> {
+async function saveBilling(kv: KVNamespace, user: UserRecord, incoming: BillingRecord): Promise<boolean> {
   // Stripe doesn't promise event order: never let an older event overwrite a newer one.
-  if (user.billing && user.billing.updatedAt > next.updatedAt) return false;
+  if (user.billing && user.billing.updatedAt > incoming.updatedAt) return false;
+  // Complimentary access (plans.ts mergeCompBilling): Stripe can raise it or update the ids, never take it away.
+  const next = mergeCompBilling(user.billing, incoming);
+  if (next === user.billing) return false;
   user.billing = next;
   await putUser(kv, user);
   if (next.customerId) await kv.put(custKey(next.customerId), user.id);
@@ -442,7 +445,12 @@ export async function handleBillingRoute(args: RouteArgs): Promise<Response | nu
     const price = priceForPlan(env, plan);
     if (!price) return errorJson(400, "Pick Base or Elite.", cors);
     const current = effectivePlan(user.billing, now);
-    if (current !== "free" && user.billing?.customerId) {
+    if (user.billing?.comp && current !== "free" && higherPlan(current, plan as PlanId) === current) {
+      // Complimentary access already covers this plan: nothing to buy.
+      const compPlan = user.billing.compPlan ?? user.billing.plan;
+      return json({ error: `You have complimentary ${compPlan === "elite" ? "Elite" : "Base"}. There's nothing to pay for.`, comp: true }, 409, noStore);
+    }
+    if (current !== "free" && user.billing?.customerId && !user.billing?.comp) {
       // Already paying: plan changes and cancellations happen in the billing portal (prorated by Stripe).
       return json({ error: "You already have a plan. Change it in Manage billing.", usePortal: true }, 409, noStore);
     }

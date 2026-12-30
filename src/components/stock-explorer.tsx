@@ -202,6 +202,11 @@ function ExplorerItem({ row, onPick, compact }: { row: ExplorerRow; onPick?: (sy
             <Link href={`/app/trade?symbol=${encodeURIComponent(row.symbol)}`} className="btn btn-sm" aria-label={`Trade ${row.symbol}`}>
               Trade
             </Link>
+            {row.kind === "stock" ? (
+              <Link href={`/app/trade?symbol=${encodeURIComponent(row.symbol)}&compare=1`} className="btn btn-sm" aria-label={`Compare ${row.symbol} with peers`}>
+                Compare
+              </Link>
+            ) : null}
           </>
         )}
       </div>

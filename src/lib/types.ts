@@ -368,6 +368,15 @@ function buildSchemas() {
       .optional(),
     /** Dec 29, 2026: Discipline Score goal (50–100; none = off). Optional, no version bump. */
     scoreGoal: z.number().int().min(50).max(100).optional(),
+    /** Dec 29, 2026: Compare Coach "Quiz me" streak (optional, no version bump). */
+    compareQuiz: z
+      .object({
+        streak: z.number().int().min(0).max(100_000),
+        best: z.number().int().min(0).max(100_000),
+        answered: z.number().int().min(0).max(100_000),
+        correct: z.number().int().min(0).max(100_000),
+      })
+      .optional(),
   });
 
   // ---- v5: weekly report cards, badges and "hold through a dip" tracking ----------

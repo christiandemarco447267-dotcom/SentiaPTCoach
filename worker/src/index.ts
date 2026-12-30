@@ -12,6 +12,7 @@
 //   /billing/*            Stripe Checkout, Customer Portal and webhook — see billing.ts
 //   GET  /search?q=       ticker autocomplete (Finnhub symbol search; needs FINNHUB_API_KEY)
 //   GET  /fundamentals, /peers, /universe, /sectors  company data, peers, curated list, sector-fund returns (fundamentals.ts)
+//   POST /compare/coach   Compare Coach: AI explanation of a company comparison (counts as an AI coach question)
 //   POST /support/chat    Help chat fallback: short answers grounded in the support FAQ (needs an AI key)
 //   POST /push/subscribe  optional background price alerts: save a Web Push subscription + active alerts
 //   POST /push/unsubscribe
@@ -55,6 +56,7 @@ import { handleDayRangeRoute } from "./day-range";
 import { deleteReminder, isSlot, runReminderPass, saveReminder } from "./checkin-reminder";
 import { handleUptimeRoute, runUptime, UPTIME_CRON } from "./uptime";
 import { getPeers, getRows, getSectors, getUniverse, newBudget, parseCompareSymbols, FUND_SOURCE, nyDate } from "./fundamentals";
+import { callCompareCoach, COMPARE_DISCLAIMER, validateCompareCoach } from "./compare-coach";
 
 const quoteLimiter = new MemoryRateLimiter(60, 60_000);
 const eventLimiter = new MemoryRateLimiter(30, 60_000);
@@ -302,6 +304,30 @@ export async function handle(request: Request, env: Env, ctx: Ctx, f: typeof fet
         return json({ ...u, source: FUND_SOURCE, asOf: nyDate(now) }, 200, headers);
       }
       return json(await getSectors(env, f, now), 200, headers);
+    }
+
+    if (path === "/compare/coach" && request.method === "POST") {
+      const who = await coachIdentity(request, env, now);
+      const burst = who.plan === "elite" ? eliteCoachBurst : coachBurst;
+      if (!burst.check(who.uid ?? ip, now).ok) return errorJson(429, "Slow down a little — try again in a minute.", cors);
+      if (!env.FINNHUB_API_KEY) return errorJson(503, "Company data needs a market-data key on the server.", cors);
+      const parsed = validateCompareCoach(await readJson(request, 2000));
+      if (!parsed.ok) return errorJson(400, parsed.error, cors);
+      const data = await getRows(parsed.symbols, true, env, f, now);
+      if (data.rows.length < 2) return errorJson(502, "Not enough company data to compare right now.", cors);
+      let quota: CoachQuota | null = null;
+      if (resolveProvider(env) && env.SENTIA_KV) {
+        quota = await takeCoachQuestion(env, env.SENTIA_KV, ip, who.uid, who.plan, now);
+        if (!quota.ok) {
+          return json({ error: quota.error, limitReached: true, plan: quota.plan, limit: quota.limit, upgrade: quota.upgrade === true }, 429, cors);
+        }
+      }
+      const out = await callCompareCoach(env, data.rows, f);
+      return json(
+        { answer: out.answer, ai: out.ai, disclaimer: COMPARE_DISCLAIMER, rows: data.rows, errors: data.errors, ...(quota ? { used: quota.used, limit: quota.limit } : {}) },
+        200,
+        { ...cors, "Cache-Control": "no-store" },
+      );
     }
 
     if (path === "/coach" && request.method === "POST") {

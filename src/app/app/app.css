@@ -2148,6 +2148,54 @@ html[data-theme="light"] .basket-dock strong {
   float: right;
   font-variant-numeric: tabular-nums;
 }
+.cmp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.cmp-table th,
+.cmp-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+}
+.cmp-table th[scope="row"],
+.cmp-table thead th:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+.cmp-lead {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+.cmp-asof {
+  display: block;
+  font-weight: 400;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+.cmp-answer {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.cmp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cmp-quiz-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 @media (max-width: 640px) {
   .mx-bar-row {
     grid-template-columns: minmax(96px, 1fr) 1.4fr 58px;

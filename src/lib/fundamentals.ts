@@ -8,6 +8,7 @@ import { apiConfigured, apiUrl } from "./api-config";
 import { MINUS } from "./format";
 import { sectorOf, type Sector } from "./sectors";
 import { UNIVERSE, type UniverseEntry, type UniverseKind } from "./universe";
+import { aliasSymbols, normalizeQuery } from "./symbol-aliases";
 
 export const DATA_SOURCE = "Finnhub";
 export const DASH = "—";
@@ -185,6 +186,9 @@ export function filterExplorer(rows: readonly ExplorerRow[], f: ExplorerFilter):
     .split(/\s+/)
     .map((w) => w.replace(/[^a-z0-9&.+-]/g, ""))
     .filter((w) => w.length >= 2);
+  // Dec 29, 2026: common names too ("google" → GOOGL, "facebook" → META, "coca cola" → Coca-Cola).
+  const alias = new Set(aliasSymbols(f.q ?? ""));
+  const nq = normalizeQuery(f.q ?? "");
   return rows.filter((r) => {
     if (f.kind && r.kind !== f.kind) return false;
     if (f.sector && r.sector !== f.sector) return false;
@@ -194,7 +198,8 @@ export function filterExplorer(rows: readonly ExplorerRow[], f: ExplorerFilter):
     if (words.length) {
       const hay = `${r.symbol} ${r.name} ${r.sells} ${r.industry ?? ""} ${r.sector}`.toLowerCase();
       // Every word must match (plural-tolerant: "chips" finds "chip", "drinks" finds "drink").
-      if (!words.every((w) => hay.includes(w) || (w.endsWith("s") && hay.includes(w.slice(0, -1))))) return false;
+      const wordsMatch = words.every((w) => hay.includes(w) || (w.endsWith("s") && hay.includes(w.slice(0, -1))));
+      if (!wordsMatch && !alias.has(r.symbol) && !(nq.length >= 3 && normalizeQuery(r.name).includes(nq))) return false;
     }
     return true;
   });

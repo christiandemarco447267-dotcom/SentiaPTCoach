@@ -5,8 +5,10 @@
 import { apiConfigured, apiUrl } from "./api-config";
 import { DEMO_UNIVERSE, KNOWN_NAMES } from "./market";
 import { isValidSymbol, normalizeSymbol } from "./validation";
+import { aliasSymbols, normalizeQuery, tickerForm } from "./symbol-aliases";
 
-export type SymbolEntry = { symbol: string; name: string };
+/** `tag`: a short listing note shown next to the name ("ADR", "ETF"), when known. */
+export type SymbolEntry = { symbol: string; name: string; tag?: string };
 
 /** Popular tickers (names only; they don't change demo pricing or the Markets list). */
 const POPULAR: Record<string, string> = {
@@ -99,45 +101,103 @@ const POPULAR: Record<string, string> = {
   COIN: "Coinbase Global, Inc.",
   SPOT: "Spotify Technology S.A.",
   SQ: "Block, Inc.",
+  // Dec 29, 2026: more names people search for, incl. US-listed ADRs (foreign companies traded in New York).
+  BP: "BP p.l.c.",
+  SHEL: "Shell plc",
+  XOM: "Exxon Mobil Corporation",
+  CVX: "Chevron Corporation",
+  TGT: "Target Corporation",
+  AXP: "American Express Company",
+  TMUS: "T-Mobile US, Inc.",
+  MRNA: "Moderna, Inc.",
+  SNAP: "Snap Inc.",
+  RDDT: "Reddit, Inc.",
+  PINS: "Pinterest, Inc.",
+  HOOD: "Robinhood Markets, Inc.",
+  TM: "Toyota Motor Corporation",
+  SONY: "Sony Group Corporation",
+  BABA: "Alibaba Group Holding Limited",
+  NVO: "Novo Nordisk A/S",
+  ASML: "ASML Holding N.V.",
+  WST: "West Pharmaceutical Services, Inc.",
+  GOOG: "Alphabet Inc. (Class C)",
+  "BRK.B": "Berkshire Hathaway Inc. (Class B)",
+  KO: "The Coca-Cola Company",
+  JPM: "JPMorgan Chase & Co.",
+  BAC: "Bank of America Corporation",
 };
+
+/** US-listed ADRs in the directory (shown with an "ADR" tag). */
+const ADRS = new Set(["BP", "SHEL", "TM", "SONY", "BABA", "NVO", "ASML", "TSM", "SPOT"]);
 
 function buildDirectory(): SymbolEntry[] {
   const map = new Map<string, string>();
   for (const e of DEMO_UNIVERSE) map.set(e.symbol, e.name);
   for (const [s, n] of Object.entries(KNOWN_NAMES)) if (!map.has(s)) map.set(s, n);
   for (const [s, n] of Object.entries(POPULAR)) if (!map.has(s)) map.set(s, n);
-  return [...map].map(([symbol, name]) => ({ symbol, name }));
+  return [...map].map(([symbol, name]) => (ADRS.has(symbol) ? { symbol, name, tag: "ADR" } : { symbol, name }));
 }
 
 export const SYMBOL_DIRECTORY: SymbolEntry[] = buildDirectory();
 
-function scoreEntry(e: SymbolEntry, q: string): number {
+const normCache = new Map<string, string>();
+function normName(name: string): string {
+  let v = normCache.get(name);
+  if (v === undefined) {
+    v = normalizeQuery(name);
+    if (normCache.size > 5000) normCache.clear();
+    normCache.set(name, v);
+  }
+  return v;
+}
+
+/**
+ * How well an entry matches (0 = not at all). Order: exact ticker > common name (alias) > ticker prefix >
+ * name prefix > a word of the name > name contains. Case- and punctuation-insensitive ("coca cola" finds
+ * "The Coca-Cola Company", "brk b" finds BRK.B).
+ */
+export function scoreEntry(e: SymbolEntry, raw: string, aliases: readonly string[] = aliasSymbols(raw)): number {
   const sym = e.symbol.toUpperCase();
-  const name = e.name.toUpperCase();
-  if (sym === q) return 100;
-  if (sym.startsWith(q)) return 80 - Math.min(20, sym.length - q.length);
-  if (name.startsWith(q)) return 60;
-  if (name.split(/[\s.,&'-]+/).some((w) => w.startsWith(q))) return 50;
-  if (q.length >= 3 && name.includes(q)) return 30;
+  const t = tickerForm(raw);
+  const n = normalizeQuery(raw);
+  if (t && sym === t) return 100;
+  const ai = aliases.indexOf(sym);
+  if (ai >= 0) return 95 - ai;
+  const tickerish = /^[A-Z][A-Z0-9.]{0,6}$/.test(t);
+  if (tickerish && t.length <= 5 && sym.startsWith(t)) return 80 - Math.min(20, sym.length - t.length);
+  if (!n) return 0;
+  const name = normName(e.name);
+  if (name.startsWith(n)) return 60;
+  const compact = n.replace(/ /g, "");
+  if (compact.length >= 3 && name.replace(/ /g, "").startsWith(compact)) return 58;
+  if (name.split(" ").some((w) => w.startsWith(n)) || name.includes(` ${n}`)) return 50;
+  if (n.length >= 3 && (name.includes(n) || name.replace(/ /g, "").includes(compact))) return 30;
   return 0;
 }
 
 /**
- * Rank matches for a query: exact ticker, ticker prefix, company-name prefix,
- * name word prefix, then name contains. `extra` (held/watched symbols, remote
- * results) is merged in, deduplicated by ticker.
+ * Rank matches for a query (see scoreEntry). `extra` (held/watched symbols, remote results) is merged in,
+ * deduplicated by ticker; an alias ticker missing from every list is still offered with its ticker as name.
  */
 export function searchSymbols(query: string, limit = 8, extra: SymbolEntry[] = []): SymbolEntry[] {
-  const q = query.trim().toUpperCase();
+  const q = query.trim();
   if (!q) return [];
+  const aliases = aliasSymbols(q);
   const seen = new Map<string, SymbolEntry>();
   for (const e of [...SYMBOL_DIRECTORY, ...extra]) {
     const sym = normalizeSymbol(e.symbol);
-    if (!isValidSymbol(sym) || seen.has(sym)) continue;
-    seen.set(sym, { symbol: sym, name: e.name || sym });
+    if (!isValidSymbol(sym)) continue;
+    const prev = seen.get(sym);
+    // Keep the first name, but a later entry may add a listing tag.
+    if (prev) {
+      if (!prev.tag && e.tag) seen.set(sym, { ...prev, tag: e.tag });
+      continue;
+    }
+    seen.set(sym, { symbol: sym, name: e.name || sym, ...(e.tag ? { tag: e.tag } : {}) });
   }
+  for (const a of aliases) if (!seen.has(a) && isValidSymbol(a)) seen.set(a, { symbol: a, name: a });
   return [...seen.values()]
-    .map((e) => ({ e, s: scoreEntry(e, q) }))
+    .map((e) => ({ e, s: scoreEntry(e, q, aliases) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s || a.e.symbol.length - b.e.symbol.length || a.e.symbol.localeCompare(b.e.symbol))
     .slice(0, limit)
@@ -154,7 +214,8 @@ export function parseSearchResponse(body: unknown): SymbolEntry[] {
     if (!r || typeof r !== "object") continue;
     const sym = typeof (r as { symbol?: unknown }).symbol === "string" ? normalizeSymbol((r as { symbol: string }).symbol) : "";
     const name = typeof (r as { name?: unknown }).name === "string" ? (r as { name: string }).name.slice(0, 80) : sym;
-    if (isValidSymbol(sym)) out.push({ symbol: sym, name: name || sym });
+    const tag = typeof (r as { tag?: unknown }).tag === "string" ? (r as { tag: string }).tag.slice(0, 12) : "";
+    if (isValidSymbol(sym)) out.push({ symbol: sym, name: name || sym, ...(tag ? { tag } : {}) });
   }
   return out;
 }
@@ -191,12 +252,18 @@ export function resetRemoteSearchState() {
   remoteSupport = null;
 }
 
+/** Answers already fetched this session (typing back over a query doesn't ask again). */
+const remoteCache = new Map<string, SymbolEntry[]>();
+
 /** Ask the Sentia API's /search (when configured). Never throws: returns [] on any problem. */
 export async function searchRemoteSymbols(query: string, signal?: AbortSignal): Promise<SymbolEntry[]> {
   const q = query.trim();
+  const cached = remoteCache.get(q.toLowerCase());
+  if (cached) return cached;
   if (!apiConfigured() || remoteUnavailable || q.length < 2 || q.length > 30) return [];
   // Only letters, digits, spaces and . & ' - reach the API ("1234$" would just get a 400).
   if (!/^[A-Za-z0-9 .&'-]+$/.test(q)) return [];
+  if (signal?.aborted) return [];
   try {
     if (!(await remoteSearchSupported())) return [];
     if (signal?.aborted) return [];
@@ -206,7 +273,12 @@ export async function searchRemoteSymbols(query: string, signal?: AbortSignal): 
       return [];
     }
     if (!res.ok) return [];
-    return parseSearchResponse(await res.json());
+    const items = parseSearchResponse(await res.json());
+    if (items.length) {
+      if (remoteCache.size > 200) remoteCache.clear();
+      remoteCache.set(q.toLowerCase(), items);
+    }
+    return items;
   } catch {
     return [];
   }

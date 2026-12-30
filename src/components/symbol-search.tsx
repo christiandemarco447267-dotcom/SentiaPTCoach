@@ -31,7 +31,7 @@ export function SymbolSearch({ id, value, onChange, onPick, placeholder = "e.g. 
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [remote, setRemote] = useState<{ q: string; items: SymbolEntry[] }>({ q: "", items: [] });
+  const [remote, setRemote] = useState<{ q: string; items: SymbolEntry[]; done: boolean }>({ q: "", items: [], done: false });
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const mine = useMemo<SymbolEntry[]>(() => {
@@ -52,9 +52,9 @@ export function SymbolSearch({ id, value, onChange, onPick, placeholder = "e.g. 
     const controller = new AbortController();
     const t = setTimeout(() => {
       void searchRemoteSymbols(query, controller.signal).then((items) => {
-        if (!controller.signal.aborted) setRemote({ q: query, items });
+        if (!controller.signal.aborted) setRemote({ q: query, items, done: true });
       });
-    }, 250);
+    }, 200);
     return () => {
       clearTimeout(t);
       controller.abort();
@@ -71,6 +71,9 @@ export function SymbolSearch({ id, value, onChange, onPick, placeholder = "e.g. 
   }, [open]);
 
   const showList = open && results.length > 0 && !(results.length === 1 && results[0]?.symbol === query.toUpperCase());
+  // Dec 29, 2026: say so when nothing matches (after the server had its say, or offline right away).
+  const searched = remote.q === query && remote.done;
+  const noMatch = open && query.length >= 2 && results.length === 0 && (searched || (typeof navigator !== "undefined" && navigator.onLine === false));
 
   const pick = (entry: SymbolEntry) => {
     onChange(entry.symbol);
@@ -140,11 +143,19 @@ export function SymbolSearch({ id, value, onChange, onPick, placeholder = "e.g. 
                 onMouseEnter={() => setActive(i)}
               >
                 <span className="combo-sym">{r.symbol}</span>
-                <span className="combo-name">{r.name}</span>
+                <span className="combo-name" title={r.name}>
+                  {r.name}
+                </span>
+                {r.tag ? <span className="combo-tag">{r.tag}</span> : null}
               </li>
             ))
           : null}
       </ul>
+      {noMatch ? (
+        <div className="combo-empty small" role="status" data-testid="combo-empty">
+          No match — try the ticker (e.g. BP, KO, GOOGL).
+        </div>
+      ) : null}
     </div>
   );
 }

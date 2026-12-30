@@ -64,7 +64,7 @@ export async function sendEmail(env: Env, email: OutgoingEmail, f: typeof fetch 
 
 const PURPLE = "#7c3aed";
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 }
 

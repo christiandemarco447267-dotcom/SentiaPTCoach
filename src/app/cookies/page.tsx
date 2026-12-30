@@ -25,6 +25,8 @@ const STORAGE_ROWS: StorageRow[] = [
   { name: "sentia.guest", where: "Local storage", category: "Essential", purpose: "Remembers that you chose to use Sentia without an account", kept: "Until you sign in or delete it" },
   { name: "sentia.coach.history.v1:<scope>", where: "Local storage", category: "Functional", purpose: "Your Ask Sentia conversation (one per device or account)", kept: "Until you clear the chat" },
   { name: "sentia.passkey-device.<account>", where: "Local storage", category: "Functional", purpose: "Which passkey belongs to this device, for Face ID / Touch ID sign-in", kept: "Until you remove the passkey" },
+  { name: "sentia.device-id", where: "Local storage", category: "Essential", purpose: "A random ID for this browser, so Sentia can tell your devices apart for signed-in devices, sign-in alerts and trusted devices (the server keeps only a hash)", kept: "Until you clear site data" },
+  { name: "sentia.passkey-snooze", where: "Local storage", category: "Functional", purpose: "Remembers “Not now” on the add-a-passkey prompt for 30 days", kept: "30 days per account" },
   { name: "sentia.passkey-offered", where: "Local storage", category: "Functional", purpose: "Remembers we already offered to set up Face ID / Touch ID", kept: "Until you delete it" },
   { name: "sentia.theme", where: "Local storage", category: "Preference", purpose: "Light or dark theme", kept: "Until you change it" },
   { name: "sentia.analytics.v1", where: "Local storage", category: "Preference", purpose: "Your choice about anonymous usage counts (off unless you opt in)", kept: "Until you change it" },

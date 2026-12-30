@@ -16,7 +16,7 @@ import { DEFAULT_SITE_URL } from "./mailer";
 import type { Env } from "./env";
 import { trimTrailingSlashes } from "./text";
 
-export type ChallengePurpose = "verify" | "reset";
+export type ChallengePurpose = "verify" | "reset" | "signin";
 
 export const CHALLENGE_TTL_S = 30 * 60;
 export const MAX_CODE_ATTEMPTS = 5;
@@ -57,15 +57,16 @@ export function validLinkToken(raw: unknown): raw is string {
 }
 
 /** Create (or replace) the challenge for this account. Any earlier code or link stops working. */
-export async function issueChallenge(kv: KVNamespace, purpose: ChallengePurpose, uid: string, now: number): Promise<{ code: string; token: string }> {
+export async function issueChallenge(kv: KVNamespace, purpose: ChallengePurpose, uid: string, now: number, ttlS: number = CHALLENGE_TTL_S): Promise<{ code: string; token: string }> {
   const previous = await readChallenge(kv, purpose, uid);
   if (previous) await kv.delete(`acct:ctok:${purpose}:${previous.tokenHash}`);
   const code = randomCode();
   const token = randomToken(32);
   const salt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
-  const challenge: Challenge = { salt, codeHash: await saltedHash(salt, code), tokenHash: await sha256Hex(token), exp: now + CHALLENGE_TTL_S * 1000, attempts: 0 };
-  await kv.put(chalKey(purpose, uid), JSON.stringify(challenge), { expirationTtl: CHALLENGE_TTL_S });
-  await kv.put(await tokKey(purpose, token), uid, { expirationTtl: CHALLENGE_TTL_S });
+  const challenge: Challenge = { salt, codeHash: await saltedHash(salt, code), tokenHash: await sha256Hex(token), exp: now + ttlS * 1000, attempts: 0 };
+  await kv.put(chalKey(purpose, uid), JSON.stringify(challenge), { expirationTtl: ttlS });
+  // Sign-in codes (2-step) have no link: the code is the second step, typed on the signing-in device.
+  if (purpose !== "signin") await kv.put(await tokKey(purpose, token), uid, { expirationTtl: ttlS });
   return { code, token };
 }
 
@@ -148,7 +149,7 @@ function fromHex(hex: string): Uint8Array {
 export type SendLimit = { ok: true } | { ok: false; retryAfter: number; daily: boolean };
 
 /** May we send another email of this kind to this address now? (1 per 60 s, 5 per rolling 24 h.) Records the send when ok. */
-export async function takeSendSlot(kv: KVNamespace, purpose: ChallengePurpose, email: string, now: number): Promise<SendLimit> {
+export async function takeSendSlot(kv: KVNamespace, purpose: ChallengePurpose, email: string, now: number, maxPerDay: number = MAX_SENDS_PER_DAY): Promise<SendLimit> {
   const key = await limitKey(purpose, email);
   let rec: MailLimit | null = null;
   try {
@@ -160,7 +161,7 @@ export async function takeSendSlot(kv: KVNamespace, purpose: ChallengePurpose, e
   if (!rec || now - rec.windowStart >= DAY_MS) rec = { last: 0, windowStart: now, count: 0 };
   const sinceLast = now - rec.last;
   if (rec.last && sinceLast < RESEND_INTERVAL_S * 1000) return { ok: false, retryAfter: Math.ceil((RESEND_INTERVAL_S * 1000 - sinceLast) / 1000), daily: false };
-  if (rec.count >= MAX_SENDS_PER_DAY) return { ok: false, retryAfter: Math.ceil((rec.windowStart + DAY_MS - now) / 1000), daily: true };
+  if (rec.count >= maxPerDay) return { ok: false, retryAfter: Math.ceil((rec.windowStart + DAY_MS - now) / 1000), daily: true };
   rec.last = now;
   rec.count += 1;
   const ttl = Math.max(60, Math.ceil((rec.windowStart + DAY_MS - now) / 1000));

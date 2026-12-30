@@ -64,6 +64,10 @@ export const LIMITS = {
   passwordMin: 8,
   passwordMax: 128,
   accountNameMax: 60,
+  /** Passkey names (Settings → Security rename). */
+  passkeyNameMax: 40,
+  /** Recovery code as typed (8 characters + one dash). */
+  recoveryCodeMax: 9,
   /** The custom starting-size box ("$1,000,000.00"). */
   accountSizeInputMax: 14,
   // ---- numbers ----

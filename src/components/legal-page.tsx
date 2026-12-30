@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { assetPath } from "@/lib/asset";
 import { SiteFooter } from "./site-footer";
+import { LandingHeader } from "./landing-header";
+import { ACCOUNTS_ENABLED } from "@/lib/account-provider";
 
 /** Layout for static public pages (terms, privacy, subscriptions, disclaimer, acceptable use, cookies, accessibility), styled like the landing page. */
 export function LegalPage({
@@ -23,24 +25,7 @@ export function LegalPage({
     <main className="landing">
       <div className="hero-grid-bg" style={{ backgroundImage: `url(${assetPath("/hero-grid.svg")})` }} />
       <div className="container" style={{ position: "relative" }}>
-        <header className="row between" style={{ padding: "24px 0" }}>
-          <Link href="/" className="brand">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={assetPath("/brand-mark.webp")} alt="" className="brand-mark" width={36} height={36} decoding="async" />
-            Sentia
-          </Link>
-          <nav className="row gap-sm" aria-label="Site">
-            <Link href="/faq" className="btn btn-sm btn-quiet">
-              FAQ
-            </Link>
-            <Link href="/about" className="btn btn-sm btn-quiet">
-              About
-            </Link>
-            <Link href="/app" className="btn btn-sm">
-              Open app <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-          </nav>
-        </header>
+        <LandingHeader accounts={ACCOUNTS_ENABLED} />
 
         <article className="legal stack gap-lg animate-in">
           <div className="stack gap-sm">

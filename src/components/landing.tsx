@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Award, BellRing, ClipboardCheck, Compass, LineChart, Lock, MessageCircle, NotebookPen, Palette, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Award, BellRing, ClipboardCheck, Compass, LineChart, Lock, MessageCircle, Newspaper, NotebookPen, Palette, Scale, ShieldCheck, Sparkles } from "lucide-react";
 import { assetPath } from "@/lib/asset";
 import { SiteFooter } from "./site-footer";
 import { LandingHeader } from "./landing-header";
@@ -39,6 +39,8 @@ const INSIDE = [
   { id: "challenges", icon: Award, title: "Challenges & badges", body: "Small goals that build habits, like planning every trade or holding through a dip." },
   { id: "report-card", icon: ClipboardCheck, title: "Weekly report card", body: "A letter grade each Monday: your return vs. the S&P 500, best and worst trade, and one tip." },
   { id: "coach", icon: MessageCircle, title: "Ask Sentia, your AI coach", body: "Ask about your own portfolio in plain English: concentration, cash, biases, winners." },
+  { id: "compare", icon: Scale, title: "Compare Coach", body: "Put two or three stocks side by side. The coach explains the numbers in plain English, then quizzes you." },
+  { id: "news", icon: Newspaper, title: "Your stocks in the news", body: "Headlines for what you own, plus a quick check before a trade: is this your plan, or the news?" },
   { id: "alerts", icon: BellRing, title: "Watchlist & price alerts", body: "Star tickers, set a price, and get a heads-up when a stock gets there." },
   { id: "themes", icon: Palette, title: "Light, dark or system", body: "A calm glass look in dark or light. It can follow your device automatically." },
 ] as const;

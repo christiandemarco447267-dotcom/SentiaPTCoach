@@ -165,9 +165,12 @@ export function PromoVideo() {
           if (!v) continue;
           if (e.isIntersecting && e.intersectionRatio >= 0.5) {
             inView.current = true;
+            // Lets the floating Help button step aside so it never covers the video's controls.
+            document.documentElement.dataset.promoInView = "1";
             tryAutoplay();
           } else if (!e.isIntersecting || e.intersectionRatio < 0.25) {
             inView.current = false;
+            delete document.documentElement.dataset.promoInView;
             if (!v.paused) {
               pausingForScroll.current = true;
               v.pause();
@@ -178,7 +181,10 @@ export function PromoVideo() {
       { threshold: [0, 0.25, 0.5, 0.75] },
     );
     io.observe(el);
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      delete document.documentElement.dataset.promoInView;
+    };
   }, [orientation, tryAutoplay]);
 
   // Called straight from the tap: everything up to play() runs synchronously inside the gesture.

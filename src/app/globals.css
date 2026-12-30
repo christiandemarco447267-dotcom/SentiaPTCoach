@@ -286,6 +286,11 @@ button {
   font-size: clamp(2.4rem, 5vw, 3.6rem);
   line-height: 1.05;
 }
+/* Even line lengths on big headings: no single word left alone on the last line. */
+.display-xl,
+.display-lg {
+  text-wrap: balance;
+}
 .value-xl {
   font-size: clamp(1.8rem, 4vw, 2.6rem);
   font-weight: 600;

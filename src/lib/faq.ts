@@ -12,7 +12,7 @@ export type FaqSection = { id: string; title: string; items: FaqEntry[] };
 /** Where people write to us. support@ is an alias that reaches the same inbox. */
 export const FAQ_CONTACT_EMAIL = "christian@sentiacoach.com";
 export const FAQ_ALIAS_EMAIL = "support@sentiacoach.com";
-export const FAQ_UPDATED = "December 29, 2026";
+export const FAQ_UPDATED = "December 30, 2026";
 /** Longest search the FAQ box takes. */
 export const FAQ_QUERY_MAX = 120;
 
@@ -255,7 +255,17 @@ export const FAQ_SECTIONS: FaqSection[] = [
       {
         id: "sign-in-options",
         q: "How can I sign in?",
-        a: "With your email and a password. On the website, Continue with Google or Continue with Apple also work when those buttons are shown. After you sign in, you can turn on Face ID, Touch ID or your device's fingerprint or Windows Hello in Settings → Account (it uses a passkey, so your face or fingerprint never leaves your device). Forgot your password? Tap Forgot password on the sign-in screen.",
+        a: "With your email and a password. On the website, Continue with Google or Continue with Apple also work when those buttons are shown. After you sign in, Sentia offers to add a passkey so next time you can use Face ID, Touch ID, a fingerprint or Windows Hello (your face or fingerprint never leaves your device). “Not now” asks again in 30 days on that device. Manage passkeys, 2-step sign-in and signed-in devices in Settings → Security. Forgot your password? Tap Forgot password on the sign-in screen.",
+      },
+      {
+        id: "two-step",
+        q: "How do I turn on 2-step sign-in, and what are recovery codes?",
+        a: "In Settings → Security, turn on 2-step sign-in and confirm your password. After that, signing in with your password also needs a 6-digit code we email you (it expires in 10 minutes; 5 tries). Tick “Trust this device for 30 days” to skip the code on that browser. Passkey sign-ins skip the code, because a passkey already checks two things (your device plus your face, fingerprint or PIN). You also get 10 one-time recovery codes, shown once: save them somewhere safe and use one if the email doesn't arrive. Making new codes or turning 2-step off needs your password.",
+      },
+      {
+        id: "sign-in-alerts",
+        q: "What is the “New sign-in to Sentia” email? How do I see or sign out my devices?",
+        a: "When your account signs in on a device or browser it hasn't used before, we email you the device type (like “Safari on iPhone”), an approximate place from the network (city and country only, and often off with VPNs or mobile data) and the time. If it was you, there's nothing to do. If not, tap “Wasn't you? Secure your account”: it signs you out everywhere and emails you a link to choose a new password. Settings → Security lists your signed-in devices with Sign out for each, plus “Sign out everywhere else”, and has the switch to turn these emails off (on by default).",
       },
       {
         id: "no-code",

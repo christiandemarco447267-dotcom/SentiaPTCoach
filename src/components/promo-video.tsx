@@ -8,7 +8,13 @@
 // - A Mute toggle (aria-pressed) whenever it plays; the visitor's own choice is remembered.
 // - Pressing Play starts it with sound. Pauses when scrolled out of view.
 // - prefers-reduced-motion: no autoplay, poster + Play.
-// - preload="none" and a fixed aspect-ratio box: nothing downloads or shifts before it's needed.
+// - Dec 30 hotfix (did not play on a real iPhone): the <video> has its <source>s in the HTML from the start
+//   (preload="metadata", poster), so it is always playable, even before React or with JS off (native
+//   controls then). Pressing Play / tapping anywhere on the cover calls play() synchronously inside the tap
+//   (iOS Safari only allows sound when play() runs in the gesture itself). If play() is refused for any
+//   reason, the cover goes away and the browser's own controls show, so there is never a dead poster.
+//   Autoplay on scroll is only an extra; when even muted autoplay is off (Low Power Mode) the big Play stays.
+// - A fixed aspect-ratio box: nothing shifts while it loads.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Play, Volume2, VolumeX } from "lucide-react";
 import { assetPath } from "@/lib/asset";
@@ -39,10 +45,8 @@ export function PromoVideo() {
   const [muted, setMuted] = useState(false);
   const [blockedMuted, setBlockedMuted] = useState(false); // muted only because the browser blocked sound
   const [failed, setFailed] = useState(false);
-  // The video gets its source only when it first comes near the screen (or Play is pressed), so the
-  // page never touches the media pipeline for visitors who don't scroll that far.
-  const [armed, setArmed] = useState(false);
-  const pendingPlay = useRef<"auto" | "press" | null>(null);
+  // play() was refused or the file failed: hand over to the browser's own controls.
+  const [nativeControls, setNativeControls] = useState(false);
 
   // Mutable state the event handlers share (no re-render needed).
   const lastMuted = useRef(false); // what we last set, to tell our own changes from the native controls'
@@ -141,14 +145,14 @@ export function PromoVideo() {
   const firstSource = useRef(true);
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !orientation || !armed) return;
+    if (!v || !orientation) return;
     if (firstSource.current) {
       firstSource.current = false;
       return;
     }
     resume.current = { time: v.currentTime, play: !v.paused };
     v.load();
-  }, [orientation, armed]);
+  }, [orientation]);
 
   // Play in view, pause out of view.
   useEffect(() => {
@@ -161,10 +165,7 @@ export function PromoVideo() {
           if (!v) continue;
           if (e.isIntersecting && e.intersectionRatio >= 0.5) {
             inView.current = true;
-            if (!v.getAttribute("src")) {
-              pendingPlay.current = pendingPlay.current ?? "auto";
-              setArmed(true);
-            } else tryAutoplay();
+            tryAutoplay();
           } else if (!e.isIntersecting || e.intersectionRatio < 0.25) {
             inView.current = false;
             if (!v.paused) {
@@ -180,30 +181,34 @@ export function PromoVideo() {
     return () => io.disconnect();
   }, [orientation, tryAutoplay]);
 
-  // Source just attached: carry out the play that was waiting for it.
-  useEffect(() => {
-    if (!armed) return;
-    const why = pendingPlay.current;
-    pendingPlay.current = null;
-    if (why === "auto") tryAutoplay();
-    else if (why === "press") videoRef.current?.play().catch(() => {});
-  }, [armed, tryAutoplay]);
-
+  // Called straight from the tap: everything up to play() runs synchronously inside the gesture.
   const onPlayPressed = () => {
     const v = videoRef.current;
     if (!v) return;
     userPaused.current = false;
     clearBlocked();
-    setMutedTo(prefMuted.current); // a press is a gesture: sound on unless they chose Mute
+    const wantMuted = prefMuted.current; // a press is a gesture: sound on unless they chose Mute
+    v.muted = wantMuted;
+    lastMuted.current = wantMuted;
+    if (failed || v.error || v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) v.load();
+    let p: Promise<void> | undefined;
+    try {
+      p = v.play();
+    } catch {
+      p = undefined;
+    }
+    setMuted(wantMuted);
     setFailed(false);
-    if (!v.getAttribute("src")) {
-      // First press before the source was attached: attach it, then play (still inside the press's
-      // user activation, which lasts a few seconds).
-      pendingPlay.current = "press";
-      setArmed(true);
+    const giveUp = () => {
+      // Never leave a dead poster: show the browser's own controls (iOS's play button works there).
+      setNativeControls(true);
+      setStarted(true);
+    };
+    if (!p) {
+      if (v.paused) giveUp();
       return;
     }
-    v.play().catch(() => {});
+    p.catch(giveUp);
   };
 
   const onToggleMute = (e: MouseEvent) => {
@@ -223,8 +228,11 @@ export function PromoVideo() {
     unmuteFromGesture();
   };
 
-  const src = orientation && armed ? assetPath(PROMO[orientation].src) : undefined;
-  const poster = orientation && armed ? assetPath(PROMO[orientation].poster) : undefined;
+  // Before the client knows the orientation (server HTML, JS off), the wide poster; the <source> media
+  // query still picks the right cut.
+  const poster = assetPath(PROMO[orientation ?? "wide"].poster);
+  const hydrated = orientation !== null; // server HTML keeps native controls (works with JS off)
+  const showControls = !hydrated || nativeControls || (started && !blockedMuted);
 
   return (
     <div className="promo-video">
@@ -232,12 +240,11 @@ export function PromoVideo() {
         <video
           ref={videoRef}
           className="promo-media"
-          src={src}
           poster={poster}
-          preload="none"
+          preload="metadata"
           playsInline
           muted={muted}
-          controls={started && !blockedMuted}
+          controls={showControls}
           aria-label="Sentia promo video: a 90-second tour of the app, with voice-over and captions"
           onPlaying={() => {
             setStarted(true);
@@ -270,13 +277,28 @@ export function PromoVideo() {
             e.currentTarget.currentTime = r.time;
             if (r.play) e.currentTarget.play().catch(() => {});
           }}
-          onError={() => setFailed(true)}
         >
+          <source src={assetPath(PROMO.vertical.src)} type="video/mp4" media={VERTICAL_QUERY} />
+          <source
+            src={assetPath(PROMO.wide.src)}
+            type="video/mp4"
+            onError={() => {
+              // The last source failed: say so on the cover and let the native controls take over.
+              setFailed(true);
+              setNativeControls(true);
+            }}
+          />
           <track kind="captions" src={assetPath(PROMO.captions)} srcLang="en" label="English" />
         </video>
 
+        {/* Without JS the cover can't start anything: hide it so the native controls are reachable. */}
+        <noscript>
+          <style>{".promo-cover{display:none!important}"}</style>
+        </noscript>
+
         {!started && (
-          <div className="promo-cover">
+          // Tapping anywhere on the cover starts the video (the button is the keyboard / screen-reader way in).
+          <div className="promo-cover" onClick={onPlayPressed} data-testid="promo-cover">
             <picture>
               <source media={VERTICAL_QUERY} srcSet={assetPath(PROMO.vertical.poster)} width={720} height={1280} />
               <img
@@ -291,7 +313,15 @@ export function PromoVideo() {
                 decoding="async"
               />
             </picture>
-            <button type="button" className="promo-play" onClick={onPlayPressed} aria-label="Play the Sentia video with sound">
+            <button
+              type="button"
+              className="promo-play"
+              onClick={(e) => {
+                e.stopPropagation();
+                onPlayPressed();
+              }}
+              aria-label="Play the Sentia video with sound"
+            >
               <span className="promo-play-icon" aria-hidden="true">
                 <Play size={26} fill="currentColor" />
               </span>

@@ -3,7 +3,7 @@
 // now leaves room (1200) and asks for low reasoning effort on reasoning models only; markdown bold is stripped.
 import { describe, expect, it } from "vitest";
 import { parseFundamentals, type FundRow } from "../src/fundamentals";
-import { buildCompareRequest, COMPARE_DISCLAIMER, COMPARE_MAX_TOKENS, isOpenAIReasoningModel, scrubAdvice } from "../src/compare-coach";
+import { buildCompareRequest, COMPARE_ANSWER_TOKENS, COMPARE_DISCLAIMER, COMPARE_MAX_TOKENS, isOpenAIReasoningModel, scrubAdvice } from "../src/compare-coach";
 import { metricBody, MSFT_METRIC, MSFT_PROFILE, NOW } from "./fundamentals-fixtures";
 
 const ROWS: FundRow[] = [
@@ -23,7 +23,7 @@ describe("compare coach request", () => {
     expect("reasoning_effort" in plain).toBe(false);
     const claude = JSON.parse(String(buildCompareRequest("anthropic", "claude-haiku-5-5", "k", ROWS).init.body)) as Record<string, unknown>;
     expect("reasoning_effort" in claude).toBe(false);
-    expect(claude.max_tokens).toBe(COMPARE_MAX_TOKENS);
+    expect(claude.max_tokens).toBe(COMPARE_ANSWER_TOKENS); // no reasoning headroom for non-reasoning models (Dec 29 coach fix)
   });
 
   it("markdown bold is removed; the answer still ends with the disclaimer", () => {

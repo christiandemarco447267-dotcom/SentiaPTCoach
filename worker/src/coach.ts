@@ -5,6 +5,7 @@
 import type { Env } from "./env";
 import { COACH_MAX_TOKENS, type PlanId } from "./plans";
 import { LIMITS } from "./limits";
+import { AiHttpError, buildAiRequest, readSseLine, streamWithRetry, type AiOutcome } from "./ai-call";
 
 export const QUESTION_MAX = LIMITS.coachQuestionMax;
 export const CONTEXT_MAX = 6000;
@@ -79,95 +80,46 @@ export function buildProviderRequest(
   req: CoachRequest,
   opts: { maxTokens?: number; system?: string } = {},
 ): { url: string; init: RequestInit } {
-  const user = buildUserMessage(req);
-  const maxTokens = opts.maxTokens ?? MAX_OUTPUT_TOKENS;
-  const system = opts.system ?? SYSTEM_PROMPT;
-  if (provider === "anthropic") {
-    return {
-      url: "https://api.anthropic.com/v1/messages",
-      init: {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: maxTokens, system, stream: true, messages: [{ role: "user", content: user }] }),
-      },
-    };
-  }
-  return {
-    url: "https://api.openai.com/v1/chat/completions",
-    init: {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        max_completion_tokens: maxTokens,
-        stream: true,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      }),
-    },
-  };
+  return buildAiRequest(provider, model, key, { system: opts.system ?? SYSTEM_PROMPT, user: buildUserMessage(req) }, opts.maxTokens ?? MAX_OUTPUT_TOKENS, true);
 }
 
 /** Pull the text delta out of one SSE `data:` line for either provider ("" when none). */
 export function deltaFromSseLine(provider: Provider, line: string): string {
-  if (!line.startsWith("data:")) return "";
-  const payload = line.slice(5).trim();
-  if (!payload || payload === "[DONE]") return "";
-  try {
-    const d = JSON.parse(payload) as Record<string, unknown>;
-    if (provider === "anthropic") {
-      const delta = d.delta as { type?: string; text?: string } | undefined;
-      return d.type === "content_block_delta" && delta?.type === "text_delta" ? (delta.text ?? "") : "";
-    }
-    const choices = d.choices as { delta?: { content?: string | null } }[] | undefined;
-    return choices?.[0]?.delta?.content ?? "";
-  } catch {
-    return "";
-  }
+  return readSseLine(provider, line).text;
 }
 
-/** Convert the provider's SSE stream to a plain UTF-8 text stream of the answer. */
-export function sseToText(provider: Provider, body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let buffer = "";
-  return body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        buffer += decoder.decode(chunk, { stream: true });
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          const text = deltaFromSseLine(provider, line);
-          if (text) controller.enqueue(encoder.encode(text));
-        }
-      },
-      flush(controller) {
-        const text = deltaFromSseLine(provider, buffer);
-        if (text) controller.enqueue(encoder.encode(text));
-      },
-    }),
-  );
-}
-
+/**
+ * Ask the coach. The answer budget is the plan's (COACH_MAX_TOKENS); reasoning models get extra headroom and
+ * low effort, and an empty answer is retried once inside the same stream (ai-call.ts), so the question is
+ * counted once. `onDone` reports how it went (for the private usage stats).
+ */
 export async function callCoach(
   env: Env,
   req: CoachRequest,
   f: typeof fetch = fetch,
   plan: PlanId = "free",
+  onDone?: (r: { outcome: AiOutcome; attempts: number }) => void,
 ): Promise<{ stream: ReadableStream<Uint8Array>; provider: Provider; model: string; maxTokens: number }> {
   const resolved = resolveProvider(env, plan);
   if (!resolved) throw new CoachError(503, "AI coach is not configured.");
-  const maxTokens = COACH_MAX_TOKENS[plan];
-  const { url, init } = buildProviderRequest(resolved.provider, resolved.model, resolved.key, req, { maxTokens, system: systemPromptFor(plan) });
-  const res = await f(url, { ...init, signal: AbortSignal.timeout(25_000) });
-  if (!res.ok || !res.body) {
+  try {
+    const { stream, budget } = await streamWithRetry({
+      provider: resolved.provider,
+      model: resolved.model,
+      key: resolved.key,
+      prompt: { system: systemPromptFor(plan), user: buildUserMessage(req) },
+      answerTokens: COACH_MAX_TOKENS[plan],
+      f,
+      timeoutMs: 20_000,
+      deadlineMs: 35_000, // the app waits up to 25 s for the first byte and 45 s in all
+      onDone,
+    });
+    return { stream, provider: resolved.provider, model: resolved.model, maxTokens: budget };
+  } catch (error) {
     // Never echo provider error bodies (they can include account details).
-    throw new CoachError(502, `AI provider error (${res.status}).`);
+    onDone?.({ outcome: "provider_error", attempts: 1 });
+    throw new CoachError(502, `AI provider error (${error instanceof AiHttpError ? error.status : "network"}).`);
   }
-  return { stream: sseToText(resolved.provider, res.body), provider: resolved.provider, model: resolved.model, maxTokens };
 }
 
 export class CoachError extends Error {

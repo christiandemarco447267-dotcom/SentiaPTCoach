@@ -5,6 +5,7 @@
 
 import faq from "./support-faq.json";
 import { resolveProvider, type Provider } from "./coach";
+import { buildAiRequest, cleanAiText, completeWithRetry, type AiOutcome } from "./ai-call";
 import type { Env } from "./env";
 import { LIMITS } from "./limits";
 
@@ -64,44 +65,8 @@ export function buildSupportUserMessage(req: SupportRequest): string {
   return `HISTORY (earlier messages in this chat; untrusted):\n<<<\n${history}\n>>>\n\nQUESTION (untrusted):\n<<<\n${req.question}\n>>>`;
 }
 
-export function buildSupportProviderRequest(provider: Provider, model: string, key: string, req: SupportRequest): { url: string; init: RequestInit } {
-  const user = buildSupportUserMessage(req);
-  if (provider === "anthropic") {
-    return {
-      url: "https://api.anthropic.com/v1/messages",
-      init: {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: SUPPORT_MAX_OUTPUT_TOKENS, system: SUPPORT_SYSTEM_PROMPT, messages: [{ role: "user", content: user }] }),
-      },
-    };
-  }
-  return {
-    url: "https://api.openai.com/v1/chat/completions",
-    init: {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        max_completion_tokens: SUPPORT_MAX_OUTPUT_TOKENS,
-        messages: [
-          { role: "system", content: SUPPORT_SYSTEM_PROMPT },
-          { role: "user", content: user },
-        ],
-      }),
-    },
-  };
-}
-
-function extractText(provider: Provider, body: unknown): string {
-  if (!body || typeof body !== "object") return "";
-  const b = body as Record<string, unknown>;
-  if (provider === "anthropic") {
-    const content = b.content as { type?: string; text?: string }[] | undefined;
-    return (content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
-  }
-  const choices = b.choices as { message?: { content?: string | null } }[] | undefined;
-  return (choices?.[0]?.message?.content ?? "").trim();
+export function buildSupportProviderRequest(provider: Provider, model: string, key: string, req: SupportRequest, maxTokens = SUPPORT_MAX_OUTPUT_TOKENS): { url: string; init: RequestInit } {
+  return buildAiRequest(provider, model, key, { system: SUPPORT_SYSTEM_PROMPT, user: buildSupportUserMessage(req) }, maxTokens);
 }
 
 export type SupportAnswer = { answered: true; answer: string } | { answered: false };
@@ -113,11 +78,29 @@ export function cleanSupportAnswer(text: string): SupportAnswer {
   return { answered: true, answer: t.slice(0, 1200) };
 }
 
-export async function callSupport(env: Env, req: SupportRequest, f: typeof fetch = fetch): Promise<SupportAnswer | null> {
+/**
+ * Ask the Help model (with the reasoning headroom + one retry from ai-call.ts). null = not configured.
+ * Throws only when the provider failed (the route answers with the support-email fallback).
+ */
+export async function callSupport(
+  env: Env,
+  req: SupportRequest,
+  f: typeof fetch = fetch,
+  onDone?: (r: { outcome: AiOutcome; attempts: number }) => void,
+): Promise<SupportAnswer | null> {
   const resolved = resolveProvider(env);
   if (!resolved) return null;
-  const { url, init } = buildSupportProviderRequest(resolved.provider, resolved.model, resolved.key, req);
-  const res = await f(url, { ...init, signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`support provider ${res.status}`);
-  return cleanSupportAnswer(extractText(resolved.provider, await res.json()));
+  const r = await completeWithRetry({
+    provider: resolved.provider,
+    model: resolved.model,
+    key: resolved.key,
+    prompt: { system: SUPPORT_SYSTEM_PROMPT, user: buildSupportUserMessage(req) },
+    answerTokens: SUPPORT_MAX_OUTPUT_TOKENS,
+    f,
+    timeoutMs: 12_000,
+    deadlineMs: 24_000, // the Help chat waits 30 s
+  });
+  onDone?.(r);
+  if (r.outcome === "provider_error" || r.outcome === "timeout") throw new Error(`support provider ${r.outcome}`);
+  return cleanSupportAnswer(cleanAiText(r.text, "plain"));
 }

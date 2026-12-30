@@ -112,7 +112,8 @@ test("FAQ: linked from the public header, phone menu, footers, legal pages and t
   assert.equal((header.match(/href="\/faq"/g) ?? []).length, 2, "wide header + phone menu");
   const footer = read("src/components/site-footer.tsx");
   assert.ok((footer.match(/href="\/faq"/g) ?? []).length >= 3, "site footer, app legal footer, auth footer");
-  assert.match(read("src/components/legal-page.tsx"), /href="\/faq"/);
+  // Dec 30, 2026: legal/FAQ/About pages share the landing header (which carries the FAQ link).
+  assert.match(read("src/components/legal-page.tsx"), /<LandingHeader /);
   assert.match(read("src/app/support/page.tsx"), /href="\/faq"/);
   assert.match(read("src/app/sitemap.ts"), /path: "\/faq"/);
 });
@@ -162,6 +163,6 @@ test("About: founder text says only what Christian approved (no employer, addres
 test("About: linked next to FAQ in the header, phone menu, footers, legal pages and sitemap", () => {
   assert.equal((read("src/components/landing-header.tsx").match(/href="\/about"/g) ?? []).length, 2);
   assert.equal((read("src/components/site-footer.tsx").match(/href="\/about"/g) ?? []).length, 3);
-  assert.match(read("src/components/legal-page.tsx"), /href="\/about"/);
+  assert.match(read("src/components/legal-page.tsx"), /<LandingHeader /);
   assert.match(read("src/app/sitemap.ts"), /path: "\/about"/);
 });

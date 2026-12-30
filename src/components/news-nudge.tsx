@@ -3,6 +3,7 @@
 import { Newspaper } from "lucide-react";
 import type { NudgeHit } from "@/lib/news";
 import { Dialog } from "./dialog";
+import { tickerArticle } from "@/lib/ticker-article";
 
 export type NewsNudgeChoice = "plan" | "think" | "never";
 
@@ -14,7 +15,7 @@ export type NewsNudgeChoice = "plan" | "think" | "never";
 export function NewsNudgeDialog({ open, symbol, hit, via, onChoose }: { open: boolean; symbol: string; hit: NudgeHit | null; via: "trade" | "basket"; onChoose: (c: NewsNudgeChoice) => void }) {
   if (!hit) return null;
   const when = hit.minutes < 1 ? "just now" : `${hit.minutes} min ago`;
-  const lead = hit.reason === "viewed" ? `You opened a ${symbol} headline ${when}` : `${symbol} was in the news ${when}`;
+  const lead = hit.reason === "viewed" ? `You opened ${tickerArticle(symbol)} ${symbol} headline ${when}` : `${symbol} was in the news ${when}`;
   return (
     <Dialog open={open} onClose={() => onChoose("think")} labelledBy="news-nudge-title" describedBy="news-nudge-desc" className="news-nudge">
       <div className="stack gap-sm" data-testid="news-nudge">

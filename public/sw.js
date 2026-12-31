@@ -17,7 +17,7 @@
  * - Optional Web Push ("push" event) for background price alerts, only used when the Sentia API
  *   is deployed with VAPID keys and the site is built with NEXT_PUBLIC_VAPID_PUBLIC_KEY.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL_CACHE = `sentia-shell-${VERSION}`;
 const ASSET_CACHE = `sentia-assets-${VERSION}`;
 const SCOPE = new URL(self.registration ? self.registration.scope : "./", self.location.href);

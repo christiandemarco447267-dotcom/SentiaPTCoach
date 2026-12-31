@@ -3,9 +3,9 @@
 
 /** Videos live in /video/ (served through hosting/site-worker.ts for byte ranges); posters in /promo/. */
 export const PROMO = {
-  wide: { src: "/video/sentia-promo-wide-v3.mp4", poster: "/promo/sentia-promo-wide-poster-v3.webp", width: 1280, height: 720 },
-  vertical: { src: "/video/sentia-promo-vertical-v3.mp4", poster: "/promo/sentia-promo-vertical-poster-v3.webp", width: 720, height: 1280 },
-  captions: "/video/sentia-promo-v3.en.vtt",
+  wide: { src: "/video/sentia-promo-wide-v4.mp4", poster: "/promo/sentia-promo-wide-poster-v4.webp", width: 1280, height: 720 },
+  vertical: { src: "/video/sentia-promo-vertical-v4.mp4", poster: "/promo/sentia-promo-vertical-poster-v4.webp", width: 720, height: 1280 },
+  captions: "/video/sentia-promo-v4.en.vtt",
   durationSeconds: 85,
 } as const;
 
@@ -52,4 +52,53 @@ export function isAutoplayBlocked(err: unknown): boolean {
 export function shouldRestartOnUnmute(currentTime: number, mutedSince: number | null): boolean {
   if (mutedSince === null || !Number.isFinite(currentTime)) return false;
   return currentTime - mutedSince > 5;
+}
+
+/**
+ * Dec 31, 2026: the promo player reports a failed load (and its first successful start) to the site's /video/
+ * Worker, which only logs it (hosting/site-worker.ts). Same origin, no cookies, no personal data: the browser's
+ * own error code and message, which file, and the element's ready/network state.
+ */
+export const DIAG_PATH = "/video/diag";
+
+export type PromoDiagEvent = "error" | "source-error" | "playing";
+
+type MediaLike = {
+  error: { code: number; message?: string } | null;
+  currentSrc: string;
+  readyState: number;
+  networkState: number;
+};
+
+/** The file name of a video URL without its query ("sentia-promo-wide-v4.mp4"). */
+export function fileNameOf(url: string): string {
+  return (url.split(/[?#]/)[0] ?? "").split("/").pop() ?? "";
+}
+
+export function promoDiag(
+  event: PromoDiagEvent,
+  v: MediaLike | null,
+  extra: { src?: string; attempt?: number; t?: number; vertical?: boolean; online?: boolean },
+): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = { event };
+  if (v?.error) {
+    out.code = v.error.code;
+    if (v.error.message) out.message = v.error.message.slice(0, 300);
+  }
+  const src = fileNameOf(extra.src ?? v?.currentSrc ?? "");
+  if (src) out.src = src;
+  if (v) {
+    out.rs = v.readyState;
+    out.ns = v.networkState;
+  }
+  if (typeof extra.attempt === "number") out.attempt = extra.attempt;
+  if (typeof extra.t === "number" && Number.isFinite(extra.t)) out.t = Math.round(extra.t * 10) / 10;
+  if (typeof extra.vertical === "boolean") out.vertical = extra.vertical;
+  if (typeof extra.online === "boolean") out.online = extra.online;
+  return out;
+}
+
+/** The retry URL after every <source> failed once: the same cut, a fresh cache key (bypasses any bad copy). */
+export function retryUrl(src: string, now: number): string {
+  return `${src}${src.includes("?") ? "&" : "?"}r=${now.toString(36)}`;
 }

@@ -87,7 +87,7 @@ test("hosting: /video/* runs the range Worker; the old screenshots are gone", ()
 test("Dec 30 hotfix: video is playable from the HTML and Play runs inside the tap", () => {
   const tsx = readFileSync(path.join(root, "src/components/promo-video.tsx"), "utf8");
   assert.match(tsx, /preload="metadata"/);
-  assert.match(tsx, /<source src=\{assetPath\(PROMO\.vertical\.src\)\} type="video\/mp4" media=\{VERTICAL_QUERY\}/);
+  assert.match(tsx, /<source\s+src=\{assetPath\(PROMO\.vertical\.src\)\}\s+type="video\/mp4"\s+media=\{VERTICAL_QUERY\}/);
   assert.match(tsx, /src=\{assetPath\(PROMO\.wide\.src\)\}/);
   assert.doesNotMatch(tsx, /setArmed|pendingPlay/, "no deferred play after a state change (iOS drops the gesture)");
   assert.match(tsx, /p = v\.play\(\);/, "play() called synchronously in the press handler");
@@ -106,4 +106,27 @@ test("Dec 30 v3: posters are versioned with the cut and the player buffers ahead
   const tsx = readFileSync(path.join(root, "src/components/promo-video.tsx"), "utf8");
   assert.match(tsx, /v\.preload = "auto"/);
   assert.match(tsx, /rootMargin: "150% 0px"/);
+});
+
+test("Dec 31: failure reports and the one retry with a fresh URL", async () => {
+  const { promoDiag, retryUrl, fileNameOf, DIAG_PATH } = await import("./promo-video");
+  assert.equal(DIAG_PATH, "/video/diag");
+  assert.equal(fileNameOf("https://sentiacoach.com/video/sentia-promo-wide-v4.mp4?r=abc"), "sentia-promo-wide-v4.mp4");
+  assert.equal(retryUrl("/video/a.mp4", 36), "/video/a.mp4?r=10");
+  assert.equal(retryUrl("/video/a.mp4?x=1", 35), "/video/a.mp4?x=1&r=z");
+  const d = promoDiag(
+    "error",
+    { error: { code: 4, message: "m".repeat(400) }, currentSrc: "https://x/video/b.mp4?r=1", readyState: 0, networkState: 3 },
+    { attempt: 1, t: 12.345, vertical: true, online: true },
+  );
+  assert.deepEqual(Object.keys(d).sort(), ["attempt", "code", "event", "message", "ns", "online", "rs", "src", "t", "vertical"]);
+  assert.equal(d.src, "b.mp4");
+  assert.equal((d.message as string).length, 300);
+  assert.equal(d.t, 12.3);
+  const tsx = readFileSync(path.join(root, "src/components/promo-video.tsx"), "utf8");
+  assert.match(tsx, /onError=\{\(\) => onLoadFailed\(PROMO\.wide\.src\)\}/, "last <source> failing starts the retry");
+  assert.match(tsx, /v\.src = retryUrl\(/);
+  assert.match(tsx, /setNativeControls\(true\);\n\s*setStarted\(true\);/, "second failure: cover off, browser controls on");
+  assert.match(tsx, /className="promo-fallback"/);
+  assert.match(tsx, /if \(e\.target !== e\.currentTarget\) return;/, "a <source> error bubbled by React must not count as the retry failing");
 });

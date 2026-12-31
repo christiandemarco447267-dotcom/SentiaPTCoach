@@ -318,6 +318,19 @@ html[data-theme="light"] .skeleton {
 .promo-mute[aria-pressed="true"] {
   background: rgba(139, 92, 246, 0.9);
 }
+/* Dec 31: shown only when the video failed twice; the browser's own controls are on the video then. */
+.promo-fallback {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+.promo-fallback a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .promo-play:focus-visible,
 .promo-sound-pill:focus-visible,
 .promo-mute:focus-visible {

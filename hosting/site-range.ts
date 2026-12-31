@@ -1,6 +1,8 @@
 // Byte-range answers for the promo videos (Cloudflare Workers static assets ignore `Range` and always
 // return 200 with the whole file; Safari / iPhone won't play a video served that way).
 // Pure helpers, shared by hosting/site-worker.ts and its unit test (src/lib/site-range-dec30.test.ts).
+// Dec 31, 2026: answers are cut from the file's bytes in memory (exact Content-Length, no streaming slice),
+// parts are never cached, the whole file is never compressed, and If-Range is honoured.
 
 export type ByteRange = { start: number; end: number };
 
@@ -34,37 +36,6 @@ export function parseRange(header: string | null, size: number): ByteRange | "un
   return { start, end };
 }
 
-/** A stream that passes through only bytes [start, end] (inclusive) of the source stream. */
-export function sliceStream(source: ReadableStream<Uint8Array>, start: number, end: number): ReadableStream<Uint8Array> {
-  let offset = 0;
-  const reader = source.getReader();
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          controller.close();
-          return;
-        }
-        const chunkStart = offset;
-        offset += value.byteLength;
-        if (offset <= start) continue; // still before the range
-        const from = Math.max(0, start - chunkStart);
-        const to = Math.min(value.byteLength, end + 1 - chunkStart);
-        if (to > from) controller.enqueue(value.subarray(from, to));
-        if (chunkStart + to >= end + 1) {
-          controller.close();
-          reader.cancel().catch(() => {});
-        }
-        return;
-      }
-    },
-    cancel(reason) {
-      return reader.cancel(reason);
-    },
-  });
-}
-
 const TYPES: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", vtt: "text/vtt; charset=utf-8" };
 
 /** Content type by file extension for the /video/ folder (the asset store's guess is kept otherwise). */
@@ -73,55 +44,67 @@ export function videoContentType(pathname: string): string | null {
   return TYPES[ext] ?? null;
 }
 
+/** Cache-Control for the whole file (200): a day, and `no-transform` so Cloudflare never compresses an mp4
+ * (Dec 31, 2026: the edge was sending a plain GET as `Content-Encoding: br` with a weak ETag and no Accept-Ranges). */
+export const FULL_CACHE_CONTROL = "public, max-age=86400, no-transform";
+/** Cache-Control for a part (206): never stored. A cache that keeps a 2-byte probe and hands it back for a later,
+ * bigger range breaks Apple's player, which treats a short answer as the end of the data. */
+export const PART_CACHE_CONTROL = "no-store, no-transform";
+
 /**
- * Turns the asset store's answer for a /video/ file into a range-aware one: 206 + Content-Range for a
- * single satisfiable range, 416 past the end, otherwise the whole file with `Accept-Ranges: bytes`.
- * Anything that isn't a plain 200 (304, 404…) is passed through untouched.
+ * If-Range: the client only wants the part when the file is still the one it saw. A strong ETag that matches
+ * (or no If-Range at all) keeps the range; anything else (another ETag, a date, a weak tag) gets the whole file.
  */
-export async function withRange(request: Request, asset: Response): Promise<Response> {
-  if (asset.status !== 200) return asset;
+export function ifRangeAllows(ifRange: string | null, etag: string | null): boolean {
+  if (ifRange === null || ifRange.trim() === "") return true;
+  const v = ifRange.trim();
+  if (!etag || v.startsWith("W/") || etag.startsWith("W/")) return false;
+  return v === etag;
+}
+
+/**
+ * Turns the bytes of a /video/ file into a range-aware answer: 206 + Content-Range for a single satisfiable
+ * range, 416 past the end, otherwise the whole file with `Accept-Ranges: bytes`. The body is always a fixed
+ * slice of `data`, so Content-Length is exact (Apple's player gives up on a part that ends early).
+ */
+export function rangeResponse(request: Request, data: ArrayBuffer, meta: { etag: string | null; type: string | null; base?: Headers }): Response {
   const url = new URL(request.url);
-  const headers = new Headers(asset.headers);
-  const type = videoContentType(url.pathname);
+  const headers = new Headers(meta.base);
+  for (const h of ["Content-Encoding", "Content-Length", "Content-Range", "Transfer-Encoding", "Cache-Control", "Last-Modified", "Vary"]) headers.delete(h);
+  const type = videoContentType(url.pathname) ?? meta.type;
   if (type) headers.set("Content-Type", type);
+  if (meta.etag && !meta.etag.startsWith("W/")) headers.set("ETag", meta.etag);
+  else headers.delete("ETag");
   headers.set("Accept-Ranges", "bytes");
   headers.set("X-Content-Type-Options", "nosniff");
-  // File names carry a version (…-v1.mp4): a new cut gets a new name, so a long cache is safe.
-  headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  headers.delete("Content-Encoding");
-
-  let size = Number(asset.headers.get("Content-Length") ?? NaN);
-  let body: ReadableStream<Uint8Array> | null = asset.body;
-  let buffer: ArrayBuffer | null = null;
-  if (!Number.isSafeInteger(size) || size < 0) {
-    buffer = await asset.arrayBuffer();
-    size = buffer.byteLength;
-    body = null;
-  }
+  const size = data.byteLength;
   const head = request.method === "HEAD";
-  const range = parseRange(request.headers.get("Range"), size);
-
+  const wanted = ifRangeAllows(request.headers.get("If-Range"), meta.etag) ? request.headers.get("Range") : null;
+  const range = parseRange(wanted, size);
   if (range === "unsatisfiable") {
-    if (body) body.cancel().catch(() => {});
+    headers.set("Cache-Control", PART_CACHE_CONTROL);
     headers.set("Content-Range", `bytes */${size}`);
     headers.set("Content-Length", "0");
     return new Response(null, { status: 416, headers });
   }
   if (range === null) {
+    headers.set("Cache-Control", FULL_CACHE_CONTROL);
     headers.set("Content-Length", String(size));
-    if (head) {
-      if (body) body.cancel().catch(() => {});
-      return new Response(null, { status: 200, headers });
-    }
-    return new Response(buffer ?? body, { status: 200, headers });
+    return new Response(head ? null : data, { status: 200, headers });
   }
-  const length = range.end - range.start + 1;
+  headers.set("Cache-Control", PART_CACHE_CONTROL);
   headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
-  headers.set("Content-Length", String(length));
-  if (head) {
-    if (body) body.cancel().catch(() => {});
-    return new Response(null, { status: 206, headers });
-  }
-  const part = buffer ? buffer.slice(range.start, range.end + 1) : body ? sliceStream(body, range.start, range.end) : null;
-  return new Response(part, { status: 206, headers });
+  headers.set("Content-Length", String(range.end - range.start + 1));
+  // A view, not a copy: the file's bytes stay shared and read-only.
+  return new Response(head ? null : new Uint8Array(data, range.start, range.end - range.start + 1), { status: 206, headers });
+}
+
+/**
+ * Turns the asset store's answer for a /video/ file into a range-aware one (see rangeResponse).
+ * Anything that isn't a plain 200 (304, 404…) is passed through untouched.
+ */
+export async function withRange(request: Request, asset: Response): Promise<Response> {
+  if (asset.status !== 200) return asset;
+  const data = await asset.arrayBuffer();
+  return rangeResponse(request, data, { etag: asset.headers.get("ETag"), type: asset.headers.get("Content-Type"), base: asset.headers });
 }

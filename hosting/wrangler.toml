@@ -10,6 +10,13 @@ workers_dev = true
 preview_urls = false
 main = "site-worker.ts"
 
+# Dec 31, 2026: Workers Logs for the /video/* script only (static files never run it): one line per video
+# request (its Range headers and the answer) and the promo player's failure reports (POST /video/diag), kept
+# 3 days by Cloudflare. No IPs or cookies are logged. Free plan: 200,000 log lines a day.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
 [assets]
 binding = "ASSETS"
 # Only the promo videos go through the script (see above); everything else never runs it.

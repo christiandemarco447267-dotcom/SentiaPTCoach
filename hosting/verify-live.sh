@@ -45,9 +45,18 @@ if [ -n "$asset" ]; then
 else bad "no /_next/static asset found on /"; fi
 
 # Promo video: Safari needs byte ranges (hosting/site-worker.ts answers /video/* with 206).
-vid="$BASE/video/sentia-promo-wide-v3.mp4"
-vr=$(curl -s -o /dev/null -D - -H 'Range: bytes=0-1' "$vid" | tr -d '\r')
-if echo "$vr" | grep -q '^HTTP/[0-9.]* 206' && echo "$vr" | grep -qi '^content-range: bytes 0-1/[0-9]*$'; then echo "ok video range 206"; else bad "video $vid: Range bytes=0-1 did not answer 206 + Content-Range"; fi
+vid="$BASE/video/sentia-promo-wide-v4.mp4"
+vr=$(curl -s -o /dev/null -D - -H 'Range: bytes=0-1' -H 'Accept-Encoding: identity' "$vid" | tr -d '\r')
+if echo "$vr" | grep -q '^HTTP/[0-9.]* 206' && echo "$vr" | grep -qi '^content-range: bytes 0-1/[0-9]*$' && echo "$vr" | grep -qi '^content-length: 2$'; then echo "ok video range 206"; else bad "video $vid: Range bytes=0-1 did not answer 206 + Content-Range + Content-Length 2"; fi
+# Dec 31: a bounded middle range comes back whole (Apple's player gives up on a short part)
+n=$(curl -s -o /dev/null -w '%{http_code} %{size_download}' -H 'Range: bytes=100000-199999' -H 'Accept-Encoding: gzip, deflate, br' "$vid")
+[ "$n" = "206 100000" ] && echo "ok video middle range exact" || bad "video middle range: $n (want 206 100000)"
+# ... the whole file is never compressed and still says Accept-Ranges
+fr=$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, deflate, br' "$vid" | tr -d '\r')
+if echo "$fr" | grep -qi '^content-encoding:'; then bad "video full GET is compressed"; elif echo "$fr" | grep -qi '^accept-ranges: bytes'; then echo "ok video full GET uncompressed + Accept-Ranges"; else bad "video full GET has no Accept-Ranges"; fi
+# ... older cut names still play (stale pages / caches)
+old=$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-1' "$BASE/video/sentia-promo-vertical-v3.mp4")
+[ "$old" = "206" ] && echo "ok old video name -> current cut" || bad "old video name: $old"
 
 if [ "$BASE" = "https://sentiacoach.com" ]; then
   c=$(code "https://www.sentiacoach.com/app/?x=1"); loc=$(hdr "https://www.sentiacoach.com/app/?x=1" location)

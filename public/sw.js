@@ -11,13 +11,16 @@
  * - NEVER cached: anything on another origin (the Sentia API: quotes, AI coach, feedback,
  *   usage counts), anything under /api/, non-GET requests, and RSC/data requests with a query.
  *   Those always go straight to the network.
+ * - Media is never touched (Dec 31, 2026, promo video failing inline on iPhone Safari): requests for video/audio/
+ *   text tracks, anything with a Range header, and every /video/ path (even a navigation, i.e. the video opened
+ *   on its own) return before respondWith, so the browser loads them itself, exactly as with no worker.
  * - Not registered in the native (Capacitor) app, which already ships every file on the device.
  * - Notifications: price alerts / order fills shown by the page via registration.showNotification
  *   (works on Android and iOS home-screen apps); tapping one focuses or opens Sentia.
  * - Optional Web Push ("push" event) for background price alerts, only used when the Sentia API
  *   is deployed with VAPID keys and the site is built with NEXT_PUBLIC_VAPID_PUBLIC_KEY.
  */
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL_CACHE = `sentia-shell-${VERSION}`;
 const ASSET_CACHE = `sentia-assets-${VERSION}`;
 const SCOPE = new URL(self.registration ? self.registration.scope : "./", self.location.href);
@@ -28,7 +31,7 @@ const SHELL_URLS = ["", "app/", "offline.html", "manifest.webmanifest", "icons/i
 
 /**
  * Decide how to handle a request. Pure and exported for unit tests (src/lib/service-worker.test.ts).
- * @param {{ url: string, method: string, mode?: string, destination?: string }} req
+ * @param {{ url: string, method: string, mode?: string, destination?: string, range?: boolean }} req
  * @param {string} scope absolute scope URL, ending in "/"
  * @returns {"page" | "asset" | "bypass"}
  */
@@ -47,6 +50,10 @@ function classifyRequest(req, scope) {
   const rel = url.pathname.slice(base.pathname.length);
   if (rel === "api" || rel.startsWith("api/")) return "bypass";
   if (rel === "sw.js") return "bypass";
+  // Media: never proxied (iOS WebKit and service-worker-proxied range requests don't mix).
+  if (req.destination === "video" || req.destination === "audio" || req.destination === "track") return "bypass";
+  if (req.range) return "bypass";
+  if (rel.startsWith("video/") || /\.(?:mp4|m4v|mov|webm|m4a|mp3|vtt)$/i.test(rel)) return "bypass";
   if (req.mode === "navigate") return "page";
   if (rel.startsWith("_next/static/")) return "asset";
   if (url.search) return "bypass"; // RSC payloads (?_rsc=…) and anything parameterised stay live
@@ -128,7 +135,11 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  const kind = classifyRequest({ url: req.url, method: req.method, mode: req.mode, destination: req.destination }, SCOPE.href);
+  const kind = classifyRequest(
+    { url: req.url, method: req.method, mode: req.mode, destination: req.destination, range: req.headers.has("range") },
+    SCOPE.href,
+  );
+  if (kind === "bypass") return; // the browser loads it itself (no respondWith)
   if (kind === "page") {
     event.respondWith(
       fetch(req)

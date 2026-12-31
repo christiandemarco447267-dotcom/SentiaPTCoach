@@ -78,7 +78,7 @@ export function fileNameOf(url: string): string {
 export function promoDiag(
   event: PromoDiagEvent,
   v: MediaLike | null,
-  extra: { src?: string; attempt?: number; t?: number; vertical?: boolean; online?: boolean },
+  extra: { src?: string; attempt?: number; t?: number; vertical?: boolean; online?: boolean; sw?: boolean; el?: "main" | "bare" },
 ): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = { event };
   if (v?.error) {
@@ -95,10 +95,12 @@ export function promoDiag(
   if (typeof extra.t === "number" && Number.isFinite(extra.t)) out.t = Math.round(extra.t * 10) / 10;
   if (typeof extra.vertical === "boolean") out.vertical = extra.vertical;
   if (typeof extra.online === "boolean") out.online = extra.online;
+  if (typeof extra.sw === "boolean") out.sw = extra.sw; // page controlled by the service worker
+  if (extra.el) out.el = extra.el; // which <video>: the styled player or the bare fallback
   return out;
 }
 
-/** The retry URL after every <source> failed once: the same cut, a fresh cache key (bypasses any bad copy). */
+/** The bare fallback player's URL after every <source> failed once: the same cut, a fresh cache key (bypasses any bad copy). */
 export function retryUrl(src: string, now: number): string {
   return `${src}${src.includes("?") ? "&" : "?"}r=${now.toString(36)}`;
 }

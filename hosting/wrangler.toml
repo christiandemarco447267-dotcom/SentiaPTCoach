@@ -17,6 +17,13 @@ main = "site-worker.ts"
 enabled = true
 head_sampling_rate = 1
 
+# Dec 31, 2026 PM: the promo player's failure reports are also kept 3 days here (keys "sitediag:…"), since
+# Workers Logs can't be read with Hark's API token. Same namespace as the API Worker's SENTIA_KV (separate
+# key prefix); at most 30 writes per isolate per hour.
+[[kv_namespaces]]
+binding = "DIAG_KV"
+id = "dfbbbd6b3d264379aaf66977286b98e2"
+
 [assets]
 binding = "ASSETS"
 # Only the promo videos go through the script (see above); everything else never runs it.

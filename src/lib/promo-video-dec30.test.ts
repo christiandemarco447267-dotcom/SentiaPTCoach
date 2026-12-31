@@ -108,6 +108,14 @@ test("Dec 30 v3: posters are versioned with the cut and the player buffers ahead
   assert.match(tsx, /rootMargin: "150% 0px"/);
 });
 
+test("Dec 31 PM: reports say whether the service worker controlled the page and which element failed", async () => {
+  const { promoDiag } = await import("./promo-video");
+  const d = promoDiag("error", null, { sw: true, el: "bare" });
+  assert.equal(d.sw, true);
+  assert.equal(d.el, "bare");
+  assert.deepEqual(Object.keys(promoDiag("playing", null, {})), ["event"]);
+});
+
 test("Dec 31: failure reports and the one retry with a fresh URL", async () => {
   const { promoDiag, retryUrl, fileNameOf, DIAG_PATH } = await import("./promo-video");
   assert.equal(DIAG_PATH, "/video/diag");
@@ -125,7 +133,9 @@ test("Dec 31: failure reports and the one retry with a fresh URL", async () => {
   assert.equal(d.t, 12.3);
   const tsx = readFileSync(path.join(root, "src/components/promo-video.tsx"), "utf8");
   assert.match(tsx, /onError=\{\(\) => onLoadFailed\(PROMO\.wide\.src\)\}/, "last <source> failing starts the retry");
-  assert.match(tsx, /v\.src = retryUrl\(/);
+  assert.match(tsx, /setBareSrc\(retryUrl\(/, "the retry is a fresh bare <video src>, not a src swap");
+  assert.match(tsx, /key=\{bareSrc === null \? "main" : "bare"\}/, "the bare fallback is a new element");
+  assert.ok(!/<track\s/.test(tsx), "no <track>: iOS hands it to AVFoundation as an out-of-band track (Dec 31)");
   assert.match(tsx, /setNativeControls\(true\);\n\s*setStarted\(true\);/, "second failure: cover off, browser controls on");
   assert.match(tsx, /className="promo-fallback"/);
   assert.match(tsx, /if \(e\.target !== e\.currentTarget\) return;/, "a <source> error bubbled by React must not count as the retry failing");

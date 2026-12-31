@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import vm from "node:vm";
 
 // Load public/sw.js in a sandbox (no real service-worker globals) and pull out its pure router.
-type Classify = (req: { url: string; method: string; mode?: string }, scope: string) => "page" | "asset" | "bypass";
+type Classify = (req: { url: string; method: string; mode?: string; destination?: string; range?: boolean }, scope: string) => "page" | "asset" | "bypass";
 function loadClassifier(): Classify {
   const code = readFileSync(path.join(process.cwd(), "public", "sw.js"), "utf8");
   const sandbox = {
@@ -50,5 +50,17 @@ describe("service worker routing", () => {
     assert.equal(classify({ url: "https://christiandemarco447267-dotcom.github.io/other-repo/app.js", method: "GET" }, PAGES), "bypass");
     assert.equal(classify({ url: `${ROOT}sw.js`, method: "GET" }, ROOT), "bypass");
     assert.equal(classify({ url: "not a url", method: "GET" }, ROOT), "bypass");
+  });
+
+  it("never touches media: video/audio/track requests, Range requests, /video/ paths (even opened on their own)", () => {
+    assert.equal(classify({ url: `${ROOT}video/sentia-promo-vertical-v4.mp4`, method: "GET", destination: "video" }, ROOT), "bypass");
+    assert.equal(classify({ url: `${ROOT}video/sentia-promo-vertical-v4.mp4`, method: "GET", mode: "navigate", destination: "document" }, ROOT), "bypass");
+    assert.equal(classify({ url: `${ROOT}video/sentia-promo-v4.en.vtt`, method: "GET", destination: "track" }, ROOT), "bypass");
+    assert.equal(classify({ url: `${ROOT}clip.webm`, method: "GET" }, ROOT), "bypass");
+    assert.equal(classify({ url: `${ROOT}sound`, method: "GET", destination: "audio" }, ROOT), "bypass");
+    assert.equal(classify({ url: `${ROOT}icons/icon-192.png`, method: "GET", range: true }, ROOT), "bypass");
+    // Pages and images still work as before.
+    assert.equal(classify({ url: `${ROOT}`, method: "GET", mode: "navigate", destination: "document" }, ROOT), "page");
+    assert.equal(classify({ url: `${ROOT}promo/sentia-promo-vertical-poster-v4.webp`, method: "GET", destination: "image" }, ROOT), "asset");
   });
 });

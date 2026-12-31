@@ -21,6 +21,16 @@
 //   current cut's URL and a fresh cache key (src attribute, so the browser's own MediaError is readable); if that
 //   fails too, the cover goes away and the browser's controls show, plus an "open the video" link. Failures and
 //   the first successful start are reported to /video/diag (logged by the site Worker; no personal data).
+// - Dec 31 PM (still failed inline on his iPhone, while the same file opened on its own played): the Worker
+//   logs showed iOS downloading every cut completely (206) and then failing, and never asking for the
+//   captions file. The one thing the inline player had that Safari's own video page does not is the
+//   <track> element: on iPhone, WebKit hands a <track> to Apple's player as an "out-of-band" caption track
+//   (iOS-only code path), so the whole video can fail there without the .vtt ever being requested. The
+//   captions are burned into the picture, so the <track> is gone (nothing is lost for viewers).
+//   If the player still fails, it no longer retries on the same element: it swaps in a BARE <video src controls
+//   playsinline> (no <source>s, no cover, no extra attributes; what Safari's own video page uses), and only if
+//   that fails too shows the "Open it on its own" link. Reports now say whether the service worker controlled
+//   the page and which element failed.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Play, Volume2, VolumeX } from "lucide-react";
 import { assetPath } from "@/lib/asset";
@@ -68,6 +78,8 @@ export function PromoVideo() {
   const [failed, setFailed] = useState(false);
   // play() was refused or the file failed: hand over to the browser's own controls.
   const [nativeControls, setNativeControls] = useState(false);
+  // Dec 31: after every <source> failed, a bare <video src> replaces the styled one (fresh element).
+  const [bareSrc, setBareSrc] = useState<string | null>(null);
 
   // Mutable state the event handlers share (no re-render needed).
   const lastMuted = useRef(false); // what we last set, to tell our own changes from the native controls'
@@ -79,7 +91,7 @@ export function PromoVideo() {
   const inView = useRef(false);
   const reducedMotion = useRef(false);
   const resume = useRef<{ time: number; play: boolean } | null>(null);
-  const attempt = useRef(0); // 0: the <source>s; 1: the one retry with a fresh URL
+  const attempt = useRef(0); // 0: the <source>s; 1: the bare fallback element with a fresh URL
   const reportedPlaying = useRef(false);
   const retryAutoplay = useRef(false);
 
@@ -98,12 +110,14 @@ export function PromoVideo() {
         t: typeof performance !== "undefined" ? performance.now() / 1000 : undefined,
         vertical,
         online: typeof navigator !== "undefined" ? navigator.onLine : undefined,
+        sw: typeof navigator !== "undefined" && "serviceWorker" in navigator ? Boolean(navigator.serviceWorker.controller) : undefined,
+        el: attempt.current === 0 ? "main" : "bare",
       }),
     );
   }, []);
 
-  // Every <source> failed (or the retry's src failed): retry once with a fresh URL, then hand over to the
-  // browser's own controls with an "open the video" link. Never a dead poster.
+  // Every <source> failed: swap in a bare <video src controls> (fresh element, fresh URL); if that fails too,
+  // show the "open the video" link. Never a dead poster.
   const onLoadFailed = useCallback(
     (src?: string) => {
       const v = videoRef.current;
@@ -117,9 +131,11 @@ export function PromoVideo() {
         } catch {
           /* keep wide */
         }
-        v.src = retryUrl(assetPath(PROMO[pickOrientation(vertical)].src), Date.now());
+        // A new element (React key), not a src swap on this one: nothing of the styled player's state carries over.
         retryAutoplay.current = true; // once it has loaded, start it the usual way (muted + "Tap for sound" if needed)
-        v.load();
+        setBareSrc(retryUrl(assetPath(PROMO[pickOrientation(vertical)].src), Date.now()));
+        setNativeControls(true); // the browser's own play button is there from the start
+        setStarted(true);
         return;
       }
       setFailed(true);
@@ -221,8 +237,11 @@ export function PromoVideo() {
       return;
     }
     resume.current = { time: v.currentTime, play: !v.paused };
-    // After the one retry the video plays from its src attribute (which wins over the <source>s): switch it too.
-    if (v.hasAttribute("src")) v.src = retryUrl(assetPath(PROMO[orientation].src), Date.now());
+    // The bare fallback plays from its src attribute: point it at the other cut (React reloads it).
+    if (attempt.current === 1) {
+      setBareSrc(retryUrl(assetPath(PROMO[orientation].src), Date.now()));
+      return;
+    }
     v.load();
   }, [orientation]);
 
@@ -336,10 +355,12 @@ export function PromoVideo() {
     <div className="promo-video">
       <div ref={frameRef} className="promo-frame" data-orientation={orientation ?? "auto"}>
         <video
+          key={bareSrc === null ? "main" : "bare"}
           ref={videoRef}
           className="promo-media"
           poster={poster}
           preload="metadata"
+          src={bareSrc ?? undefined}
           playsInline
           muted={muted}
           controls={showControls}
@@ -353,7 +374,7 @@ export function PromoVideo() {
             }
           }}
           onError={(e) => {
-            // Only the retry plays from the src attribute; with <source>s the error lands on the last <source>.
+            // Only the bare fallback plays from the src attribute; with <source>s the error lands on the last <source>.
             // React also bubbles a <source>'s error up to here: handle only the video's own.
             if (e.target !== e.currentTarget) return;
             if (e.currentTarget.hasAttribute("src")) onLoadFailed(e.currentTarget.getAttribute("src") ?? undefined);
@@ -391,27 +412,32 @@ export function PromoVideo() {
             if (r.play) e.currentTarget.play().catch(() => {});
           }}
         >
-          <source
-            src={assetPath(PROMO.vertical.src)}
-            type="video/mp4"
-            media={VERTICAL_QUERY}
-            onError={() => {
-              // Also fires when the media query doesn't match (wide screens): report only real failures.
-              let vertical = false;
-              try {
-                vertical = window.matchMedia(VERTICAL_QUERY).matches;
-              } catch {
-                /* ignore */
-              }
-              if (vertical) report("source-error", PROMO.vertical.src);
-            }}
-          />
-          <source
-            src={assetPath(PROMO.wide.src)}
-            type="video/mp4"
-            onError={() => onLoadFailed(PROMO.wide.src)}
-          />
-          <track kind="captions" src={assetPath(PROMO.captions)} srcLang="en" label="English" />
+          {/* No <track>: on iPhone it goes to Apple's player as an out-of-band caption track, which can fail the
+              whole video (Dec 31). The captions are burned into the picture. The bare fallback has no children. */}
+          {bareSrc === null && (
+            <source
+              src={assetPath(PROMO.vertical.src)}
+              type="video/mp4"
+              media={VERTICAL_QUERY}
+              onError={() => {
+                // Also fires when the media query doesn't match (wide screens): report only real failures.
+                let vertical = false;
+                try {
+                  vertical = window.matchMedia(VERTICAL_QUERY).matches;
+                } catch {
+                  /* ignore */
+                }
+                if (vertical) report("source-error", PROMO.vertical.src);
+              }}
+            />
+          )}
+          {bareSrc === null && (
+            <source
+              src={assetPath(PROMO.wide.src)}
+              type="video/mp4"
+              onError={() => onLoadFailed(PROMO.wide.src)}
+            />
+          )}
         </video>
 
         {/* Without JS the cover can't start anything: hide it so the native controls are reachable. */}

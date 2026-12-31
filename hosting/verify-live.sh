@@ -57,6 +57,12 @@ if echo "$fr" | grep -qi '^content-encoding:'; then bad "video full GET is compr
 # ... older cut names still play (stale pages / caches)
 old=$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-1' "$BASE/video/sentia-promo-vertical-v3.mp4")
 [ "$old" = "206" ] && echo "ok old video name -> current cut" || bad "old video name: $old"
+# Dec 31 PM: no <track> on the promo <video> (iOS fails the whole video on it), and the service worker that never
+# touches media (v5+) is live.
+home=$(curl -s "$BASE/")
+echo "$home" | grep -q '<track' && bad "landing HTML still has a <track>" || echo "ok no <track> on the promo video"
+swv=$(curl -s "$BASE/sw.js" | grep -o 'const VERSION = "v[0-9]*"' | grep -o '[0-9]*')
+[ -n "$swv" ] && [ "$swv" -ge 5 ] && echo "ok sw.js VERSION v$swv (media bypass)" || bad "sw.js VERSION '$swv' (want >= 5)"
 
 if [ "$BASE" = "https://sentiacoach.com" ]; then
   c=$(code "https://www.sentiacoach.com/app/?x=1"); loc=$(hdr "https://www.sentiacoach.com/app/?x=1" location)

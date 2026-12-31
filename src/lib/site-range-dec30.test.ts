@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ifRangeAllows, parseRange, rangeResponse, videoContentType, withRange } from "../../hosting/site-range";
 import worker, { CURRENT_VIDEO, browserLabel, currentPath } from "../../hosting/site-worker";
+import * as siteWorkerModule from "../../hosting/site-worker";
 import { PROMO } from "./promo-video";
 
 const SIZE = 1000;
@@ -166,6 +167,32 @@ test("worker: /video/diag logs a clipped report and answers 204; GET is refused"
   assert.equal(get.status, 405);
 });
 
+test("worker: /video/diag also keeps the report in KV for 3 days (sw/el fields kept, nothing else)", async () => {
+  const puts: { key: string; value: string; ttl?: number }[] = [];
+  const env = {
+    ASSETS: { fetch: async () => asset() },
+    DIAG_KV: { put: async (key: string, value: string, o?: { expirationTtl?: number }) => void puts.push({ key, value, ttl: o?.expirationTtl }) },
+  };
+  const orig = console.log;
+  console.log = () => undefined;
+  try {
+    const res = await worker.fetch(
+      new Request("https://sentiacoach.com/video/diag", { method: "POST", body: JSON.stringify({ event: "error", code: 4, sw: true, el: "bare", ip: "1.2.3.4" }) }),
+      env,
+    );
+    assert.equal(res.status, 204);
+  } finally {
+    console.log = orig;
+  }
+  assert.equal(puts.length, 1);
+  assert.match(puts[0]!.key, /^sitediag:\d{4}-\d\d-\d\dT/);
+  assert.equal(puts[0]!.ttl, 3 * 24 * 60 * 60);
+  const v = JSON.parse(puts[0]!.value) as Record<string, unknown>;
+  assert.equal(v.sw, true);
+  assert.equal(v.el, "bare");
+  assert.equal(v.ip, undefined);
+});
+
 test("If-Range: a matching strong ETag keeps the range, anything else gets the whole file", async () => {
   assert.equal(ifRangeAllows(null, '"abc"'), true);
   assert.equal(ifRangeAllows('"abc"', '"abc"'), true);
@@ -190,4 +217,10 @@ test("content types for the video folder", () => {
   assert.equal(videoContentType("/video/a-v1.mp4"), "video/mp4");
   assert.equal(videoContentType("/video/a-v1.en.vtt"), "text/vtt; charset=utf-8");
   assert.equal(videoContentType("/video/readme.txt"), null);
+});
+
+test("site worker: every named export is a function or object (workerd refuses a number/string export at deploy)", () => {
+  for (const [name, value] of Object.entries(siteWorkerModule)) {
+    assert.ok(typeof value === "function" || (typeof value === "object" && value !== null), `${name} is ${typeof value}`);
+  }
 });

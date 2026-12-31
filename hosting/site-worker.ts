@@ -11,10 +11,14 @@
 //   still plays (they returned 404 after Dec 30).
 // - POST /video/diag: the promo player reports a playback failure (error code + the browser's message) or
 //   its first successful start. Logged to Workers Logs (3-day retention) with a coarse browser label only;
-//   no IP, no cookies, nothing stored. Each media request also logs its Range headers and the answer.
+//   no IP, no cookies. Each media request also logs its Range headers and the answer.
+// - Dec 31 PM: the same report is also kept 3 days in KV (binding DIAG_KV, keys "sitediag:<time>:<rand>"),
+//   because Workers Logs can't be read with Hark's API token. At most 30 writes per isolate per hour.
 import { rangeResponse } from "./site-range";
 
-type Env = { ASSETS: { fetch(request: Request): Promise<Response> } };
+type KvLike = { put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void> };
+type Env = { ASSETS: { fetch(request: Request): Promise<Response> }; DIAG_KV?: KvLike };
+type Ctx = { waitUntil(p: Promise<unknown>): void };
 
 /** The current cut. Keep in sync with PROMO in src/lib/promo-video.ts (a unit test checks it). */
 export const CURRENT_VIDEO = {
@@ -74,6 +78,11 @@ function getFile(env: Env, origin: string, path: string): Promise<Entry | Respon
 
 let diagCount = 0;
 let diagMinute = 0;
+let kvWrites = 0;
+let kvHour = 0;
+/** Diag reports kept in KV per isolate per hour (KV Free: 1,000 writes a day for the whole account). Not exported: a Worker module may only export handlers (workerd rejects a number). */
+const DIAG_KV_PER_HOUR = 30;
+const DIAG_KV_TTL = 3 * 24 * 60 * 60;
 
 function clip(v: unknown, max: number): string | number | boolean | null {
   if (typeof v === "number" && Number.isFinite(v)) return Math.round(v * 1000) / 1000;
@@ -82,7 +91,7 @@ function clip(v: unknown, max: number): string | number | boolean | null {
   return null;
 }
 
-async function diag(request: Request): Promise<Response> {
+async function diag(request: Request, env: Env, ctx?: Ctx): Promise<Response> {
   const minute = Math.floor(Date.now() / 60000);
   if (minute !== diagMinute) {
     diagMinute = minute;
@@ -97,22 +106,35 @@ async function diag(request: Request): Promise<Response> {
   } catch {
     return new Response(null, { status: 400 });
   }
-  const fields = ["event", "code", "message", "src", "rs", "ns", "attempt", "t", "phase", "vertical", "online", "conn"] as const;
+  const fields = ["event", "code", "message", "src", "rs", "ns", "attempt", "t", "phase", "vertical", "online", "conn", "sw", "el"] as const;
   const out: Record<string, unknown> = { kind: "promo-diag", browser: browserLabel(request.headers.get("User-Agent")) };
   for (const f of fields) {
     const v = clip(body[f], f === "message" ? 300 : 80);
     if (v !== null) out[f] = v;
   }
-  console.log(JSON.stringify(out));
+  const line = JSON.stringify(out);
+  console.log(line);
+  const hour = Math.floor(Date.now() / 3600000);
+  if (hour !== kvHour) {
+    kvHour = hour;
+    kvWrites = 0;
+  }
+  if (env.DIAG_KV && kvWrites < DIAG_KV_PER_HOUR) {
+    kvWrites++;
+    const key = `sitediag:${new Date().toISOString()}:${Math.random().toString(36).slice(2, 8)}`;
+    const put = env.DIAG_KV.put(key, line, { expirationTtl: DIAG_KV_TTL }).catch(() => undefined);
+    if (ctx) ctx.waitUntil(put);
+    else await put;
+  }
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
 const worker = {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: Ctx): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/video/diag") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
-      return diag(request);
+      return diag(request, env, ctx);
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });

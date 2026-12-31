@@ -116,28 +116,55 @@ async function newPage() {
   const page = await context.newPage();
   const errors = [];
   // WebKit reports a Next.js prefetch that our own reload/goto cancels mid-flight as an uncaught
-  // "… due to access control checks" error (Next 16.5; seen intermittently in CI on the trade flow).
-  // Two kinds of prefetch request: the segment fetches (URL carries _rsc=) and, in output: "export"
-  // mode, the route probe Next sends first as a plain `HEAD /signin/?next=…` (no _rsc=; this is what
-  // failed PR #141's run on Dec 30, 2026, reproduced by holding that HEAD and reloading). Next catches
-  // both itself; nothing breaks for users. They are dropped only while the test itself is navigating
-  // and only for a URL the page really requested as a prefetch; any other error still fails.
-  const prefetchPaths = new Set();
+  // "… due to access control checks" error (Next 16.5; seen intermittently in CI). Kinds of prefetch:
+  // - the output: "export" route probe, a plain `HEAD /signin/?next=…` (failed PR #141's run on Dec 30,
+  //   2026, reproduced by holding that HEAD and reloading);
+  // - the segment prefetches `GET /<route>/__next.<segment>.txt?…&_rsc=…` (headers rsc: 1,
+  //   next-router-prefetch: 1, next-router-segment-prefetch), e.g. "/sentiacoach.com/signin/
+  //   __next._tree.txt?_rsc=… due to access control checks." (main CI, Dec 31, 2026, after PR #146).
+  // Next catches these itself; nothing breaks for users. They are dropped only while the test itself
+  // is navigating (page.navigate), only for this exact origin, and only when the page really sent that
+  // prefetch (same path, and the same query or _rsc value when the message carries one); any other
+  // error still fails the run.
+  const prefetches = new Map(); // `${host}${pathname}` → Set of the query strings it was requested with
+  const SEGMENT_DATA = /\/__next\.[^/]+\.txt$/;
   context.on("request", (r) => {
     if (r.resourceType() !== "fetch") return;
-    const { origin, host, pathname } = new URL(r.url());
-    if (origin !== ORIGIN) return;
-    // WebKit's message names the URL without the scheme or the query string.
-    if (r.method() === "HEAD" || r.headers()["next-router-prefetch"]) prefetchPaths.add(`${host}${pathname}`);
+    const url = new URL(r.url());
+    if (url.origin !== ORIGIN) return;
+    const h = r.headers();
+    const prefetch = r.method() === "HEAD" || h["next-router-prefetch"] || h["next-router-segment-prefetch"]
+      || (h.rsc === "1" && SEGMENT_DATA.test(url.pathname));
+    if (!prefetch) return;
+    const key = `${url.host}${url.pathname}`;
+    if (!prefetches.has(key)) prefetches.set(key, new Set());
+    prefetches.get(key).add(url.search);
   });
-  const isPrefetchUrl = (msg) => /_rsc=/.test(msg) || [...prefetchPaths].some((p) => msg.includes(`${p} due to access control checks`));
+  // WebKit names the URL either in full or without the scheme ("/sentiacoach.com/…"), with or
+  // without the query string.
+  const isRequestedPrefetch = (msg) => {
+    const m = /(\S+) due to access control checks\.?\s*$/.exec(msg);
+    if (!m) return false;
+    let url;
+    try {
+      url = new URL(/^https?:\/\//.test(m[1]) ? m[1] : `https://${m[1].replace(/^\/+/, "")}`);
+    } catch {
+      return false;
+    }
+    if (url.origin !== ORIGIN) return false;
+    const sent = prefetches.get(`${url.host}${url.pathname}`);
+    if (!sent) return false;
+    if (!url.search) return true;
+    const rsc = url.searchParams.get("_rsc");
+    return [...sent].some((q) => q === url.search || (rsc && new URLSearchParams(q).get("_rsc") === rsc));
+  };
   let navigating = false;
   page.navigate = async (fn) => {
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
     navigating = true;
     try { return await fn(); } finally { await page.waitForTimeout(300); navigating = false; }
   };
-  const cancelledPrefetch = (msg) => navigating && /access control checks/.test(msg) && isPrefetchUrl(msg);
+  const cancelledPrefetch = (msg) => navigating && isRequestedPrefetch(msg);
   page.on("console", (m) => {
     if (m.type() === "error" && !cancelledPrefetch(m.text())) errors.push(`console: ${m.text().slice(0, 300)}`);
   });
@@ -176,7 +203,8 @@ async function closeDialogs(page) {
   const { context, page, errors } = await newPage();
   for (const route of ROUTES) {
     errors.length = 0;
-    const res = await page.goto(ORIGIN + route, { waitUntil: "load", timeout: 30_000 });
+    // page.navigate: going to the next route cancels the last page's prefetches (see above).
+    const res = await page.navigate(() => page.goto(ORIGIN + route, { waitUntil: "load", timeout: 30_000 }));
     await settle(page);
     const text = await bodyText(page);
     const csp = await page.evaluate(() => window.__csp);

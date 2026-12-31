@@ -122,10 +122,13 @@ async function newPage() {
   // - the segment prefetches `GET /<route>/__next.<segment>.txt?…&_rsc=…` (headers rsc: 1,
   //   next-router-prefetch: 1, next-router-segment-prefetch), e.g. "/sentiacoach.com/signin/
   //   __next._tree.txt?_rsc=… due to access control checks." (main CI, Dec 31, 2026, after PR #146).
+  //   WebKit can cancel a segment GET before it reaches the network (no request event; reproduced
+  //   locally, Dec 31), so such a message also counts when Next's route probe/prefetch for that same
+  //   route was sent: Next fetches <route>/__next.*.txt only after it.
   // Next catches these itself; nothing breaks for users. They are dropped only while the test itself
   // is navigating (page.navigate), only for this exact origin, and only when the page really sent that
-  // prefetch (same path, and the same query or _rsc value when the message carries one); any other
-  // error still fails the run.
+  // prefetch (same path, and the same query or _rsc value when the message carries one) or, for a
+  // segment file, that route's probe (same query apart from _rsc); any other error still fails the run.
   const prefetches = new Map(); // `${host}${pathname}` → Set of the query strings it was requested with
   const SEGMENT_DATA = /\/__next\.[^/]+\.txt$/;
   context.on("request", (r) => {
@@ -152,11 +155,14 @@ async function newPage() {
       return false;
     }
     if (url.origin !== ORIGIN) return false;
-    const sent = prefetches.get(`${url.host}${url.pathname}`);
-    if (!sent) return false;
-    if (!url.search) return true;
     const rsc = url.searchParams.get("_rsc");
-    return [...sent].some((q) => q === url.search || (rsc && new URLSearchParams(q).get("_rsc") === rsc));
+    const sent = prefetches.get(`${url.host}${url.pathname}`);
+    if (sent && (!url.search || [...sent].some((q) => q === url.search || (rsc && new URLSearchParams(q).get("_rsc") === rsc)))) return true;
+    // A segment file cancelled before it was sent: its route's probe must have been sent.
+    if (!rsc || !SEGMENT_DATA.test(url.pathname)) return false;
+    const probes = prefetches.get(`${url.host}${url.pathname.replace(SEGMENT_DATA, "/")}`);
+    const withoutRsc = (search) => { const q = new URLSearchParams(search); q.delete("_rsc"); return q.toString(); };
+    return !!probes && [...probes].some((q) => withoutRsc(q) === withoutRsc(url.search));
   };
   let navigating = false;
   page.navigate = async (fn) => {

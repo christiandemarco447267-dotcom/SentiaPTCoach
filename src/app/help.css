@@ -637,6 +637,25 @@ html[data-theme="light"] .help-msg-bot > p {
     padding: 0 14px;
   }
 }
+/* Phones: a round icon-only button (44px tap target) so it covers as little page text as possible.
+   The "Help" label stays in the accessibility tree (visually hidden). */
+@media (max-width: 640px) {
+  .help-launcher {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .help-launcher > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 /* Pages that already end in a footer: leave room so the launcher never hides the last line. */
 .landing .site-footer,
 .legal ~ .site-footer {

@@ -32,17 +32,37 @@ const TRUST = [
 ];
 
 // "What's inside": the promo video (components/promo-video.tsx, replaced the screenshots Dec 30, 2026)
-// and the feature list below it.
+// and the feature list below it. Since Dec 31, 2026 one glass panel with three short groups: a compact list
+// on phones/tablets, three columns (one per group, so still a 3x3) from 960px. Keep each line short enough
+// for two lines at 360px.
 const INSIDE = [
-  { id: "guided-session", icon: Compass, title: "Guided first session", body: "A 60-second walkthrough: pick a goal, make your first practice trade, meet the coach." },
-  { id: "journal", icon: NotebookPen, title: "Journal & trade reviews", body: "Every buy keeps its plan. After you sell, rate the trade and write down one lesson." },
-  { id: "challenges", icon: Award, title: "Challenges & badges", body: "Small goals that build habits, like planning every trade or holding through a dip." },
-  { id: "report-card", icon: ClipboardCheck, title: "Weekly report card", body: "A letter grade each Monday: your return vs. the S&P 500, best and worst trade, and one tip." },
-  { id: "coach", icon: MessageCircle, title: "Ask Sentia, your AI coach", body: "Ask about your own portfolio in plain English: concentration, cash, biases, winners." },
-  { id: "compare", icon: Scale, title: "Compare Coach", body: "Put two or three stocks side by side. The coach explains the numbers in plain English, then quizzes you." },
-  { id: "news", icon: Newspaper, title: "Your stocks in the news", body: "Headlines for what you own, plus a quick check before a trade: is this your plan, or the news?" },
-  { id: "alerts", icon: BellRing, title: "Watchlist & price alerts", body: "Star tickers, set a price, and get a heads-up when a stock gets there." },
-  { id: "themes", icon: Palette, title: "Light, dark or system", body: "A calm glass look in dark or light. It can follow your device automatically." },
+  {
+    id: "learn",
+    label: "Learn",
+    items: [
+      { id: "guided-session", icon: Compass, title: "Guided first session", body: "A 60-second walkthrough: pick a goal, make a trade, meet the coach." },
+      { id: "journal", icon: NotebookPen, title: "Journal & trade reviews", body: "Every buy keeps its plan. After you sell, rate it and log one lesson." },
+      { id: "challenges", icon: Award, title: "Challenges & badges", body: "Small goals that build habits, like planning every trade." },
+    ],
+  },
+  {
+    id: "coach",
+    label: "Coach",
+    items: [
+      { id: "report-card", icon: ClipboardCheck, title: "Weekly report card", body: "A letter grade each Monday vs. the S&P\u00a0500, plus one tip." },
+      { id: "coach", icon: MessageCircle, title: "Ask Sentia, your AI coach", body: "Ask about your own portfolio in plain English: cash, biases, winners." },
+      { id: "compare", icon: Scale, title: "Compare Coach", body: "Two or three stocks side by side, explained simply, then a quick quiz." },
+    ],
+  },
+  {
+    id: "track",
+    label: "Stay on top",
+    items: [
+      { id: "news", icon: Newspaper, title: "Your stocks in the news", body: "Headlines on what you own, plus a check: your plan, or the news?" },
+      { id: "alerts", icon: BellRing, title: "Watchlist & price alerts", body: "Star tickers, set a price, get a heads-up when a stock gets there." },
+      { id: "themes", icon: Palette, title: "Light, dark or system", body: "A calm glass look in dark or light, or follow your device." },
+    ],
+  },
 ] as const;
 
 export function Landing() {
@@ -99,16 +119,28 @@ export function Landing() {
           </div>
           {/* The store apps leave the ~9 MB video out of their bundle (scripts/build-static.mjs). */}
           {APP_TARGET === "web" && <PromoVideo />}
-          <ul className="inside-grid" aria-label="Features">
-            {INSIDE.map(({ id, icon: Icon, title, body }) => (
-              <li key={id} className="panel inside-card">
-                <h3>
-                  <Icon size={18} aria-hidden="true" /> {title}
+          <div className="panel inside-panel">
+            {INSIDE.map(({ id, label, items }) => (
+              <div key={id} className="inside-group">
+                <h3 id={`inside-${id}`} className="inside-group-label">
+                  {label}
                 </h3>
-                <p>{body}</p>
-              </li>
+                <ul className="inside-list" aria-labelledby={`inside-${id}`}>
+                  {items.map(({ id: itemId, icon: Icon, title, body }) => (
+                    <li key={itemId} className="inside-row">
+                      <span className="inside-icon" aria-hidden="true">
+                        <Icon size={18} />
+                      </span>
+                      <div className="inside-text">
+                        <h4>{title}</h4>
+                        <p>{body}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
           <div className="row wrap gap-md">
             <Link href="/app" className="btn btn-primary">
               Try it now, free <ArrowRight size={16} />

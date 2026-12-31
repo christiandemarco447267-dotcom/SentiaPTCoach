@@ -6,7 +6,7 @@ GitHub Pages (whose terms don't fit a paid commercial service).
 | What | Where |
 | --- | --- |
 | Site files | `npm run build:pages` → `out/` (static export, unchanged) |
-| Worker `sentia-site` | `hosting/wrangler.toml` – static assets (free and unlimited). Only `/video/*` runs the small script `hosting/site-worker.ts` (`run_worker_first`), which answers byte-range requests with 206 so Safari/iPhone can play the landing promo video; the asset store alone ignores `Range` and always sends the whole file. Video files carry a version in their name (`…-v1.mp4`) and are cached for a year: a new cut needs a new name. |
+| Worker `sentia-site` | `hosting/wrangler.toml` – static assets (free and unlimited). Only `/video/*` runs the small script `hosting/site-worker.ts` (`run_worker_first`), which answers byte-range requests with 206 so Safari/iPhone can play the landing promo video; the asset store alone ignores `Range` and always sends the whole file. Video files carry a version in their name (`…-v4.mp4`); since Dec 31, 2026 the script serves exact slices from memory (parts `no-store`, the whole file `max-age=86400, no-transform` so Cloudflare never compresses it), honours If-Range, answers older names (`…-v1`–`-v3`) with the current cut (`CURRENT_VIDEO` in site-worker.ts, kept in sync with `src/lib/promo-video.ts` by a test), and logs each video request plus the player's failure reports (`POST /video/diag`) to Workers Logs (no IPs). |
 | Live address | zone Worker route `sentiacoach.com/*` → `sentia-site` |
 | Preview address | https://sentia-site.sentiacoach.workers.dev |
 | `www` | zone Worker route `www.sentiacoach.com/*` → `sentia-www` (`hosting/www-redirect/`), 301 to the apex, path + query kept |

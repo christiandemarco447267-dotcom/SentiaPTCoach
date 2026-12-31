@@ -17,19 +17,38 @@
 // - A fixed aspect-ratio box: nothing shifts while it loads.
 // - Dec 30 v3 (cut v3: picture + sound from frame 1, crossfades between scenes): the poster IS frame 1 of
 //   each cut, so the cover → video swap is seamless; preload switches to "auto" once the video is near.
+// - Dec 31 (still "Video didn't load" on a real iPhone): when every <source> fails, it retries once with the
+//   current cut's URL and a fresh cache key (src attribute, so the browser's own MediaError is readable); if that
+//   fails too, the cover goes away and the browser's controls show, plus an "open the video" link. Failures and
+//   the first successful start are reported to /video/diag (logged by the site Worker; no personal data).
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Play, Volume2, VolumeX } from "lucide-react";
 import { assetPath } from "@/lib/asset";
 import {
+  DIAG_PATH,
   PROMO,
   VERTICAL_QUERY,
   isAutoplayBlocked,
   pickOrientation,
+  promoDiag,
   readMutedPref,
+  retryUrl,
   saveMutedPref,
   shouldRestartOnUnmute,
+  type PromoDiagEvent,
   type PromoOrientation,
 } from "@/lib/promo-video";
+
+function sendDiag(payload: Record<string, string | number | boolean>) {
+  try {
+    const body = JSON.stringify(payload);
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      navigator.sendBeacon(assetPath(DIAG_PATH), new Blob([body], { type: "text/plain" }));
+    }
+  } catch {
+    /* reporting is best effort */
+  }
+}
 
 function storage(): Storage | null {
   try {
@@ -60,6 +79,55 @@ export function PromoVideo() {
   const inView = useRef(false);
   const reducedMotion = useRef(false);
   const resume = useRef<{ time: number; play: boolean } | null>(null);
+  const attempt = useRef(0); // 0: the <source>s; 1: the one retry with a fresh URL
+  const reportedPlaying = useRef(false);
+  const retryAutoplay = useRef(false);
+
+  const report = useCallback((event: PromoDiagEvent, src?: string) => {
+    const v = videoRef.current;
+    let vertical: boolean | undefined;
+    try {
+      vertical = window.matchMedia(VERTICAL_QUERY).matches;
+    } catch {
+      vertical = undefined;
+    }
+    sendDiag(
+      promoDiag(event, v, {
+        src,
+        attempt: attempt.current,
+        t: typeof performance !== "undefined" ? performance.now() / 1000 : undefined,
+        vertical,
+        online: typeof navigator !== "undefined" ? navigator.onLine : undefined,
+      }),
+    );
+  }, []);
+
+  // Every <source> failed (or the retry's src failed): retry once with a fresh URL, then hand over to the
+  // browser's own controls with an "open the video" link. Never a dead poster.
+  const onLoadFailed = useCallback(
+    (src?: string) => {
+      const v = videoRef.current;
+      report("error", src);
+      if (!v) return;
+      if (attempt.current === 0) {
+        attempt.current = 1;
+        let vertical = false;
+        try {
+          vertical = window.matchMedia(VERTICAL_QUERY).matches;
+        } catch {
+          /* keep wide */
+        }
+        v.src = retryUrl(assetPath(PROMO[pickOrientation(vertical)].src), Date.now());
+        retryAutoplay.current = true; // once it has loaded, start it the usual way (muted + "Tap for sound" if needed)
+        v.load();
+        return;
+      }
+      setFailed(true);
+      setNativeControls(true);
+      setStarted(true);
+    },
+    [report],
+  );
 
   const setMutedTo = useCallback((m: boolean) => {
     const v = videoRef.current;
@@ -153,6 +221,8 @@ export function PromoVideo() {
       return;
     }
     resume.current = { time: v.currentTime, play: !v.paused };
+    // After the one retry the video plays from its src attribute (which wins over the <source>s): switch it too.
+    if (v.hasAttribute("src")) v.src = retryUrl(assetPath(PROMO[orientation].src), Date.now());
     v.load();
   }, [orientation]);
 
@@ -277,6 +347,16 @@ export function PromoVideo() {
           onPlaying={() => {
             setStarted(true);
             setFailed(false);
+            if (!reportedPlaying.current) {
+              reportedPlaying.current = true;
+              report("playing");
+            }
+          }}
+          onError={(e) => {
+            // Only the retry plays from the src attribute; with <source>s the error lands on the last <source>.
+            // React also bubbles a <source>'s error up to here: handle only the video's own.
+            if (e.target !== e.currentTarget) return;
+            if (e.currentTarget.hasAttribute("src")) onLoadFailed(e.currentTarget.getAttribute("src") ?? undefined);
           }}
           onPlay={() => {
             userPaused.current = false;
@@ -299,6 +379,11 @@ export function PromoVideo() {
             if (!m) clearBlocked();
           }}
           onLoadedMetadata={(e) => {
+            if (retryAutoplay.current) {
+              retryAutoplay.current = false;
+              userPaused.current = false;
+              tryAutoplay();
+            }
             const r = resume.current;
             if (!r) return;
             resume.current = null;
@@ -306,15 +391,25 @@ export function PromoVideo() {
             if (r.play) e.currentTarget.play().catch(() => {});
           }}
         >
-          <source src={assetPath(PROMO.vertical.src)} type="video/mp4" media={VERTICAL_QUERY} />
+          <source
+            src={assetPath(PROMO.vertical.src)}
+            type="video/mp4"
+            media={VERTICAL_QUERY}
+            onError={() => {
+              // Also fires when the media query doesn't match (wide screens): report only real failures.
+              let vertical = false;
+              try {
+                vertical = window.matchMedia(VERTICAL_QUERY).matches;
+              } catch {
+                /* ignore */
+              }
+              if (vertical) report("source-error", PROMO.vertical.src);
+            }}
+          />
           <source
             src={assetPath(PROMO.wide.src)}
             type="video/mp4"
-            onError={() => {
-              // The last source failed: say so on the cover and let the native controls take over.
-              setFailed(true);
-              setNativeControls(true);
-            }}
+            onError={() => onLoadFailed(PROMO.wide.src)}
           />
           <track kind="captions" src={assetPath(PROMO.captions)} srcLang="en" label="English" />
         </video>
@@ -364,7 +459,7 @@ export function PromoVideo() {
           </button>
         )}
 
-        {started && !blockedMuted && (
+        {started && !blockedMuted && !failed && (
           <button
             type="button"
             className="promo-mute"
@@ -377,6 +472,14 @@ export function PromoVideo() {
           </button>
         )}
       </div>
+      {failed && (
+        <p className="promo-fallback" role="status">
+          Video not loading?{" "}
+          <a href={assetPath(PROMO[orientation ?? "wide"].src)} target="_blank" rel="noopener noreferrer">
+            Open it on its own
+          </a>
+        </p>
+      )}
     </div>
   );
 }

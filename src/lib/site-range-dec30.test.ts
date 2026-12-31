@@ -1,8 +1,9 @@
 // Byte-range answers for /video/* on sentiacoach.com (hosting/site-range.ts, run by hosting/site-worker.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRange, sliceStream, videoContentType, withRange } from "../../hosting/site-range";
-import worker from "../../hosting/site-worker";
+import { ifRangeAllows, parseRange, rangeResponse, videoContentType, withRange } from "../../hosting/site-range";
+import worker, { CURRENT_VIDEO, browserLabel, currentPath } from "../../hosting/site-worker";
+import { PROMO } from "./promo-video";
 
 const SIZE = 1000;
 const bytes = new Uint8Array(SIZE).map((_, i) => i % 251);
@@ -45,13 +46,6 @@ test("parseRange: ignore what can't be served as one range, 416 past the end", (
   assert.equal(parseRange("bytes=-0", SIZE), "unsatisfiable");
 });
 
-test("sliceStream returns exactly the requested bytes across chunk borders", async () => {
-  for (const [s, e] of [[0, 0], [0, 1], [63, 64], [10, 500], [999, 999], [0, 999], [640, 703]] as const) {
-    const out = new Uint8Array(await new Response(sliceStream(chunked(bytes, 64), s, e)).arrayBuffer());
-    assert.deepEqual(out, bytes.slice(s, e + 1), `${s}-${e}`);
-  }
-});
-
 test("withRange: 206 with Content-Range for Safari's bytes=0-1 probe", async () => {
   const res = await withRange(req("bytes=0-1"), asset());
   assert.equal(res.status, 206);
@@ -76,7 +70,7 @@ test("withRange: whole file with Accept-Ranges, 416 past the end, HEAD has no bo
   const full = await withRange(req(), asset());
   assert.equal(full.status, 200);
   assert.equal(full.headers.get("Accept-Ranges"), "bytes");
-  assert.match(full.headers.get("Cache-Control") ?? "", /immutable/);
+  assert.match(full.headers.get("Cache-Control") ?? "", /no-transform/);
   assert.equal((await full.arrayBuffer()).byteLength, SIZE);
   const past = await withRange(req("bytes=2000-"), asset());
   assert.equal(past.status, 416);
@@ -85,21 +79,111 @@ test("withRange: whole file with Accept-Ranges, 416 past the end, HEAD has no bo
   assert.equal(head.status, 206);
   assert.equal(head.headers.get("Content-Length"), "100");
   assert.equal(head.body, null);
+  assert.match(head.headers.get("Cache-Control") ?? "", /no-store/, "parts are never cached");
   const nm = new Response(null, { status: 304 });
   assert.equal(await withRange(req("bytes=0-1"), nm), nm);
   const nf = new Response("x", { status: 404 });
   assert.equal(await withRange(req("bytes=0-1"), nf), nf);
 });
 
-test("worker asks the asset store without Range and cuts the part itself; rejects POST", async () => {
-  let seen: Request | null = null;
-  const env = { ASSETS: { fetch: async (r: Request) => ((seen = r), asset()) } };
-  const res = await worker.fetch(req("bytes=10-19"), env);
+test("worker asks the asset store with a fresh request, cuts exact parts from memory; rejects POST", async () => {
+  const seen: Request[] = [];
+  const env = { ASSETS: { fetch: async (r: Request) => (seen.push(r), asset()) } };
+  const r1 = new Request("https://sentiacoach.com/video/sentia-promo-wide-v4.mp4", {
+    headers: { Range: "bytes=10-19", "If-None-Match": '"abc"', "Accept-Encoding": "br", "If-Range": '"abc"' },
+  });
+  const res = await worker.fetch(r1, env);
   assert.equal(res.status, 206);
-  assert.equal(seen!.headers.get("Range"), null);
+  assert.equal(seen[0]!.headers.get("Range"), null);
+  assert.equal(seen[0]!.headers.get("If-None-Match"), null, "no 304 from the store for a client's validator");
+  assert.equal(seen[0]!.headers.get("Accept-Encoding"), null);
+  assert.equal(res.headers.get("Content-Length"), "10");
   assert.deepEqual(new Uint8Array(await res.arrayBuffer()), bytes.slice(10, 20));
+  // Second request: same isolate memory, no new store fetch; a bounded range near the start is whole.
+  const r2 = await worker.fetch(new Request("https://sentiacoach.com/video/sentia-promo-wide-v4.mp4", { headers: { Range: "bytes=32-940" } }), env);
+  assert.equal(seen.length, 1);
+  assert.equal(r2.status, 206);
+  assert.deepEqual(new Uint8Array(await r2.arrayBuffer()), bytes.slice(32, 941));
   const post = await worker.fetch(new Request("https://sentiacoach.com/video/x.mp4", { method: "POST" }), env);
   assert.equal(post.status, 405);
+});
+
+test("worker: older cut names answer with the current cut; 404 passes through and is not remembered", async () => {
+  const seen: string[] = [];
+  const env = {
+    ASSETS: {
+      fetch: async (r: Request) => {
+        seen.push(new URL(r.url).pathname);
+        return new URL(r.url).pathname.includes("missing") ? new Response("nf", { status: 404 }) : asset();
+      },
+    },
+  };
+  const old = await worker.fetch(new Request("https://sentiacoach.com/video/sentia-promo-vertical-v1.mp4", { headers: { Range: "bytes=0-1" } }), env);
+  assert.equal(old.status, 206);
+  assert.equal(seen.at(-1), CURRENT_VIDEO.vertical);
+  const a = await worker.fetch(new Request("https://sentiacoach.com/video/missing.mp4"), env);
+  const b = await worker.fetch(new Request("https://sentiacoach.com/video/missing.mp4"), env);
+  assert.equal(a.status, 404);
+  assert.equal(b.status, 404);
+  assert.equal(seen.filter((p) => p === "/video/missing.mp4").length, 2);
+  assert.equal(currentPath("/video/sentia-promo-wide-v2.mp4"), CURRENT_VIDEO.wide);
+  assert.equal(currentPath("/video/sentia-promo-v3.en.vtt"), CURRENT_VIDEO.captions);
+  assert.equal(currentPath("/video/other.mp4"), "/video/other.mp4");
+});
+
+test("worker's current cut matches the player's file names", () => {
+  assert.equal(CURRENT_VIDEO.wide, PROMO.wide.src);
+  assert.equal(CURRENT_VIDEO.vertical, PROMO.vertical.src);
+  assert.equal(CURRENT_VIDEO.captions, PROMO.captions);
+});
+
+test("worker: /video/diag logs a clipped report and answers 204; GET is refused", async () => {
+  const env = { ASSETS: { fetch: async () => asset() } };
+  const logged: string[] = [];
+  const orig = console.log;
+  console.log = (m: string) => void logged.push(m);
+  try {
+    const ok = await worker.fetch(
+      new Request("https://sentiacoach.com/video/diag", {
+        method: "POST",
+        headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.4 Mobile/15E148 Safari/604.1" },
+        body: JSON.stringify({ event: "error", code: 4, message: "x".repeat(900), src: "a.mp4", secret: "nope" }),
+      }),
+      env,
+    );
+    assert.equal(ok.status, 204);
+    const bad = await worker.fetch(new Request("https://sentiacoach.com/video/diag", { method: "POST", body: "{" }), env);
+    assert.equal(bad.status, 400);
+  } finally {
+    console.log = orig;
+  }
+  const line = JSON.parse(logged[0]!) as Record<string, unknown>;
+  assert.equal(line.kind, "promo-diag");
+  assert.equal(line.browser, "iOS 18_7 Safari 27.4");
+  assert.equal((line.message as string).length, 300);
+  assert.equal(line.secret, undefined);
+  const get = await worker.fetch(new Request("https://sentiacoach.com/video/diag"), env);
+  assert.equal(get.status, 405);
+});
+
+test("If-Range: a matching strong ETag keeps the range, anything else gets the whole file", async () => {
+  assert.equal(ifRangeAllows(null, '"abc"'), true);
+  assert.equal(ifRangeAllows('"abc"', '"abc"'), true);
+  assert.equal(ifRangeAllows('"old"', '"abc"'), false);
+  assert.equal(ifRangeAllows('W/"abc"', '"abc"'), false);
+  assert.equal(ifRangeAllows("Wed, 21 Oct 2015 07:28:00 GMT", '"abc"'), false);
+  const data = bytes.slice().buffer;
+  const stale = rangeResponse(new Request("https://sentiacoach.com/video/a.mp4", { headers: { Range: "bytes=0-1", "If-Range": '"old"' } }), data, { etag: '"abc"', type: null });
+  assert.equal(stale.status, 200);
+  assert.equal(stale.headers.get("Content-Length"), String(SIZE));
+  const weak = rangeResponse(new Request("https://sentiacoach.com/video/a.mp4"), data, { etag: 'W/"abc"', type: null });
+  assert.equal(weak.headers.get("ETag"), null, "a weak ETag is never sent with video");
+});
+
+test("browser labels stay coarse", () => {
+  assert.equal(browserLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1"), "iOS 18_2 CriOS 131");
+  assert.equal(browserLabel("AppleCoreMedia/1.0.0.22F76 (iPhone; U; CPU OS 18_5 like Mac OS X; en_us)"), "iOS 18_5 CoreMedia 1.0.0.22F76");
+  assert.equal(browserLabel(null), "unknown");
 });
 
 test("content types for the video folder", () => {

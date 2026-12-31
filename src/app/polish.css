@@ -179,20 +179,128 @@ html[data-theme="light"] .skeleton {
 }
 
 /* ---------- Landing: What's inside (promo video + feature list) ---------- */
-.inside-grid {
+/* Since Dec 31, 2026: one frosted panel holding three short groups. Phones/tablets: a compact list
+   (icon in a soft tinted square, serif title, one muted line, hairlines between rows, no per-row boxes).
+   From 960px: the three groups become three columns (still a 3x3), divided by hairlines. */
+.inside-panel {
+  padding: 6px 18px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 18px;
+}
+.inside-group + .inside-group {
+  border-top: 1px solid var(--border);
+}
+.inside-group-label {
+  margin: 0;
+  padding: 16px 0 2px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--primary-strong);
+}
+.inside-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.inside-card {
+.inside-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 12px 0;
+}
+/* Inset hairline (starts at the text, iOS-list style). */
+.inside-row {
+  position: relative;
+}
+.inside-row + .inside-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50px;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+.inside-group:last-child .inside-row:last-child {
+  padding-bottom: 16px;
+}
+.inside-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: rgba(124, 58, 237, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.22);
+  color: #c4b5fd;
+}
+.inside-text {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  overflow: hidden;
+  gap: 3px;
+  padding-top: 1px;
 }
+.inside-text h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.inside-text p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+html[data-theme="light"] .inside-icon {
+  background: rgba(124, 58, 237, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.16);
+  color: #6d28d9;
+}
+@media (min-width: 640px) {
+  .inside-panel {
+    padding: 8px 24px;
+  }
+}
+@media (min-width: 960px) {
+  .inside-panel {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 8px 0;
+  }
+  .inside-group {
+    padding: 0 24px;
+  }
+  .inside-group + .inside-group {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+  .inside-group-label {
+    padding-top: 18px;
+  }
+  .inside-row {
+    padding: 14px 0;
+  }
+  .inside-group .inside-row:last-child {
+    padding-bottom: 18px;
+  }
+}
+@media (min-width: 960px) and (max-width: 1199px) {
+  .inside-group {
+    padding: 0 18px;
+  }
+  .inside-row {
+    gap: 12px;
+  }
+  .inside-row + .inside-row::before {
+    left: 48px;
+  }
+}
+
 /* Promo video. The box keeps its size before anything loads (no layout shift). Same query as
    VERTICAL_QUERY in src/lib/promo-video.ts: phones held upright get the 9:16 cut. */
 .promo-video {
@@ -375,19 +483,6 @@ html[data-promo-in-view] .help-launcher {
     animation: none;
   }
 }
-.inside-card h3 {
-  margin: 4px 0 0;
-  font-size: 1.05rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.inside-card p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
-
 /* ---------- Small cover screens (folded phones, ~280–320px) ---------- */
 @media (max-width: 340px) {
   .main {

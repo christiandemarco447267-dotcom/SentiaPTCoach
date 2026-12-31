@@ -31,6 +31,15 @@
 //   playsinline> (no <source>s, no cover, no extra attributes; what Safari's own video page uses), and only if
 //   that fails too shows the "Open it on its own" link. Reports now say whether the service worker controlled
 //   the page and which element failed.
+// - Dec 31 late PM (it played inline on his iPhone but with NO sound, silent switch on; the same file opened on
+//   its own had sound): the muted autoplay preview puts an iPhone page's audio in the "ambient" category, which
+//   the ring/silent switch silences, and unmuting the element afterwards doesn't move it back. Now every tap
+//   that turns the sound on (Tap for sound, Play, the Mute toggle, the browser's own volume control) first sets
+//   navigator.audioSession.type = "playback" (media playback, not silenced by the switch), then muted = false,
+//   then play(), all synchronously inside the tap. Muting hands the session back ("auto"). The element's muted
+//   is driven only from code (no React `muted` prop that a re-render could re-apply), on whichever <video> is
+//   mounted (styled or bare fallback). No Web Audio anywhere: the sound is the element's own. Reports now carry
+//   muted / volume / audio tracks / audio session, plus a "sound-on" report once sound is really on.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Play, Volume2, VolumeX } from "lucide-react";
 import { assetPath } from "@/lib/asset";
@@ -40,8 +49,11 @@ import {
   VERTICAL_QUERY,
   isAutoplayBlocked,
   pickOrientation,
+  audioSessionType,
   promoDiag,
   readMutedPref,
+  releasePlaybackAudio,
+  requestPlaybackAudio,
   retryUrl,
   saveMutedPref,
   shouldRestartOnUnmute,
@@ -94,6 +106,8 @@ export function PromoVideo() {
   const attempt = useRef(0); // 0: the <source>s; 1: the bare fallback element with a fresh URL
   const reportedPlaying = useRef(false);
   const retryAutoplay = useRef(false);
+  const reportedSoundOn = useRef(false);
+  const uiMuted = useRef(false); // what the Mute button shows, for the reports
 
   const report = useCallback((event: PromoDiagEvent, src?: string) => {
     const v = videoRef.current;
@@ -112,8 +126,16 @@ export function PromoVideo() {
         online: typeof navigator !== "undefined" ? navigator.onLine : undefined,
         sw: typeof navigator !== "undefined" && "serviceWorker" in navigator ? Boolean(navigator.serviceWorker.controller) : undefined,
         el: attempt.current === 0 ? "main" : "bare",
+        as: typeof navigator !== "undefined" ? audioSessionType(navigator) : undefined,
+        ui: uiMuted.current,
       }),
     );
+  }, []);
+
+  const clearBlocked = useCallback(() => {
+    blockedRef.current = false;
+    mutedSince.current = null;
+    setBlockedMuted(false);
   }, []);
 
   // Every <source> failed: swap in a bare <video src controls> (fresh element, fresh URL); if that fails too,
@@ -132,6 +154,12 @@ export function PromoVideo() {
           /* keep wide */
         }
         // A new element (React key), not a src swap on this one: nothing of the styled player's state carries over.
+        // The bare <video> is a NEW element (unmuted by default): give it the visitor's own choice, nothing stale
+        // (applied on its loadstart, see onLoadStart).
+        clearBlocked();
+        lastMuted.current = prefMuted.current;
+        uiMuted.current = prefMuted.current;
+        setMuted(prefMuted.current);
         retryAutoplay.current = true; // once it has loaded, start it the usual way (muted + "Tap for sound" if needed)
         setBareSrc(retryUrl(assetPath(PROMO[pickOrientation(vertical)].src), Date.now()));
         setNativeControls(true); // the browser's own play button is there from the start
@@ -142,21 +170,31 @@ export function PromoVideo() {
       setNativeControls(true);
       setStarted(true);
     },
-    [report],
+    [report, clearBlocked],
   );
 
-  const setMutedTo = useCallback((m: boolean) => {
+  // The ONLY place the element's muted changes from code (the JSX has no `muted` prop), on whichever <video> is
+  // mounted right now. Sound on from a tap: audio session "playback" first (iPhone silent switch), then unmute.
+  const setMutedTo = useCallback((m: boolean, fromGesture = false) => {
     const v = videoRef.current;
-    if (v) v.muted = m;
+    if (!m && fromGesture) requestPlaybackAudio(typeof navigator !== "undefined" ? navigator : undefined);
+    if (m && fromGesture) releasePlaybackAudio(typeof navigator !== "undefined" ? navigator : undefined);
+    if (v) {
+      v.muted = m;
+      v.defaultMuted = false; // never let a reload/re-mount start it muted by attribute
+    }
     lastMuted.current = m;
+    uiMuted.current = m;
     setMuted(m);
   }, []);
 
-  const clearBlocked = useCallback(() => {
-    blockedRef.current = false;
-    mutedSince.current = null;
-    setBlockedMuted(false);
-  }, []);
+  // Report once that sound is really on (element unmuted and playing), with what the element says about audio.
+  const reportSoundOn = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || reportedSoundOn.current || v.muted || v.paused) return;
+    reportedSoundOn.current = true;
+    report("sound-on");
+  }, [report]);
 
   // First tap/click anywhere after a muted autoplay → sound on (a user gesture allows it).
   const unmuteFromGesture = useCallback(() => {
@@ -164,10 +202,12 @@ export function PromoVideo() {
     if (!v || !blockedRef.current) return;
     const restart = shouldRestartOnUnmute(v.currentTime, mutedSince.current);
     clearBlocked();
-    setMutedTo(false);
+    // Same tap, in this order: audio session "playback" → muted = false → play(). Nothing async in between.
+    setMutedTo(false, true);
     if (restart) v.currentTime = 0;
-    if (v.paused && inView.current && !userPaused.current) v.play().catch(() => {});
-  }, [clearBlocked, setMutedTo]);
+    userPaused.current = false;
+    v.play().then(reportSoundOn, () => {});
+  }, [clearBlocked, setMutedTo, reportSoundOn]);
 
   useEffect(() => {
     if (!blockedMuted) return;
@@ -210,6 +250,8 @@ export function PromoVideo() {
   useEffect(() => {
     prefMuted.current = readMutedPref(storage());
     lastMuted.current = prefMuted.current;
+    uiMuted.current = prefMuted.current;
+    if (videoRef.current) videoRef.current.muted = prefMuted.current; // driven from code, not a React prop
     setMuted(prefMuted.current);
     const vq = window.matchMedia(VERTICAL_QUERY);
     const rq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -226,6 +268,16 @@ export function PromoVideo() {
       rq.removeEventListener("change", onR);
     };
   }, []);
+
+  // Every <source> can fail BEFORE React attaches its handlers (fast 404 / network error right at page load): then
+  // no error event reaches us, so check once after hydration and start the bare fallback ourselves.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || bareSrc !== null) return;
+    if (v.networkState !== HTMLMediaElement.NETWORK_NO_SOURCE || v.readyState !== HTMLMediaElement.HAVE_NOTHING) return;
+    const id = window.setTimeout(() => onLoadFailed(PROMO.wide.src), 0);
+    return () => window.clearTimeout(id);
+  }, [bareSrc, onLoadFailed]);
 
   // Switching cut (phone rotated): keep the place and whether it was playing.
   const firstSource = useRef(true);
@@ -305,8 +357,7 @@ export function PromoVideo() {
     userPaused.current = false;
     clearBlocked();
     const wantMuted = prefMuted.current; // a press is a gesture: sound on unless they chose Mute
-    v.muted = wantMuted;
-    lastMuted.current = wantMuted;
+    setMutedTo(wantMuted, true);
     if (failed || v.error || v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) v.load();
     let p: Promise<void> | undefined;
     try {
@@ -314,7 +365,6 @@ export function PromoVideo() {
     } catch {
       p = undefined;
     }
-    setMuted(wantMuted);
     setFailed(false);
     const giveUp = () => {
       // Never leave a dead poster: show the browser's own controls (iOS's play button works there).
@@ -325,7 +375,7 @@ export function PromoVideo() {
       if (v.paused) giveUp();
       return;
     }
-    p.catch(giveUp);
+    p.then(reportSoundOn, giveUp);
   };
 
   const onToggleMute = (e: MouseEvent) => {
@@ -334,10 +384,14 @@ export function PromoVideo() {
     const v = videoRef.current;
     if (blockedRef.current && v && shouldRestartOnUnmute(v.currentTime, mutedSince.current)) v.currentTime = 0;
     clearBlocked();
-    setMutedTo(next);
+    setMutedTo(next, true);
     prefMuted.current = next;
     saveMutedPref(storage(), next);
-    if (v && v.paused && inView.current && !userPaused.current) v.play().catch(() => {});
+    if (v && !next) {
+      // Sound on is a tap: play() in the same gesture (also re-asserts playback on an element already playing).
+      userPaused.current = false;
+      v.play().then(reportSoundOn, () => {});
+    } else if (v && v.paused && inView.current && !userPaused.current) v.play().catch(() => {});
   };
 
   const onTapForSound = (e: MouseEvent) => {
@@ -362,7 +416,6 @@ export function PromoVideo() {
           preload="metadata"
           src={bareSrc ?? undefined}
           playsInline
-          muted={muted}
           controls={showControls}
           aria-label="Sentia promo video: a 90-second tour of the app, with voice-over and captions"
           onPlaying={() => {
@@ -372,12 +425,17 @@ export function PromoVideo() {
               reportedPlaying.current = true;
               report("playing");
             }
+            reportSoundOn();
           }}
           onError={(e) => {
             // Only the bare fallback plays from the src attribute; with <source>s the error lands on the last <source>.
             // React also bubbles a <source>'s error up to here: handle only the video's own.
             if (e.target !== e.currentTarget) return;
             if (e.currentTarget.hasAttribute("src")) onLoadFailed(e.currentTarget.getAttribute("src") ?? undefined);
+          }}
+          onLoadStart={(e) => {
+            // Whichever element is mounted (styled or bare) starts with what the page thinks: no hidden muted.
+            if (e.currentTarget.muted !== lastMuted.current) e.currentTarget.muted = lastMuted.current;
           }}
           onPlay={() => {
             userPaused.current = false;
@@ -394,6 +452,10 @@ export function PromoVideo() {
             if (m === lastMuted.current) return;
             // Changed with the browser's own controls: that's the visitor's choice too.
             lastMuted.current = m;
+            uiMuted.current = m;
+            // The browser's own volume button is a tap too: playback session for sound, "auto" when muted.
+            if (m) releasePlaybackAudio(navigator);
+            else requestPlaybackAudio(navigator);
             setMuted(m);
             prefMuted.current = m;
             saveMutedPref(storage(), m);

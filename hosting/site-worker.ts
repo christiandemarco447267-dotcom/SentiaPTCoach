@@ -106,7 +106,7 @@ async function diag(request: Request, env: Env, ctx?: Ctx): Promise<Response> {
   } catch {
     return new Response(null, { status: 400 });
   }
-  const fields = ["event", "code", "message", "src", "rs", "ns", "attempt", "t", "phase", "vertical", "online", "conn", "sw", "el"] as const;
+  const fields = ["event", "code", "message", "src", "rs", "ns", "attempt", "t", "phase", "vertical", "online", "conn", "sw", "el", "muted", "vol", "paused", "at", "as", "ui"] as const;
   const out: Record<string, unknown> = { kind: "promo-diag", browser: browserLabel(request.headers.get("User-Agent")) };
   for (const f of fields) {
     const v = clip(body[f], f === "message" ? 300 : 80);

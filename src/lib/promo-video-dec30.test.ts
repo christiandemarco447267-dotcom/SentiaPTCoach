@@ -140,3 +140,49 @@ test("Dec 31: failure reports and the one retry with a fresh URL", async () => {
   assert.match(tsx, /className="promo-fallback"/);
   assert.match(tsx, /if \(e\.target !== e\.currentTarget\) return;/, "a <source> error bubbled by React must not count as the retry failing");
 });
+
+test("Dec 31 late: sound on iPhone with the silent switch on (audio session playback, element-only audio)", async () => {
+  const { requestPlaybackAudio, releasePlaybackAudio, audioSessionType, promoDiag } = await import("./promo-video");
+  // Browsers without navigator.audioSession: nothing happens, nothing throws.
+  assert.equal(requestPlaybackAudio({}), false);
+  assert.equal(requestPlaybackAudio(undefined), false);
+  releasePlaybackAudio(null);
+  assert.equal(audioSessionType({}), undefined);
+  const nav = { audioSession: { type: "auto" } };
+  assert.equal(requestPlaybackAudio(nav), true);
+  assert.equal(nav.audioSession.type, "playback");
+  assert.equal(audioSessionType(nav), "playback");
+  releasePlaybackAudio(nav);
+  assert.equal(nav.audioSession.type, "auto");
+  const custom = { audioSession: { type: "play-and-record" } };
+  releasePlaybackAudio(custom); // only undoes our own "playback"
+  assert.equal(custom.audioSession.type, "play-and-record");
+  // Reports carry the element's own muted / volume / paused / audio tracks, the audio session and the Mute button state.
+  const d = promoDiag(
+    "sound-on",
+    { error: null, currentSrc: "/video/v.mp4", readyState: 4, networkState: 1, muted: false, volume: 1, paused: false, audioTracks: { length: 1 } },
+    { as: "playback", ui: false },
+  );
+  assert.equal(d.muted, false);
+  assert.equal(d.vol, 1);
+  assert.equal(d.paused, false);
+  assert.equal(d.at, 1);
+  assert.equal(d.as, "playback");
+  assert.equal(d.ui, false);
+  const worker = readFileSync(path.join(root, "hosting/site-worker.ts"), "utf8");
+  for (const f of ["muted", "vol", "paused", "at", "as", "ui"]) assert.match(worker, new RegExp(`"${f}"`), `site worker keeps diag field ${f}`);
+
+  const tsx = readFileSync(path.join(root, "src/components/promo-video.tsx"), "utf8");
+  const code = tsx.replace(/^\s*\/\/.*$/gm, "");
+  assert.ok(!/muted=\{/.test(code), "no React `muted` prop: muted is driven from code only (a re-render must not re-apply it)");
+  assert.ok(!/AudioContext|createMediaElementSource|\.volume\s*=/.test(code), "no Web Audio / volume tricks: sound is the element's own");
+  // In setMutedTo, sound-on from a tap sets the playback session BEFORE unmuting the element.
+  const fn = code.slice(code.indexOf("const setMutedTo"), code.indexOf("const reportSoundOn"));
+  assert.ok(fn.indexOf("requestPlaybackAudio") >= 0 && fn.indexOf("requestPlaybackAudio") < fn.indexOf("v.muted = m"), "playback session before muted=false");
+  // Tap for sound: unmute then play(), synchronously (no await / setTimeout in between).
+  const unmute = code.slice(code.indexOf("const unmuteFromGesture"), code.indexOf("useEffect(", code.indexOf("const unmuteFromGesture")));
+  assert.ok(unmute.indexOf("setMutedTo(false, true)") < unmute.indexOf("v.play()"), "muted=false then play() in the tap");
+  assert.ok(!/await|setTimeout|requestAnimationFrame/.test(unmute), "nothing async before play() in the tap");
+  assert.match(code, /setMutedTo\(next, true\)/, "the Mute toggle is a gesture: drives the session + element.muted");
+  assert.match(code, /setMutedTo\(wantMuted, true\)/, "Play press: session + muted in the gesture");
+});
